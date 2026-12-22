@@ -11,6 +11,29 @@ same work.
 > tests. Not production-ready: no signed installer, no real OpenClaw gateway tested, no Windows test run yet. See
 > [STATUS.md](STATUS.md).
 
+## Set it up with an AI assistant
+
+The easiest way to install Deskfolk: copy the prompt below (the copy button is at its top right) and paste it into an AI
+assistant that can run commands on your computer, such as Claude Code. It downloads Deskfolk, asks you a few questions
+in plain language and sets up your office. It asks before installing anything, and never asks for your passwords.
+
+```text
+Please help me install and set up Deskfolk, a desktop app, on this computer.
+
+1. Check that Git is installed. If it is not, explain what it is and ask me before installing it.
+2. Ask me which folder to use (suggest a folder named "deskfolk" in my home folder), then download it there with:
+   git clone https://github.com/mendmania/deskfolk.git
+3. Open docs/AI-SETUP.md in the downloaded folder and follow it step by step. It says what to check, which questions
+   to ask me and which commands to run.
+
+Ask me one question at a time, in plain language; I may not be technical. Ask before installing anything or changing
+settings on my computer. Never ask me for passwords, API keys or tokens, and never type them anywhere: I enter those
+in the app myself.
+```
+
+If your assistant cannot run commands, it will give you each command to paste into a terminal yourself. The steps it
+follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clone and run](#clone-and-run) below.
+
 ## What it does
 
 - **Cases, not chats.** Each request becomes a case with its messages, evidence, drafts, approvals, tasks, reminders and
@@ -156,7 +179,7 @@ docs/                    product, architecture, deployment, security and employe
 
 [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) ·
 [Decisions](docs/DECISIONS.md) · [Status](STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
-[OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail drafts setup](docs/GMAIL-SETUP.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
+[Setup with an AI assistant](docs/AI-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail drafts setup](docs/GMAIL-SETUP.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
 [Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
 [Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
 [VPS migration](docs/VPS-MIGRATION.md)
