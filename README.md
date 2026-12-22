@@ -51,6 +51,8 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - **Any table can answer questions.** Support requests, warranties, contracts, sellers: say which column names a row and what
   clients may see. Deskfolk finds the row a message mentions, uses only those columns, and never uses one client's row in a
   reply to another. Your own quick questions (`Ku është kërkesa nr. 2042?`) are answered from your files without AI.
+- **Live data from company systems.** IT connects a list from an internal API with a read-only key. Deskfolk keeps it current,
+  shows how old it is, keeps the earlier copy when an update fails, and never writes to the other system.
 - **Conflicts are yours to decide.** When two sources disagree, nothing can be approved until you choose; the decision is
   recorded.
 - **Approval is bound to the exact text.** Editing the draft, replacing a source or changing a decision invalidates an
@@ -169,10 +171,11 @@ packages/core/           everything that is not presentation or host
   src/domain/            business rules: money, matching, time, state machines, policy, claim checking
   src/services/          use cases: cases, documents, research, drafts, approvals, reminders, memory, …
   src/runtime/           AgentRuntime: ClaudeRuntime, OpenClawRuntime, DemoRuntime
-  src/documents/         CSV, XLSX, PDF and text readers
+  src/documents/         CSV, XLSX, JSON, PDF and text readers
+  src/integrations/      Gmail drafts, read-only company systems
   src/infra/             SQLite wrapper, migrations, clock, ids
   src/tools/             administrator CLIs (launched from tools/)
-  test/                  unit and integration tests; fake Claude, OpenClaw and Google servers
+  test/                  unit and integration tests; fake Claude, OpenClaw, Google and dashboard servers
 e2e/                     end-to-end tests against the built app
 fixtures/                fictional sample data and example profiles
 tools/                   CLI launchers, measurement, i18n extraction
@@ -193,7 +196,7 @@ docs/                    product, architecture, deployment, security and employe
 
 [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) ·
 [Decisions](docs/DECISIONS.md) · [Status](STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
-[Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail drafts setup](docs/GMAIL-SETUP.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
+[Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail drafts setup](docs/GMAIL-SETUP.md) · [Connecting a company system](docs/API-SOURCES.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
 [Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
 [Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
 [VPS migration](docs/VPS-MIGRATION.md)

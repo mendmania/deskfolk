@@ -1,7 +1,7 @@
 import { FastForward, FlaskConical } from 'lucide-react';
 import { formatLongDate, formatTime } from '../lib/format';
 import { useLocale, useT } from '../lib/i18n';
-import { useAction } from '../lib/query';
+import { useAction, useQuery } from '../lib/query';
 import { useUi } from '../lib/store';
 
 /**
@@ -14,18 +14,16 @@ export function DemoBar() {
   const { language, timeZone, now } = useLocale();
   const { run, busy } = useAction();
   const runtime = useUi((state) => state.app?.runtime);
-  const where =
-    runtime === 'claude'
-      ? t('Fictional data. Text for tasks goes to Claude.')
-      : runtime === 'openclaw'
-        ? t('Fictional data. Text for tasks goes to your AI gateway.')
-        : t('Fictional data. Nothing is sent anywhere.');
+  const sources = useQuery('sources.list', {}, ['documents']);
+  const hosts = [...new Set((sources.data ?? []).map((source) => source.host))].join(', ');
+  const data = hosts ? t('With live data from {hosts}.', { hosts }) : t('Fictional data.');
+  const sent = runtime === 'claude' ? t('Text for tasks goes to Claude.') : runtime === 'openclaw' ? t('Text for tasks goes to your AI gateway.') : hosts ? '' : t('Nothing is sent anywhere.');
   const advance = (hours: number) => run('demo.advanceClock', { hours });
   return (
     <div className="drag flex h-7 shrink-0 items-center gap-3 border-b border-attention/40 bg-attention-soft pr-3 pl-20 text-xs text-ink">
       <FlaskConical className="size-3.5 text-attention" aria-hidden />
       <span className="font-semibold">{t('Demo office')}</span>
-      <span className="text-muted">{where}</span>
+      <span className="text-muted">{`${data} ${sent}`.trim()}</span>
       <span className="ml-auto">
         {t('Demo clock')}: {formatLongDate(now, language, timeZone)}, {formatTime(now, language, timeZone)}
       </span>

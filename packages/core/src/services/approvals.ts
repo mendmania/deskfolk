@@ -56,10 +56,10 @@ export class ApprovalService {
         recipients,
         // The account a reply would leave from is part of what was approved.
         sendingAccount: this.ctx.settings().mailbox.provider === 'none' ? null : this.ctx.settings().mailbox.account,
-        sources,
+        sources: this.facts.approvedSources(caseId),
         decisions,
         // The same file can say something else once a column's meaning is changed.
-        facts: this.facts.list(caseId).filter((fact) => fact.status === 'verified' || fact.status === 'computed').map((fact) => ({ key: fact.key, raw: fact.raw })),
+        facts: this.facts.list(caseId).filter((fact) => fact.status !== 'stated').map((fact) => ({ key: fact.key, status: fact.status, raw: fact.raw })),
         policyVersion: this.ctx.policy.version,
       }),
       sources,

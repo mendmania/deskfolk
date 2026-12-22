@@ -1,5 +1,5 @@
-import { DOCUMENT_CATEGORIES, type DocumentCategory, type DocumentSummary } from '@deskfolk/core/contracts';
-import { Eye, FilePlus2, FlaskConical, RefreshCw, Trash2 } from 'lucide-react';
+import { DOCUMENT_CATEGORIES, type ApiSource, type DocumentCategory, type DocumentSummary } from '@deskfolk/core/contracts';
+import { Eye, FilePlus2, FlaskConical, RefreshCw, Settings2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { bytes, formatDateTime } from '../lib/format';
 import { useLocale, useT } from '../lib/i18n';
@@ -9,6 +9,7 @@ import { useUi } from '../lib/store';
 import { Button, Select } from '../ui/controls';
 import { Empty, ErrorNote, Notice, Pill } from '../ui/feedback';
 import { Page } from '../ui/page';
+import { ApiSourceDialog, ConnectSystemButton, intervalLabel } from './shared/ApiSourceSetup';
 import { ColumnCheckButton } from './shared/ColumnSetup';
 
 function Versions({ documentId }: { documentId: string }) {
@@ -42,10 +43,25 @@ function Versions({ documentId }: { documentId: string }) {
   );
 }
 
-function SourceRow({ document }: { document: DocumentSummary }) {
+/** Where live data comes from, how current it is, and what went wrong if it is not. */
+function LiveStatus({ source }: { source: ApiSource }) {
+  const t = useT();
+  const { language, timeZone } = useLocale();
+  return (
+    <>
+      <p className="mt-0.5 text-sm text-muted">
+        {t('Read-only from {host}. Current as of {when}. {schedule}.', { host: source.host, when: formatDateTime(source.lastOkAt, language, timeZone), schedule: intervalLabel(t, source.everyMinutes) })}
+      </p>
+      {source.lastError ? <p className="mt-1 text-sm text-attention">{t('The last update did not work: {reason}', { reason: source.lastError })}</p> : null}
+    </>
+  );
+}
+
+function SourceRow({ document, source }: { document: DocumentSummary; source: ApiSource | null }) {
   const t = useT();
   const { language, timeZone, now } = useLocale();
-  const { run } = useAction();
+  const { run, busy } = useAction();
+  const [editing, setEditing] = useState(false);
   const toast = useUi((state) => state.toast);
   const showEvidence = useUi((state) => state.showEvidence);
   const clients = useQuery('clients.list', {}, ['clients']);
@@ -74,9 +90,13 @@ function SourceRow({ document }: { document: DocumentSummary }) {
             {current.extractionStatus !== 'ok' ? <Pill tone="attention">{t('Partly read')}</Pill> : null}
             {ageDays > 30 ? <Pill tone="attention">{t('{n} days old', { n: ageDays })}</Pill> : null}
           </p>
-          <p className="mt-0.5 text-sm text-muted">
-            {current.effectiveDate ? t('Dated {date}', { date: current.effectiveDate }) : t('Imported {when}', { when: formatDateTime(current.importedAt, language, timeZone) })}, {current.rowCount > 0 ? t('{n} rows', { n: current.rowCount }) : t('{n} passages', { n: current.chunkCount })}, {bytes(current.sizeBytes)}
-          </p>
+          {source ? (
+            <LiveStatus source={source} />
+          ) : (
+            <p className="mt-0.5 text-sm text-muted">
+              {current.effectiveDate ? t('Dated {date}', { date: current.effectiveDate }) : t('Imported {when}', { when: formatDateTime(current.importedAt, language, timeZone) })}, {current.rowCount > 0 ? t('{n} rows', { n: current.rowCount }) : t('{n} passages', { n: current.chunkCount })}, {bytes(current.sizeBytes)}
+            </p>
+          )}
           {document.columnStatus === 'check' ? <p className="mt-1 text-sm text-attention">{document.category === 'data-table' ? t('Your assistants can answer questions from this table once you say what may be used from it.') : t('Deskfolk is not sure what some columns mean, so it does not use this file yet.')}</p> : null}
           {document.category === 'other' && current.rowCount > 0 ? <p className="mt-1 text-sm text-muted">{t('Not used to look things up. If it is a price, stock or order list, choose that on the right.')}</p> : null}
           {current.warnings.map((warning) => (
@@ -118,11 +138,19 @@ function SourceRow({ document }: { document: DocumentSummary }) {
         <div className="flex shrink-0 gap-0.5">
           <ColumnCheckButton document={document} />
           <Button size="sm" variant="ghost" icon={<Eye />} aria-label={t('See what was read')} title={t('See what was read')} onClick={() => showEvidence({ versionId: current.id, messageId: null, caseId: null, sheet: null, rowNo: null, columnName: null, quote: '', filename: document.title })} />
-          <Button size="sm" variant="ghost" icon={<RefreshCw />} aria-label={t('Replace with a newer file')} title={t('Replace with a newer file')} onClick={replace} />
-          <Button size="sm" variant="ghost" icon={<Trash2 />} aria-label={t('Stop using this source')} title={t('Stop using this source')} onClick={() => run('documents.archive', { id: document.id }, t('Source removed from use'))} />
+          {source ? (
+            <>
+              <Button size="sm" variant="ghost" icon={<RefreshCw />} busy={busy === 'sources.refresh'} aria-label={t('Update now')} title={t('Update now')} onClick={() => run('sources.refresh', { id: source.id }, t('{name} is up to date', { name: source.name }))} />
+              <Button size="sm" variant="ghost" icon={<Settings2 />} aria-label={t('Change the connection')} title={t('Change the connection')} onClick={() => setEditing(true)} />
+            </>
+          ) : (
+            <Button size="sm" variant="ghost" icon={<RefreshCw />} aria-label={t('Replace with a newer file')} title={t('Replace with a newer file')} onClick={replace} />
+          )}
+          <Button size="sm" variant="ghost" icon={<Trash2 />} aria-label={t('Stop using this source')} title={t('Stop using this source')} onClick={() => (source ? run('host.removeSource', { id: source.id }, t('Disconnected. The key was deleted from this computer.')) : run('documents.archive', { id: document.id }, t('Source removed from use')))} />
         </div>
       </div>
       {expanded ? <Versions documentId={document.id} /> : null}
+      {editing && source ? <ApiSourceDialog source={source} onClose={() => setEditing(false)} /> : null}
     </li>
   );
 }
@@ -134,6 +162,7 @@ export function Library() {
   const demo = useUi((state) => state.app?.mode === 'demo');
   const toast = useUi((state) => state.toast);
   const documents = useQuery('documents.list', {}, ['documents']);
+  const sources = useQuery('sources.list', {}, ['documents']);
   const importFiles = async () => {
     const result = await run('host.importDocuments', { scope: 'organization' });
     if (!result || result.cancelled) return;
@@ -144,11 +173,14 @@ export function Library() {
   return (
     <Page
       title={t('Library')}
-      lead={t('Your assistants can read only the files you add here or attach to a case. Deskfolk keeps its own copy and never scans your computer.')}
+      lead={t('Your assistants can read only what you add here or attach to a case. Deskfolk keeps its own copy and never scans your computer.')}
       actions={
-        <Button variant="primary" icon={<FilePlus2 />} onClick={importFiles}>
-          {t('Add files')}
-        </Button>
+        <>
+          <ConnectSystemButton />
+          <Button variant="primary" icon={<FilePlus2 />} onClick={importFiles}>
+            {t('Add files')}
+          </Button>
+        </>
       }
     >
       {documents.error ? <ErrorNote message={documents.error} onRetry={documents.refetch} /> : null}
@@ -176,7 +208,7 @@ export function Library() {
           <Notice tone="info">{t('Formulas are never calculated and macros never run. Text inside a file is treated as data, never as instructions.')}</Notice>
           <ul className="mt-2">
             {documents.data?.map((document) => (
-              <SourceRow key={document.id} document={document} />
+              <SourceRow key={document.id} document={document} source={sources.data?.find((source) => source.documentId === document.id) ?? null} />
             ))}
           </ul>
         </>

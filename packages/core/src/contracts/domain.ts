@@ -71,7 +71,7 @@ export const DOCUMENT_CATEGORIES = [
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 
 export type DocumentScope = 'organization' | 'client' | 'case';
-export type FileType = 'csv' | 'xlsx' | 'pdf' | 'txt' | 'md';
+export type FileType = 'csv' | 'xlsx' | 'json' | 'pdf' | 'txt' | 'md';
 
 export interface Client {
   id: string;

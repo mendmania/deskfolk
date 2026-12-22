@@ -28,6 +28,10 @@ export interface ImportRequest {
   clientId?: string | null;
   caseId?: string | null;
   category?: DocumentCategory;
+  /** Shown instead of the file name, for data that did not come from a file. */
+  title?: string;
+  /** The day this data describes, when nothing in it says so. */
+  asOf?: string;
   /** Import as a new version of this document instead of a new source. */
   replaceDocumentId?: string;
 }
@@ -63,20 +67,26 @@ export class DocumentService {
   async import(request: ImportRequest): Promise<{ document: DocumentSummary; unchanged: boolean }> {
     this.ctx.policy.enforce('add-data-source', { actor: 'employee' });
     if (request.scope === 'client' && !request.clientId) throw new RuleError('Choose which client this source belongs to.');
-    const filename = request.filename.replace(/[\\/]/g, '_').slice(0, 200);
-    const extraction = await extractDocument(filename, request.bytes, this.pdf);
+    const filename = (request.title ?? request.filename).replace(/[\\/]/g, '_').slice(0, 200);
+    const extraction = await extractDocument(request.filename, request.bytes, this.pdf);
+    const effectiveDate = effectiveDateOf(extraction) ?? request.asOf ?? null;
     const hash = sha256(request.bytes);
 
     if (request.replaceDocumentId) {
       const current = this.currentVersion(request.replaceDocumentId);
-      if (current.sha256 === hash) return { document: this.get(request.replaceDocumentId), unchanged: true };
+      if (current.sha256 === hash) {
+        // The same content, seen again today, is as current as today.
+        this.ctx.db.run('UPDATE document_versions SET effectiveDate = ? WHERE id = ?', [effectiveDate, current.id]);
+        this.ctx.db.run('UPDATE documents SET title = ? WHERE id = ?', [filename, request.replaceDocumentId]);
+        return { document: this.get(request.replaceDocumentId), unchanged: true };
+      }
     }
 
     const now = this.ctx.now();
     const versionId = newId('ver');
     const documentId = request.replaceDocumentId ?? newId('doc');
     const warnings = [...extraction.warnings, ...instructionWarnings(extraction)].map((w) => this.ctx.tr(w.phrase, w.vars));
-    const storedName = this.store(versionId, filename, request.bytes);
+    const storedName = this.store(versionId, request.filename, request.bytes);
 
     this.ctx.db.tx(() => {
       let versionNo = 1;
@@ -118,7 +128,7 @@ export class DocumentService {
           hash,
           request.bytes.byteLength,
           now,
-          effectiveDateOf(extraction),
+          effectiveDate,
           extraction.status,
           extraction.note,
           JSON.stringify(warnings),
@@ -510,9 +520,23 @@ export class DocumentService {
     return storedName;
   }
 
-  /** Deletes stored snapshots that no version refers to any more. */
-  removeOrphanedSnapshot(storedName: string): void {
-    if (this.ctx.documentsDir) rmSync(join(this.ctx.documentsDir, storedName), { force: true });
+  /**
+   * Removes old versions of a list that is updated all the time. The newest few
+   * stay, and so does every version a case still uses as evidence.
+   */
+  pruneVersions(documentId: string, keep = 3): void {
+    const old = this.ctx.db.all<{ id: string; storedName: string | null }>(
+      `SELECT v.id, v.storedName FROM document_versions v
+        WHERE v.documentId = ? AND v.isCurrent = 0
+          AND v.versionNo <= (SELECT MAX(versionNo) FROM document_versions WHERE documentId = v.documentId) - ?
+          AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.versionId = v.id)
+          AND NOT EXISTS (SELECT 1 FROM conflicts c WHERE instr(c.options, v.id) > 0)`,
+      [documentId, keep],
+    );
+    for (const { id, storedName } of old) {
+      this.ctx.db.run('DELETE FROM document_versions WHERE id = ?', [id]);
+      if (storedName && this.ctx.documentsDir) rmSync(join(this.ctx.documentsDir, storedName), { force: true });
+    }
   }
 }
 

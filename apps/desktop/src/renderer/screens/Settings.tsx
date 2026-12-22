@@ -224,7 +224,7 @@ export function Settings() {
             </Button>
           }
         >
-          <p className="text-muted">{t('Assistants read only the files you added in the Library or attached to a case. Nothing else on this computer is opened.')}</p>
+          <p className="text-muted">{t('Assistants read only what you added in the Library or attached to a case. Nothing else on this computer is opened.')}</p>
         </Section>
 
         <Section title={t('Permissions')}>

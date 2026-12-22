@@ -441,6 +441,29 @@ ALTER TABLE documents ADD COLUMN columnSetup TEXT;
 ALTER TABLE documents ADD COLUMN columnsFrom TEXT;
 `,
   },
+  {
+    version: 5,
+    name: 'api-sources',
+    sql: `
+CREATE TABLE api_sources (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  auth TEXT NOT NULL CHECK (auth IN ('none','bearer','header')),
+  headerName TEXT,
+  recordPath TEXT,
+  paging TEXT NOT NULL,
+  everyMinutes INTEGER NOT NULL,
+  documentId TEXT NOT NULL REFERENCES documents(id),
+  records INTEGER NOT NULL,
+  createdAt TEXT NOT NULL,
+  lastTriedAt TEXT,
+  lastOkAt TEXT,
+  lastError TEXT
+);
+CREATE UNIQUE INDEX api_sources_document ON api_sources (documentId);
+`,
+  },
 ];
 
 export function currentSchemaVersion(db: Db): number {

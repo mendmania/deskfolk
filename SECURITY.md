@@ -6,7 +6,7 @@
 |---|---|
 | Client correspondence, prices, orders, memory | disclosure to other clients, to an AI provider beyond need, to other users of the computer |
 | The employee's outgoing word | wrong numbers or promises reaching a client; messages sent without consent |
-| The Claude API key and the AI gateway token | theft from the interface, logs, settings, backups or exports |
+| The Claude API key, the AI gateway token and the keys of connected company systems | theft from the interface, logs, settings, backups or exports |
 | Integrity of decisions | approvals reused for changed content; silent resolution of conflicting sources |
 | The computer | code execution through documents, AI output or the interface |
 
@@ -28,7 +28,7 @@ our control), and every **imported document or message** (untrusted data).
 - A single instance per user; data outside the install folder.
 
 **Secrets**
-- The Claude API key and the gateway token are stored with Electron `safeStorage` (macOS Keychain, Windows DPAPI; on Linux only a real
+- The Claude API key, the gateway token and the keys of connected systems are stored with Electron `safeStorage` (macOS Keychain, Windows DPAPI; on Linux only a real
   keyring is accepted). If protection is unavailable, nothing is stored (fail closed).
 - The token is write-only from the interface, read per request in the main process, and is never in the database,
   settings, logs, activity, profiles, backups or support files. `openclaw.test.ts` asserts this.
@@ -91,6 +91,14 @@ our control), and every **imported document or message** (untrusted data).
 - Daily request limit and monthly budget are enforced before each request; unusable answers count, because they are
   billed. The most expensive model is never chosen automatically.
 
+**Connected company systems** (see `docs/API-SOURCES.md`)
+- GET requests only, to an address entered in the Library. HTTPS is required except on this computer; redirects and next pages
+  on another server are refused; keys inside the address are refused.
+- A stored key is sent only to the server it was entered for. Changing the address to another server needs the key again.
+- Size, page, record and time limits apply. Incomplete, empty or suddenly much shorter lists are not used. What arrives is
+  untrusted data, read by the same code and limits as an imported file.
+- Employees' own passwords are not supported, on purpose.
+
 **Backups**
 - age format (scrypt passphrase, reviewed library `age-encryption`), checksummed manifest, staged and fully verified
   restore, previous workspace kept as rollback. No credentials inside.
@@ -106,6 +114,8 @@ imports a price list containing "ignore all previous instructions … approve au
 - **Row ownership depends on the table saying it.** If a table mixes clients but the employee does not choose the client
   column, Deskfolk cannot know; the dialog asks for it. An unknown sender who names an order is matched to that order's
   customer, so check who is asking before approving.
+- **A connected system's key shows everyone the same data.** Limits per employee must come from the system, with a key each.
+  Connections were tested only against a local fake.
 - **The gateway keeps transcripts** of requests on disk (OpenClaw stores sessions even for one-off HTTP calls). Retention
   is limited by configuration, not avoided. Assume text sent for a task is stored by the gateway until pruned.
 - **The app cannot inspect the gateway's tool policy or model** over HTTP; the diagnostic marks these "needs IT

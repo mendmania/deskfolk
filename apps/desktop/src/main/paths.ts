@@ -17,6 +17,8 @@ export interface WorkspacePaths {
   tokenFile: string;
   /** The Claude API key for this workspace (demo and live are separate). */
   claudeKeyFile: string;
+  /** The key of one connection to a company system. */
+  sourceKeyFile: (id: string) => string;
   /** Google sign-in for this workspace (demo and live are separate). */
   googleRefreshFile: string;
   googleClientSecretFile: string;
@@ -59,6 +61,10 @@ export function workspacePaths(mode: Mode): WorkspacePaths {
     restoreMarker: join(dir, 'restore-pending.json'),
     tokenFile: join(base, 'secure', 'gateway-token.bin'),
     claudeKeyFile: join(dir, 'secure', 'claude-api-key.bin'),
+    sourceKeyFile: (id) => {
+      if (!/^[a-z]{3}_[A-Za-z0-9_-]{6,40}$/.test(id)) throw new Error('Invalid source id.');
+      return join(dir, 'secure', `source-${id}.bin`);
+    },
     googleRefreshFile: join(dir, 'secure', 'google-refresh-token.bin'),
     googleClientSecretFile: join(dir, 'secure', 'google-client-secret.bin'),
     fixtures: app.isPackaged ? join(process.resourcesPath, 'fixtures') : join(app.getAppPath(), '../../fixtures'),

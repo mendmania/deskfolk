@@ -41,17 +41,17 @@ const WORDS: Record<ColumnField, Vocabulary> = {
   },
   'unit-price': {
     sure: [
-      ['unit price', 'price per unit', 'selling price', 'sales price', 'list price', 'cmimi per njesi', 'cmimi njesi', 'cmimi i njesise', 'cmimi njesise', 'cmimi per cope', 'cmimi i shitjes', 'cmimi shitjes', 'cmimi shites', 'price', 'cmimi', 'cmim'],
+      ['unit price', 'price per unit', 'selling price', 'sales price', 'list price', 'cmimi per njesi', 'cmimi njesi', 'cmimi i njesise', 'cmimi njesise', 'cmimi per cope', 'cmimi i shitjes', 'cmimi shitjes', 'cmimi shites', 'price', 'price amount', 'price value', 'unit price amount', 'cmimi', 'cmim'],
     ],
     maybe: /\b(?:price|cmimi?|cmimet)\b/,
-    never: /\b(?:bler\w*|furniz\w*|purchase|buying|cost|kosto\w*|total\w*|shuma|vjeter|old|zbritj\w*|discount|transport\w*|shipping)\b/,
+    never: /\b(?:bler\w*|furniz\w*|purchase|buying|cost|kosto\w*|total\w*|shuma|vjeter|old|zbritj\w*|discount|transport\w*|shipping|currency|monedh\w*|valut\w*|id|updated|vat|tax)\b/,
     strict: true,
   },
-  currency: { sure: [['currency', 'monedha', 'moneda', 'valuta']] },
+  currency: { sure: [['currency', 'monedha', 'moneda', 'valuta', 'price currency', 'currency code']] },
   'tax-basis': { sure: [['tax basis', 'vat basis', 'baza e tvsh', 'baza e tvsh se']] },
   'available-units': {
     sure: [
-      ['available units', 'available', 'in stock', 'stock', 'units in stock', 'stock quantity', 'available quantity', 'quantity available', 'qty available', 'on hand', 'stoku', 'stok', 'ne stok', 'gjendja', 'gjendje', 'gjendja e stokut', 'gjendja ne stok', 'sasia ne stok', 'sasia e disponueshme', 'ne dispozicion', 'e disponueshme'],
+      ['available units', 'available', 'in stock', 'stock', 'units in stock', 'stock quantity', 'available quantity', 'quantity available', 'qty available', 'on hand', 'stock qty', 'stock available', 'inventory', 'stoku', 'stok', 'ne stok', 'gjendja', 'gjendje', 'gjendja e stokut', 'gjendja ne stok', 'sasia ne stok', 'sasia e disponueshme', 'ne dispozicion', 'e disponueshme'],
       ['quantity', 'qty', 'sasia', 'sasi'],
     ],
     maybe: /\b(?:stock|stoku?|gjendj[ae]|available|disponuesh\w*|dispozicion|quantity|qty|sasia?)\b/,
@@ -109,11 +109,16 @@ export function looksInternal(column: string): boolean {
   return INTERNAL.test(foldText(column));
 }
 
-const DATE_NAMES = ['as of', 'effective date', 'valid from', 'date', 'data', 'e vlefshme nga', 'vlen nga', 'data e vlefshmerise', 'data e cmimeve', 'data e listes', 'perditesuar', 'perditesuar me'];
+const DATE_NAMES = ['as of', 'updated at', 'last updated', 'effective date', 'valid from', 'date', 'data', 'e vlefshme nga', 'vlen nga', 'data e vlefshmerise', 'data e cmimeve', 'data e listes', 'perditesuar', 'perditesuar me'];
 
 /** The header without what it says about currency, VAT or units: "Çmimi pa TVSH (€)" → "cmimi". */
+/** Programs write "unitPrice" and "price.amount" where people write "Unit price". */
+function foldHeader(header: string): string {
+  return foldText(header.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2'));
+}
+
 function coreName(header: string): string {
-  return foldText(header)
+  return foldHeader(header)
     .replace(/[€$£]/g, ' ')
     .replace(/\b(?:eur|euro|usd|gbp|chf|lek|leke|mkd|denar|rsd)\b/g, ' ')
     .replace(/\b(?:pa|me) tvsh(?: \d+)?\b|\btvsh (?:e )?perfshire\b|\b(?:excl\w*|incl?\w*|ex|with|without) (?:of )?vat\b/g, ' ')
@@ -128,7 +133,7 @@ export type ColumnGuess = { column: string; certain: boolean } | null;
 /** What a column name alone tells about where a field is. */
 export function recognise(columns: readonly string[], field: ColumnField): ColumnGuess {
   const words = WORDS[field];
-  const named = columns.map((column) => ({ column, name: coreName(column), plain: foldText(column) }));
+  const named = columns.map((column) => ({ column, name: coreName(column), plain: foldHeader(column) }));
   const allowed = named.filter((entry) => !words.never?.test(entry.name));
   const possible = allowed.filter((entry) => words.maybe?.test(entry.name));
   for (const group of words.sure) {
@@ -145,7 +150,7 @@ export function recognise(columns: readonly string[], field: ColumnField): Colum
 /** The column that dates the whole list. Used for freshness only, so it is never asked about. */
 export function listDateColumn(columns: readonly string[]): string | null {
   for (const name of DATE_NAMES) {
-    const hit = columns.find((column) => foldText(column) === name);
+    const hit = columns.find((column) => foldHeader(column) === name);
     if (hit) return hit;
   }
   return null;

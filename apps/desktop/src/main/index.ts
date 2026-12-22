@@ -52,6 +52,7 @@ async function start(): Promise<void> {
     getGatewayToken: () => tokens.get(),
     getClaudeKey: () => claudeKey.get(),
     claudeBaseUrl: claudeAddressOverride(),
+    getSourceKey: (id) => new SecretStore(paths.sourceKeyFile(id)).get(),
     mailbox: { getAccessToken: mailbox.getAccessToken, baseUrl: mailbox.endpoints?.gmail },
     onChange: (topics) => mainWindow?.webContents.send(CHANNEL_CHANGED, topics),
     onNotify: (request) => {

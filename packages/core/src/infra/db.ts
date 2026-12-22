@@ -70,6 +70,10 @@ export class Db {
     this.handle.prepare('VACUUM INTO ?').run(targetPath);
   }
 
+  get closed(): boolean {
+    return !this.handle.isOpen;
+  }
+
   close(): void {
     this.handle.close();
   }

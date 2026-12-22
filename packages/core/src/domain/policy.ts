@@ -7,7 +7,7 @@
  * baseline already permits.
  */
 
-export const POLICY_VERSION = '2026.12-2';
+export const POLICY_VERSION = '2026.12-3';
 
 export const CAPABILITIES = [
   'read-selected-document',
@@ -94,7 +94,7 @@ const BASELINE: Record<Capability, Rule> = {
   'export-document': { effect: 'require-approval', reason: 'Exports may contain sensitive information.' },
   'export-backup': { effect: 'require-approval', reason: 'Backups contain the whole workspace.' },
   'send-to-ai-runtime': { effect: 'allow', reason: 'Only the minimum evidence for the current task is sent.' },
-  'access-external-connector': { effect: 'deny', reason: 'No external connectors in this release.' },
+  'access-external-connector': { effect: 'allow', reason: 'Read-only, and only from addresses set up in the Library.' },
   'create-external-draft': { effect: 'require-approval', reason: 'Only you can place an approved reply in your mailbox as a draft. You send it yourself.' },
   'send-external-message': { effect: 'deny', reason: 'Deskfolk never sends messages in this release.' },
   'update-external-record': { effect: 'deny', reason: 'External systems are not modified in this release.' },

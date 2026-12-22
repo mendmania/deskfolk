@@ -31,6 +31,8 @@ interface Services {
   memory: MemoryService;
   tasks: TaskService;
   runs: RunQueue;
+  hasLiveSources: () => boolean;
+  refreshLiveSources: (caseId: string) => Promise<void>;
 }
 
 const CLOSED_OR_SENT = ['completed', 'cancelled', 'waiting_for_customer', 'follow_up_due'];
@@ -136,17 +138,25 @@ export class WorkflowService {
    * recomputed, the draft is re-checked and approvals are re-verified for
    * every case that could be affected.
    */
-  sourcesChanged(reason: string): void {
+  sourcesChanged(reason: string, live: { exceptCaseId: string | null } | null = null): void {
+    // A reply that was sent keeps the evidence it was based on, until the client answers and work goes on.
     const affected = this.ctx.db.all<{ id: string }>(
-      "SELECT DISTINCT c.id FROM cases c JOIN facts f ON f.caseId = c.id WHERE c.status NOT IN ('completed','cancelled')",
+      "SELECT DISTINCT c.id FROM cases c JOIN facts f ON f.caseId = c.id WHERE c.status NOT IN ('completed','cancelled','waiting_for_customer','follow_up_due')",
     );
-    for (const { id } of affected) this.refresh(id, reason);
+    for (const { id } of affected) if (id !== live?.exceptCaseId) this.refresh(id, reason, live !== null);
   }
 
-  refresh(caseId: string, reason: string): void {
+  /**
+   * With `live` data, small changes arrive all day. The assistant then rewrites
+   * a draft only when something it says no longer holds, not whenever a number
+   * behind it moves: every rewrite costs money and the employee's attention.
+   */
+  refresh(caseId: string, reason: string, live = false): void {
     const summary = this.s.cases.get(caseId);
     if (!this.s.cases.context(caseId).understanding) return;
     const previousAmounts = amountsOf(this.s.facts.list(caseId));
+    const previousStatus = statusOf(this.s.facts.list(caseId));
+    const previousWarnings = new Set(this.s.drafts.current(caseId)?.warnings.map((warning) => warning.key));
     this.s.research.run(caseId);
     this.proposeTasks(caseId);
     const draft = this.s.drafts.revalidateCurrent(caseId);
@@ -154,8 +164,9 @@ export class WorkflowService {
     if (CLOSED_OR_SENT.includes(summary.status)) return;
 
     const amountsChanged = previousAmounts !== amountsOf(this.s.facts.list(caseId));
+    const stillHolds = previousStatus === statusOf(this.s.facts.list(caseId)) && (draft?.warnings ?? []).every((warning) => previousWarnings.has(warning.key));
     const conflictsOpen = this.s.facts.openConflicts(caseId).length > 0;
-    if (draft && draft.author === 'assistant' && amountsChanged && !conflictsOpen) {
+    if (draft && draft.author === 'assistant' && amountsChanged && !conflictsOpen && !(live && stillHolds)) {
       // The assistant's own wording is now out of date; rewrite it rather than leave stale numbers.
       this.requestReply(caseId, 'recompose');
       return;
@@ -288,6 +299,7 @@ export class WorkflowService {
 
     if (mode !== 'nudge') {
       await this.understand(tools, caseId);
+      await this.currentData(tools, caseId);
       tools.step('research', this.ctx.tr('Checking your sources'));
       const outcome = this.s.research.run(caseId);
       this.reportFindings(caseId, outcome);
@@ -394,6 +406,7 @@ export class WorkflowService {
       }
     }
 
+    await this.currentData(tools, caseId);
     tools.step('research', this.ctx.tr('Checking your sources'));
     const outcome = this.s.research.run(caseId);
     this.reportFindings(caseId, outcome);
@@ -536,6 +549,14 @@ export class WorkflowService {
       recipientFirstName: recipient ? (recipient.trim().split(/\s+/)[0] ?? null) : null,
     });
     return understanding;
+  }
+
+  /** Company systems are asked for current data first, so a reply does not rest on this morning's stock. */
+  private async currentData(tools: RunTools, caseId: string): Promise<void> {
+    if (!this.s.hasLiveSources()) return;
+    tools.step('research', this.ctx.tr('Getting current data from your company\u2019s systems'));
+    await this.s.refreshLiveSources(caseId);
+    tools.guard();
   }
 
   private reportFindings(caseId: string, outcome: ResearchOutcome): void {
@@ -717,6 +738,11 @@ export class WorkflowService {
 function requireCase(tools: RunTools): string {
   if (!tools.caseId) throw new RuleError('This work is not attached to a case.');
   return tools.caseId;
+}
+
+/** Which facts are known, missing or disputed, whatever their values. */
+function statusOf(facts: { key: string; status: string }[]): string {
+  return facts.map((fact) => `${fact.key}:${fact.status}`).join('|');
 }
 
 function amountsOf(facts: { key: string; unit: string; raw: string | null; status: string }[]): string {

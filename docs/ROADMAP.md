@@ -11,10 +11,12 @@ Ordered by business value and dependency. Each step must keep every existing tes
 4. **Albanian review** by a native speaker; then make Albanian the default for operations profiles.
 5. **App icon and installer artwork** (original pixel monogram).
 6. **Gmail acceptance test** with a real Workspace test user (`docs/GMAIL-SETUP.md`).
+- **Connect the internal dashboard** (`docs/API-SOURCES.md`): needs its address, a read-only key and one example response; then run
+  the first check in that guide. Support for the company's own certificate authority, if the dashboard uses one.
 7. **Pilot measurement kit**: a local, opt-in export of case timings for the three pilot sellers (no automatic upload).
 
 ## Then: daily value
-- **Read-only API sources**, starting with the internal dashboard: IT sets the address, key and column meanings once.
+- **Prepare connections centrally**, so IT does not enter the same address and column meanings on every computer.
 - **Discounts and tiered prices** in quotes, from a table the employee explains.
 8. Shipping-rate lookups (the reply scenario's missing piece) and generic "rate table" sources.
 9. End-of-day summary; scheduled automatic backups with rotation.

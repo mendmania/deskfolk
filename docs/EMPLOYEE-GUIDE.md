@@ -23,6 +23,10 @@ as CSV or Excel. Only files you choose are read.
 total. If something was misread, or the client changes their mind, click *Change products*: prices, total and draft follow.
 If no total is shown, the line says why, for example because one price is missing.
 
+**Live data from a company system.** IT can connect a system in the *Library*. You use it like a file. The *Library* shows
+when it was last updated, and *Update now* fetches it again. If an update does not work, the earlier copy stays in use and
+the reason is shown.
+
 **If you see *Check columns*.** Deskfolk understands common column names in English and Albanian. When it is not sure, for
 example because a file has two prices, it does not use the file and shows *Check columns*. Choose the right column, look
 at the example values beside it, and *Confirm columns*. You do this once: newer versions and files with the same columns
@@ -85,6 +89,10 @@ porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që 
 **Disa produkte në një ofertë.** Rasti shfaq një tabelë me sasinë, çmimin, stokun dhe nëntotalin e çdo produkti, dhe shumën
 gjithsej. Nëse diçka u lexua gabim, ose klienti ndryshon mendje, klikoni *Ndrysho produktet*: çmimet, shuma dhe drafti
 përditësohen. Nëse nuk shfaqet shuma gjithsej, rreshti tregon pse, për shembull sepse mungon një çmim.
+
+**Të dhëna të drejtpërdrejta nga një sistem i kompanisë.** IT mund ta lidhë një sistem te *Biblioteka*. E përdorni si një
+skedar. *Biblioteka* tregon kur është përditësuar për herë të fundit, dhe *Përditëso tani* i merr të dhënat sërish. Nëse
+përditësimi nuk funksionon, kopja e mëparshme mbetet në përdorim dhe shfaqet arsyeja.
 
 **Nëse shihni *Kontrollo kolonat*.** Deskfolk i kupton emrat e zakonshëm të kolonave në shqip dhe anglisht. Kur nuk është i
 sigurt, për shembull sepse skedari ka dy çmime, nuk e përdor skedarin dhe shfaq *Kontrollo kolonat*. Zgjidhni kolonën e

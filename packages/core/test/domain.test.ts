@@ -200,7 +200,7 @@ describe('policy engine', () => {
   });
 
   it('denies everything that is switched off in this release, for everyone', () => {
-    for (const capability of ['send-external-message', 'update-external-record', 'delete-files-automatically', 'financial-transaction', 'unrestricted-filesystem', 'shell-execution', 'browser-control', 'bulk-external-communication', 'autonomous-commercial-commitment', 'access-external-connector'] as const) {
+    for (const capability of ['send-external-message', 'update-external-record', 'delete-files-automatically', 'financial-transaction', 'unrestricted-filesystem', 'shell-execution', 'browser-control', 'bulk-external-communication', 'autonomous-commercial-commitment'] as const) {
       expect(policy.decide(capability, { actor: 'employee' }).effect, capability).toBe('deny');
       expect(policy.decide(capability, { actor: 'assistant', crossClientAuthorized: true }).effect, capability).toBe('deny');
     }

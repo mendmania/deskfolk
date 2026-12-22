@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { apiSourceSchema, type ApiSource, type ApiSourcePreview } from './api-source.ts';
 import { columnChoiceSchema, type ColumnOverview } from './columns.ts';
 import { MAX_QUOTE_ITEMS, quoteItemSchema } from './quote.ts';
 import {
@@ -142,6 +143,8 @@ export const API = {
   'documents.update': z.strictObject({ id, patch: z.strictObject({ category: z.enum(DOCUMENT_CATEGORIES).optional(), scope: scope.optional(), clientId: id.nullable().optional() }) }),
   'documents.columns': z.strictObject({ id }),
   'documents.setColumns': z.strictObject({ id, choice: columnChoiceSchema }),
+  'sources.list': none,
+  'sources.refresh': z.strictObject({ id }),
   'documents.archive': z.strictObject({ id }),
   'documents.importText': z.strictObject({ filename: text(120).min(1), text: text(200_000).min(1), scope, clientId: id.nullable().optional(), caseId: id.nullable().optional() }),
 
@@ -274,6 +277,8 @@ export interface ApiOutputs {
   'documents.update': DocumentSummary;
   'documents.columns': ColumnOverview;
   'documents.setColumns': ColumnOverview;
+  'sources.list': ApiSource[];
+  'sources.refresh': ApiSource;
   'documents.archive': null;
   'documents.importText': DocumentSummary;
   'memory.list': MemoryFact[];
@@ -322,6 +327,10 @@ export const HOST_API = {
   'host.setClaudeKey': z.strictObject({ key: z.string().min(1).max(512) }),
   'host.clearClaudeKey': none,
   'host.claudeKeyStatus': none,
+  'host.previewSource': z.strictObject({ id: id.nullable(), source: apiSourceSchema, key: z.string().max(4000).nullable() }),
+  'host.saveSource': z.strictObject({ id: id.nullable(), source: apiSourceSchema, key: z.string().max(4000).nullable() }),
+  'host.removeSource': z.strictObject({ id }),
+  'host.sourceKeyStatus': z.strictObject({ id }),
   'host.createBackup': z.strictObject({ passphrase: z.string().min(12).max(256) }),
   'host.restoreBackup': z.strictObject({ passphrase: z.string().min(1).max(256) }),
   'host.diagnostics': none,
@@ -367,6 +376,10 @@ export interface HostOutputs {
   'host.setClaudeKey': { stored: boolean };
   'host.clearClaudeKey': { stored: boolean };
   'host.claudeKeyStatus': { stored: boolean; secureStorageAvailable: boolean };
+  'host.previewSource': ApiSourcePreview;
+  'host.saveSource': ApiSource;
+  'host.removeSource': null;
+  'host.sourceKeyStatus': { stored: boolean };
   'host.createBackup': { cancelled: boolean; path: string | null; counts: Record<string, number> | null };
   'host.restoreBackup': { cancelled: boolean; staged: boolean; createdAt: string | null; counts: Record<string, number> | null };
   'host.diagnostics': Diagnostics;

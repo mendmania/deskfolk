@@ -157,3 +157,15 @@ Any reader, model or not, can miss a product. Every code in the client's message
 has the shape of a code, must be in the quote or be listed as "Also named in the message". A later message with other
 products or quantities is pointed out, not followed: the employee changes the products, which recalculates everything and
 ends earlier approvals. Suggested tasks follow the facts; accepted and dismissed ones are never touched.
+
+### D28 — Live company data becomes versions of a Library source
+The alternative was to query the system while answering. Snapshots keep everything that already works for files: evidence that
+can still be opened later, conflicts, column meanings, client rules, and work without a connection. The cost is data that can
+be minutes old, so the age is shown and a stale list is fetched again before a reply is prepared.
+- **Incomplete is refused, not truncated.** Half a list would make Deskfolk say "not in the price list" about real products.
+- **Approvals are bound to the values a case uses, not to the whole live list**, which changes all day. Files are still bound
+  to their exact content. This changed the fingerprint: approvals given before the update must be given again.
+- **The assistant rewrites a draft only when it no longer holds**, because each rewrite costs money and attention.
+- **A case whose reply was sent keeps its evidence** until the client answers. This now applies to replaced files too.
+- **Keys, not passwords.** There is no field for an employee's sign-in, and no reading of pages meant for people. A stored key
+  is sent only to the server it was entered for.

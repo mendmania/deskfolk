@@ -10,6 +10,8 @@ export { DemoRuntime } from './runtime/demo.ts';
 export { OpenClawRuntime, OPENCLAW_TESTED_VERSION, DEFAULT_OPENCLAW_CONFIG, assertLoopback, type OpenClawConfig, type FetchLike } from './runtime/openclaw.ts';
 export { ClaudeRuntime, CLAUDE_API_URL, type ClaudeConfig } from './runtime/claude.ts';
 export { chooseLevel, nextLevel, costNanoUsd } from './domain/model-routing.ts';
+export { checkApiAddress } from './integrations/api-source.ts';
+export { newId } from './infra/ids.ts';
 export { normalizeClaudeKey } from './domain/claude-key.ts';
 export { RuntimeError, type AgentRuntime, type RuntimeRequest, type RuntimeResponse } from './runtime/types.ts';
 export { PolicyEngine, PolicyDeniedError, POLICY_VERSION, CAPABILITIES } from './domain/policy.ts';

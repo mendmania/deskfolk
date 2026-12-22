@@ -29,6 +29,7 @@ import { CLAUDE_API_URL, ClaudeRuntime } from '../runtime/claude.ts';
 import { OPENCLAW_TESTED_VERSION, OpenClawRuntime, type FetchLike } from '../runtime/openclaw.ts';
 import type { AgentRuntime } from '../runtime/types.ts';
 import { LocalizedError, translator, type Tr, type Vars } from '../i18n/index.ts';
+import { ApiSourceService } from './api-sources.ts';
 import { ApprovalService } from './approvals.ts';
 import { AssistantService } from './assistants.ts';
 import { AutomationService } from './automations.ts';
@@ -65,6 +66,8 @@ export interface OfficeOptions {
   getClaudeKey?: () => Promise<string | null>;
   /** Another address for the Claude API. For tests against a local fake. */
   claudeBaseUrl?: string;
+  /** Reads the key of one data connection from OS-protected storage. */
+  getSourceKey?: (id: string) => Promise<string | null>;
   /** Replaces the runtime entirely. For tests. */
   runtimeOverride?: AgentRuntime;
   fetch?: FetchLike;
@@ -122,6 +125,7 @@ export class Office {
   readonly intake: IntakeService;
   readonly backup: BackupService;
   readonly mailbox: MailboxService;
+  readonly apiSources: ApiSourceService;
 
   private profileCache!: EmployeeProfile;
   private settingsCache!: AppSettings;
@@ -169,6 +173,12 @@ export class Office {
     this.tasks = new TaskService(ctx, this.search);
     this.runs = new RunQueue(ctx, 2, (id) => this.assistants.isPaused(id));
     this.assistants = new AssistantService(ctx, this.runs);
+    this.apiSources = new ApiSourceService(ctx, {
+      documents: this.documents,
+      getKey: options.getSourceKey ?? (async () => null),
+      fetch: options.fetch,
+      changed: (reason, exceptCaseId) => this.workflows.sourcesChanged(reason, { exceptCaseId }),
+    });
     this.workflows = new WorkflowService(ctx, {
       cases: this.cases,
       clients: this.clients,
@@ -181,6 +191,8 @@ export class Office {
       memory: this.memory,
       tasks: this.tasks,
       runs: this.runs,
+      hasLiveSources: () => this.apiSources.list().some((source) => source.everyMinutes > 0),
+      refreshLiveSources: (caseId) => this.apiSources.refreshBeforeReply(caseId),
     });
     this.briefing = new BriefingService(ctx, {
       cases: this.cases,
@@ -230,6 +242,7 @@ export class Office {
     this.workflows.remindersDue(this.reminders.collectDue());
     this.automations.runDue();
     this.runs.pump();
+    this.apiSources.refreshDue().catch((error: unknown) => console.error('[deskfolk] updating company data failed', error));
   }
 
   async close(): Promise<void> {
@@ -559,6 +572,8 @@ export class Office {
         this.workflows.sourcesChanged(this.tr('The meaning of a source\u2019s columns was confirmed.'));
         return overview;
       },
+      'sources.list': () => this.apiSources.list(),
+      'sources.refresh': ({ id }) => this.apiSources.refresh(id),
       'documents.archive': ({ id }) => {
         this.documents.archive(id);
         this.workflows.sourcesChanged(this.tr('A source was removed.'));

@@ -1,5 +1,6 @@
 import type { FileType } from '../contracts/domain.ts';
 import { extractCsv } from './csv.ts';
+import { extractJson } from './json.ts';
 import { extractText } from './text.ts';
 import { DocumentRejectedError, LIMITS, type Extraction } from './types.ts';
 import { extractXlsx } from './xlsx.ts';
@@ -7,6 +8,7 @@ import { extractXlsx } from './xlsx.ts';
 const EXTENSIONS: Record<string, FileType> = {
   csv: 'csv',
   xlsx: 'xlsx',
+  json: 'json',
   pdf: 'pdf',
   txt: 'txt',
   text: 'txt',
@@ -55,7 +57,7 @@ export async function extractDocument(filename: string, bytes: Uint8Array, pdf?:
   }
   const fileType = fileTypeOf(filename);
   if (!fileType) {
-    throw new DocumentRejectedError('This file type is not supported yet. Use CSV, XLSX, PDF, TXT or Markdown.');
+    throw new DocumentRejectedError('This file type is not supported yet. Use CSV, XLSX, JSON, PDF, TXT or Markdown.');
   }
   const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const isPdf = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
@@ -64,6 +66,9 @@ export async function extractDocument(filename: string, bytes: Uint8Array, pdf?:
     case 'csv':
       if (isZip || isPdf) throw new DocumentRejectedError('The file extension does not match its content.');
       return extractCsv(decodeText(bytes));
+    case 'json':
+      if (isZip || isPdf) throw new DocumentRejectedError('The file extension does not match its content.');
+      return extractJson(decodeText(bytes));
     case 'xlsx':
       if (!isZip) throw new DocumentRejectedError('The file is not a readable Excel workbook.');
       return extractXlsx(bytes);

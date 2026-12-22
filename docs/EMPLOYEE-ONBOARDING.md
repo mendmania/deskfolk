@@ -63,6 +63,7 @@ on fictional data. Switch back afterwards; demo and real data are separate.
 - [ ] Gateway: status `--deep --require-rpc` OK; security audit reviewed; diagnostic in the app green where verified.
 - [ ] Model and processing location declared in the app match what IT configured.
 - [ ] At least one real source added and its rows visible (*Library → See what was read*).
+- [ ] Company systems connected with a read-only key, if used, and their columns checked (`docs/API-SOURCES.md`).
 - [ ] Notifications allowed by the OS; background mode decided.
 - [ ] Employee completed the demo case and knows: approve ≠ sent; "I sent it"; "Record client reply".
 - [ ] Employee knows how to pause assistants and where Memory is.

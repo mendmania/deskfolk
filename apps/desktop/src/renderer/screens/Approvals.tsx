@@ -66,7 +66,7 @@ export function Approvals() {
         {approvals.data?.length === 0 ? (
           <div className="px-4">
             <Empty title={t('Nothing to approve')} icon={<ClipboardCheck />}>
-              {t('When an assistant finishes a draft, it waits here. Nothing leaves this computer without your approval, and nothing is ever sent for you.')}
+              {t('When an assistant finishes a draft, it waits here. No reply leaves this computer without your approval, and nothing is ever sent for you.')}
             </Empty>
           </div>
         ) : null}

@@ -120,6 +120,17 @@ export class FactStore {
     );
   }
 
+  /**
+   * The sources an approval is bound to. A file is bound to its exact content.
+   * A live list changes all day for reasons that have nothing to do with this
+   * case, so only its identity counts; the values taken from it are bound as facts.
+   */
+  approvedSources(caseId: string): { versionId: string; sha256: string }[] {
+    const live = new Set(this.ctx.db.all<{ id: string }>('SELECT v.id FROM document_versions v JOIN api_sources a ON a.documentId = v.documentId').map((row) => row.id));
+    const documentOf = (versionId: string) => this.ctx.db.get<{ documentId: string }>('SELECT documentId FROM document_versions WHERE id = ?', [versionId])?.documentId ?? versionId;
+    return this.sourceVersions(caseId).map((source) => (live.has(source.versionId) ? { versionId: documentOf(source.versionId), sha256: 'live' } : source));
+  }
+
   conflicts(caseId: string, includeSuperseded = false): Conflict[] {
     return this.ctx.db
       .all<ConflictRow>(

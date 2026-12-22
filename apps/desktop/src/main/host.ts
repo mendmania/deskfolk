@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { type BrowserWindow, app, clipboard, dialog, shell } from 'electron';
 import {
   HOST_API,
+  newId,
   normalizeClaudeKey,
   parseProfileJson,
   stageRestore,
@@ -16,7 +17,7 @@ import type { z } from 'zod';
 import type { MailboxConnection } from './google';
 import { HostError } from './host-error';
 import { rememberMode, type WorkspacePaths } from './paths';
-import type { SecretStore } from './secrets';
+import { SecretStore } from './secrets';
 
 export interface HostContext {
   office: Office;
@@ -34,8 +35,8 @@ export interface HostContext {
 type HostHandlers = { [K in HostName]: (input: z.output<(typeof HOST_API)[K]>) => Promise<HostOutput<K>> };
 
 const DOCUMENT_FILTERS = [
-  { name: 'Supported documents', extensions: ['csv', 'xlsx', 'pdf', 'txt', 'md'] },
-  { name: 'Spreadsheets', extensions: ['csv', 'xlsx'] },
+  { name: 'Supported documents', extensions: ['csv', 'xlsx', 'json', 'pdf', 'txt', 'md'] },
+  { name: 'Tables', extensions: ['csv', 'xlsx', 'json'] },
   { name: 'Text and PDF', extensions: ['pdf', 'txt', 'md'] },
 ];
 
@@ -47,6 +48,7 @@ const DOCUMENT_FILTERS = [
 export function createHost(context: HostContext) {
   const { office, paths, tokens } = context;
   const parent = () => context.window() ?? undefined;
+  const sourceKey = (id: string) => new SecretStore(paths.sourceKeyFile(id));
   const open = (options: Electron.OpenDialogOptions) => {
     const window = parent();
     return window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options);
@@ -124,6 +126,26 @@ export function createHost(context: HostContext) {
       return { stored: false };
     },
     'host.claudeKeyStatus': async () => ({ stored: context.claudeKey.has(), secureStorageAvailable: await context.claudeKey.isProtectionAvailable() }),
+
+    'host.previewSource': async ({ id, source, key }) => office.apiSources.preview(source, await office.apiSources.keyFor(id, source, key)),
+    'host.saveSource': async ({ id, source, key }) => {
+      const sourceId = id ?? newId('api');
+      const store = sourceKey(sourceId);
+      const effective = await office.apiSources.keyFor(id, source, key);
+      // Protection is checked before anything is fetched: without it the connection could not work tomorrow.
+      if (effective && !(await store.isProtectionAvailable())) throw new HostError('This computer cannot protect secrets right now, so the key was not stored.');
+      const saved = await office.apiSources.save(sourceId, source, effective);
+      // Never leave an old key behind for a new address, not even when storing the new one fails.
+      if (key || !effective) store.clear();
+      if (key && effective) await store.set(effective);
+      return saved;
+    },
+    'host.removeSource': async ({ id }) => {
+      office.apiSources.remove(id);
+      sourceKey(id).clear();
+      return null;
+    },
+    'host.sourceKeyStatus': async ({ id }) => ({ stored: sourceKey(id).has() }),
 
     'host.createBackup': async ({ passphrase }) => {
       const stamp = office.clock.now().toISOString().slice(0, 10);
