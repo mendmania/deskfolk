@@ -98,7 +98,7 @@ function SourceForm({ source, onDone }: { source: ApiSource | null; onDone: () =
   const [input, setInput] = useState<ApiSourceInput>(() => (source ? { name: source.name, url: source.url, auth: source.auth, headerName: source.headerName, recordPath: source.recordPath, paging: source.paging, everyMinutes: source.everyMinutes } : EMPTY));
   const [key, setKey] = useState('');
   const [preview, setPreview] = useState<ApiSourcePreview | null>(null);
-  const keyStatus = useQuery('host.sourceKeyStatus', { id: source?.id ?? 'none' }, ['documents']);
+  const keyStatus = useQuery('host.sourceKeyStatus', { id: source?.id ?? 'none' }, ['documents'], { enabled: source !== null });
   const stored = source !== null && keyStatus.data?.stored === true && serverOf(input.url) === serverOf(source.url);
   /** Any change to what is asked for needs a new try; the name and the schedule do not. */
   const change = (patch: Partial<ApiSourceInput>) => {

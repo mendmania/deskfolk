@@ -9,6 +9,8 @@ test('connect a dashboard with a read-only key, quote from it, and follow a chan
   const dashboard = await new FakeDashboard().start();
   const dataDir = freshDataDir();
   const { app, page, errors } = await launch(dataDir);
+  const log: string[] = [];
+  app.process().stderr?.on('data', (chunk: Buffer) => log.push(chunk.toString()));
   await finishOnboarding(page, 'office');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Library/ }).click();
 
@@ -62,5 +64,6 @@ test('connect a dashboard with a read-only key, quote from it, and follow a chan
   const files = readdirSync(dataDir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && !/Cache|SingletonLock/.test(entry.parentPath));
   for (const file of files) expect(readFileSync(join(file.parentPath, file.name)).includes(dashboard.key), file.name).toBe(false);
   expect(errors).toEqual([]);
+  expect(log.join('')).not.toContain('host command failed');
   await dashboard.stop();
 });
