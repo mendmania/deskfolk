@@ -52,6 +52,8 @@ export async function nextSaveDialog(app: ElectronApplication, filePath: string)
 }
 
 export async function shot(page: Page, name: string): Promise<void> {
+  // A picture taken halfway through a fade shows two screens at once.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined))));
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }

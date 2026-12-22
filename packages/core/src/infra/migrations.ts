@@ -433,6 +433,14 @@ ALTER TABLE model_usage ADD COLUMN level TEXT;
 ALTER TABLE model_usage ADD COLUMN costNanoUsd INTEGER;
 `,
   },
+  {
+    version: 4,
+    name: 'column-setup',
+    sql: `
+ALTER TABLE documents ADD COLUMN columnSetup TEXT;
+ALTER TABLE documents ADD COLUMN columnsFrom TEXT;
+`,
+  },
 ];
 
 export function currentSchemaVersion(db: Db): number {

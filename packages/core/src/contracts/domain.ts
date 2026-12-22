@@ -1,3 +1,5 @@
+import type { ColumnStatus } from './columns.ts';
+
 /**
  * Shared vocabulary between the trusted core and the renderer.
  * Pure data types only: nothing here may import Node, Electron or React.
@@ -185,6 +187,7 @@ export interface DraftWarning {
   key: string;
   code:
     | 'unresolved-conflict'
+    | 'unsupported-vat'
     | 'unsupported-amount'
     | 'unsupported-number'
     | 'unsupported-date'
@@ -351,6 +354,7 @@ export interface DocumentVersion {
   chunkCount: number;
 }
 
+/** A spreadsheet or text the employee added. */
 export interface DocumentSummary {
   id: string;
   title: string;
@@ -364,6 +368,8 @@ export interface DocumentSummary {
   updatedAt: string;
   current: DocumentVersion;
   versionCount: number;
+  /** Whether Deskfolk can look things up in this file, or needs the employee to say what a column means. */
+  columnStatus: ColumnStatus;
 }
 
 export interface DocumentRow {

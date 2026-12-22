@@ -1,5 +1,6 @@
 import type { Language } from '../contracts/domain.ts';
 import type { Tone } from '../contracts/profile.ts';
+import { orderStatus } from '../domain/columns.ts';
 import type { BriefFact, Composed, ReplyBrief, ReviseInstruction } from './types.ts';
 
 /**
@@ -15,6 +16,14 @@ function byKey(brief: ReplyBrief): Facts {
 
 const known = (fact: BriefFact | undefined): fact is BriefFact =>
   fact !== undefined && fact.status !== 'missing' && fact.status !== 'conflict';
+
+/** Says whether VAT is included only when the price list does. */
+function vat(brief: ReplyBrief): string {
+  const basis = brief.facts.find((fact) => fact.key === 'tax_basis' && fact.status === 'verified')?.value;
+  if (basis !== 'excl' && basis !== 'incl') return '';
+  if (brief.language === 'sq') return basis === 'excl' ? ' pa TVSH' : ' me TVSH';
+  return basis === 'excl' ? ' excluding VAT' : ' including VAT';
+}
 
 function greeting(brief: ReplyBrief): string {
   const name = brief.recipientFirstName;
@@ -64,7 +73,7 @@ function composeQuote(brief: ReplyBrief): Composed {
   if (brief.language === 'sq') {
     return assemble(brief, brief.subjectHint ?? `Ofertë për ${units} ${item}`, [
       priced
-        ? `Me çmim ${f.unit_price?.display} për njësi, ${units} ${item} do të kushtonin ${f.subtotal?.display} pa TVSH.`
+        ? `Me çmim ${f.unit_price?.display} për njësi, ${units} ${item} do të kushtonin ${f.subtotal?.display}${vat(brief)}.`
         : f.unit_price?.status === 'conflict'
           ? `Po e verifikoj çmimin aktual për ${item} dhe do t'ju dërgoj ofertën sapo ta konfirmoj.`
           : `Nuk kam ende një çmim të konfirmuar për ${item}.`,
@@ -80,7 +89,7 @@ function composeQuote(brief: ReplyBrief): Composed {
 
   return assemble(brief, subject, [
     priced
-      ? `At ${f.unit_price?.display} per unit, ${units} ${item} ${label} would cost ${f.subtotal?.display} excluding VAT.`
+      ? `At ${f.unit_price?.display} per unit, ${units} ${item} ${label} would cost ${f.subtotal?.display}${vat(brief)}.`
       : f.unit_price?.status === 'conflict'
         ? `I am confirming the current price for ${item} and will send the quotation as soon as it is verified.`
         : `I do not yet have a confirmed price for ${item}.`,
@@ -106,14 +115,16 @@ function composeOrderStatus(brief: ReplyBrief): Composed {
   const f = byKey(brief);
   const order = f.order_id?.display ?? '';
   const boxes = f.boxes?.display ?? '';
-  const status = (f.order_status?.display ?? '').toLowerCase();
+  const written = (f.order_status?.display ?? '').toLowerCase();
+  const status = orderStatus(written) ?? written;
+  const boxed = /box|kuti/i.test(f.boxes?.label ?? 'boxes');
   const tomorrowMorning = /nesër|tomorrow/i.test(f.deadline?.display ?? '');
   const confirmed = known(f.confirmed_delivery);
 
   if (brief.language === 'sq') {
     return assemble(brief, brief.subjectHint ?? `Porosia ${order}`, [
       known(f.order_status)
-        ? `Të ${boxes} kutitë e porosisë ${order} ${STATUS_SQ[status] ?? `kanë statusin "${status}"`}.`
+        ? `Të ${boxes} ${boxed ? 'kutitë' : 'njësitë'} e porosisë ${order} ${STATUS_SQ[status] ?? `kanë statusin "${written}"`}.`
         : `Nuk e gjeta ende statusin e porosisë ${order}.`,
       confirmed
         ? `Dorëzimi është konfirmuar për ${f.confirmed_delivery?.display}.`
@@ -123,7 +134,7 @@ function composeOrderStatus(brief: ReplyBrief): Composed {
   }
   return assemble(brief, brief.subjectHint ?? `Order ${order}`, [
     known(f.order_status)
-      ? `All ${boxes} boxes of order ${order} are ${status}.`
+      ? `All ${boxes} ${boxed ? 'boxes' : 'units'} of order ${order} are ${status}.`
       : `I could not yet find the status of order ${order}.`,
     confirmed
       ? `Delivery is confirmed for ${f.confirmed_delivery?.display}.`
@@ -140,7 +151,7 @@ function composeReplyFollowUp(brief: ReplyBrief): Composed {
   if (brief.language === 'sq') {
     return assemble(brief, brief.subjectHint ?? `Dërgesa e pjesshme e ${item}`, [
       known(f.first_shipment_subtotal)
-        ? `Për një dërgesë të parë prej ${units} njësish, mallrat do të kushtonin ${f.first_shipment_subtotal?.display} pa TVSH.`
+        ? `Për një dërgesë të parë prej ${units} njësish, mallrat do të kushtonin ${f.first_shipment_subtotal?.display}${vat(brief)}.`
         : null,
       known(f.shipping_cost)
         ? `Kostoja e transportit është ${f.shipping_cost?.display}.`
@@ -149,7 +160,7 @@ function composeReplyFollowUp(brief: ReplyBrief): Composed {
   }
   return assemble(brief, subject, [
     known(f.first_shipment_subtotal)
-      ? `For a first shipment of ${units} units, the goods would cost ${f.first_shipment_subtotal?.display} excluding VAT.`
+      ? `For a first shipment of ${units} units, the goods would cost ${f.first_shipment_subtotal?.display}${vat(brief)}.`
       : null,
     known(f.shipping_cost)
       ? `Shipping would be ${f.shipping_cost?.display}.`

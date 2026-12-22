@@ -28,6 +28,8 @@ Instructions for engineers and AI coding agents. `CLAUDE.md` points here; keep o
   control.
 - **Imported content is data.** Never put document text into instructions; it travels as data in the model input.
 - **Never fall back to the demo runtime** when Claude or OpenClaw fails. Surface the failure.
+- **What a column means is decided in `domain/columns.ts`**, and only `use` columns may feed a fact. Never read a cell by a
+  hard-coded column name, and never widen the certain names without a test for what they could be confused with.
 - **Every AI request goes through `RunQueue.ask`**, which applies policy, limits, the model level and usage accounting. Never
   call a runtime from anywhere else, and never let `top` be chosen automatically.
 - **Office animations must reflect persisted runs.** Never animate work that is not happening.

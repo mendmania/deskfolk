@@ -19,6 +19,11 @@ notes, or type something like "Remind me to call Lisi Studio on Thursday at 10".
 **Add a document.** *Library → Add files*, or *Add files* on a case. Price lists, stock lists and order exports work best
 as CSV or Excel. Only files you choose are read.
 
+**If you see *Check columns*.** Deskfolk understands common column names in English and Albanian. When it is not sure, for
+example because a file has two prices, it does not use the file and shows *Check columns*. Choose the right column, look
+at the example values beside it, and *Confirm columns*. You do this once: newer versions and files with the same columns
+are filled in for you.
+
 **Prepare a reply.** It happens by itself after *Start*. You will see who is working on it. When it is ready, the case
 says *Ready for review*.
 
@@ -64,6 +69,11 @@ takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 1
 
 **Shtoni një dokument.** *Biblioteka → Shto skedarë*, ose *Shto skedarë* te rasti. Listat e çmimeve, të stokut dhe të
 porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që zgjidhni ju.
+
+**Nëse shihni *Kontrollo kolonat*.** Deskfolk i kupton emrat e zakonshëm të kolonave në shqip dhe anglisht. Kur nuk është i
+sigurt, për shembull sepse skedari ka dy çmime, nuk e përdor skedarin dhe shfaq *Kontrollo kolonat*. Zgjidhni kolonën e
+duhur, shikoni vlerat shembull pranë saj dhe klikoni *Konfirmo kolonat*. Këtë e bëni vetëm një herë: versionet e reja dhe
+skedarët me të njëjtat kolona plotësohen vetë.
 
 **Përgatitni përgjigjen.** Ndodh vetë pas *Nis*. Shihni kush po punon. Kur është gati, rasti shkruan *Gati për
 shqyrtim*.

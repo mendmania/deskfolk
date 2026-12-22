@@ -20,6 +20,8 @@ export interface ClaimContext {
   foreignIdentifiers: string[];
   otherClientNames: string[];
   recipientFirstName: string | null;
+  /** Whether the quoted prices include VAT; null when the case has no price. */
+  taxBasis?: 'excl' | 'incl' | 'unknown' | null;
   /** True only when a source confirms a delivery or dispatch date. */
   deliveryConfirmed: boolean;
   /** True only when the full requested quantity is in stock. */
@@ -30,7 +32,12 @@ export interface ClaimContext {
 }
 
 // Currency codes are matched case-sensitively: "ALL 50" is fifty lek, "all 50 units" is not money.
-const MONEY = /(?:(?:EUR|USD|GBP|CHF|ALL|€|\$|£)\s?(\d{1,9}(?:[.,]\d{2})?)(?![\d.,]\d))|(?:(?<![\d.,])(\d{1,9}(?:[.,]\d{2})?)\s?(?:EUR|USD|GBP|CHF|ALL|€|[Ee]uros?)(?![A-Za-z]))/g;
+// "1,250.00", "1.250,00", "1 250,00" and "1250.00" are the same amount; people and models write all of them.
+const AMOUNT = String.raw`\d{1,3}(?:[.,'\u00a0]\d{3})+(?:[.,]\d{2})?|\d{1,3}(?: \d{3})+[.,]\d{2}|\d{1,9}(?:[.,]\d{2})?`;
+const CODES = 'EUR|USD|GBP|CHF|ALL|MKD|RSD|€|\\$|£';
+const MONEY = new RegExp(`(?:(?:${CODES})\\s?(${AMOUNT})(?![\\d.,]\\d))|(?:(?<![\\d.,])(${AMOUNT})\\s?(?:${CODES}|[Ee]uros?|[Ll]ek[ëe]?)(?![A-Za-zë]))`, 'g');
+const VAT_EXCLUDED = /\b(?:excluding|excl\.?|exclusive of|without|before|plus|ex\.?)\s+vat\b|\bpa\s+tvsh\b|\bplus\s+tvsh\b/i;
+const VAT_INCLUDED = /\b(?:including|incl\.?|inclusive of|with)\s+vat\b|\bvat\s+(?:is\s+)?included\b|\bme\s+tvsh\b|\btvsh\s+(?:e\s+)?përfshirë\b/i;
 const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
 const NUMERIC_DATE = /\b\d{1,2}[./]\d{1,2}[./](?:\d{2,4})?(?!\d)|\b\d{1,2}\/\d{1,2}\b/g;
 const MONTHS =
@@ -85,6 +92,16 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
     return ' ';
   });
 
+  if (context.taxBasis) {
+    const saysExcluded = VAT_EXCLUDED.test(text);
+    const saysIncluded = VAT_INCLUDED.test(text);
+    if ((saysExcluded && context.taxBasis !== 'excl') || (saysIncluded && context.taxBasis !== 'incl')) {
+      const excerpt = sentences(draft.body).find((sentence) => VAT_EXCLUDED.test(sentence) || VAT_INCLUDED.test(sentence)) ?? null;
+      if (context.taxBasis === 'unknown') add('unsupported-vat', 'block', 'unknown', phrase('This says whether VAT is included, but the price list does not.'), undefined, excerpt);
+      else add('unsupported-vat', 'block', context.taxBasis, context.taxBasis === 'incl' ? phrase('The price list says these prices include VAT.') : phrase('The price list says these prices do not include VAT.'), undefined, excerpt);
+    }
+  }
+
   const allowedDates = new Set(context.allowedDates.map((d) => d.toUpperCase()));
   const dateHits = [
     ...(remaining.match(ISO_DATE) ?? []),
@@ -132,9 +149,9 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
 }
 
 function toMinor(amount: string): number | null {
-  const match = /^(\d+)(?:[.,](\d{2}))?$/.exec(amount);
-  if (!match) return null;
-  return Number(match[1]) * 100 + Number(match[2] ?? '0');
+  const decimals = /[.,](\d{2})$/.exec(amount)?.[1] ?? '';
+  const whole = (decimals ? amount.slice(0, -3) : amount).replace(/[.,' \u00a0]/g, '');
+  return /^\d{1,12}$/.test(whole) ? Number(whole) * 100 + Number(decimals || '0') : null;
 }
 
 function sentences(text: string): string[] {

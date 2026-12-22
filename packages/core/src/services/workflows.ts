@@ -640,16 +640,19 @@ export class WorkflowService {
             ? 'order-status'
             : 'general');
 
-    const briefFacts: BriefFact[] = facts.map((f) => ({ key: f.key, label: f.label, display: f.display, status: f.status }));
+    const briefFacts: BriefFact[] = facts.map((f) => ({ key: f.key, label: f.label, display: f.display, ...(f.key === 'tax_basis' && f.raw ? { value: f.raw } : {}), status: f.status }));
     const guidance: string[] = [];
     for (const fact of facts) {
-      if (fact.status === 'missing') guidance.push(`Do not state or imply a value for "${fact.label}". Say it is not yet confirmed.`);
+      if (fact.status === 'missing' && fact.key !== 'tax_basis') guidance.push(`Do not state or imply a value for "${fact.label}". Say it is not yet confirmed.`);
     }
     if (facts.some((f) => f.key === 'shortage' && f.raw !== null && f.raw !== '0')) {
       guidance.push('Do not say the full quantity is available. Offer to check partial delivery and earliest availability for the remainder.');
     }
     if (facts.some((f) => f.key === 'confirmed_delivery' && f.status === 'missing')) {
       guidance.push('Do not give or promise any delivery or dispatch date.');
+    }
+    if (facts.some((f) => f.key === 'tax_basis' && f.status === 'missing')) {
+      guidance.push('Do not say whether prices include or exclude VAT.');
     }
     const foreign = context.foreignIdentifiers ?? [];
     if (foreign.length > 0) guidance.push(`Do not mention these other records: ${foreign.slice(0, 12).join(', ')}.`);
@@ -686,9 +689,9 @@ function requireCase(tools: RunTools): string {
   return tools.caseId;
 }
 
-function amountsOf(facts: { unit: string; raw: string | null; status: string }[]): string {
+function amountsOf(facts: { key: string; unit: string; raw: string | null; status: string }[]): string {
   return facts
-    .filter((f) => f.unit === 'money' || f.unit === 'count')
+    .filter((f) => f.unit === 'money' || f.unit === 'count' || f.key === 'tax_basis')
     .map((f) => `${f.status}:${f.raw ?? ''}`)
     .join('|');
 }

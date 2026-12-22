@@ -70,6 +70,8 @@ export interface BriefFact {
   key: string;
   label: string;
   display: string;
+  /** Language-independent value where one exists, such as "excl" for VAT. */
+  value?: string;
   status: 'verified' | 'computed' | 'stated' | 'missing' | 'conflict';
 }
 

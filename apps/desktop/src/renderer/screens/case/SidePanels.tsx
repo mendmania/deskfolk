@@ -7,6 +7,7 @@ import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, IconButton } from '../../ui/controls';
 import { Pill, Section } from '../../ui/feedback';
+import { ColumnCheckButton } from '../shared/ColumnSetup';
 
 export function TasksPanel({ detail }: { detail: CaseDetail }) {
   const t = useT();
@@ -125,6 +126,7 @@ export function SourcesPanel({ detail }: { detail: CaseDetail }) {
               {document.title}
             </button>
             <Pill>{categoryLabel(t, document.category)}</Pill>
+            <ColumnCheckButton document={document} quiet />
             {document.current.warnings.length > 0 ? <Pill tone="attention" title={document.current.warnings.join('\n')}>{t('Check')}</Pill> : null}
             <IconButton label={t('Remove from this case')} onClick={() => run('cases.unlinkDocument', { id: caseId, documentId: document.id })}>
               <X />

@@ -21,11 +21,22 @@ export function fileTypeOf(filename: string): FileType | null {
   return EXTENSIONS[extension] ?? null;
 }
 
-function decodeUtf8(bytes: Uint8Array): string {
-  if (bytes.includes(0)) throw new DocumentRejectedError('The file looks like binary data, not text.');
-  const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+/** Older Excel versions save CSV in the Windows encoding, where a UTF-8 reader would turn "ç" and "ë" into rubbish. */
+function decodeText(bytes: Uint8Array): string {
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
+  if (!utf16 && bytes.includes(0)) throw new DocumentRejectedError('The file looks like binary data, not text.');
+  const text = utf16 ? new TextDecoder('utf-16le').decode(bytes) : isUtf8(bytes) ? new TextDecoder('utf-8').decode(bytes) : new TextDecoder('windows-1252').decode(bytes);
   if (text.length > LIMITS.maxTextChars) throw new DocumentRejectedError('The file is too long to import.');
   return text;
+}
+
+function isUtf8(bytes: Uint8Array): boolean {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -47,7 +58,7 @@ export async function extractDocument(filename: string, bytes: Uint8Array, pdf?:
   switch (fileType) {
     case 'csv':
       if (isZip || isPdf) throw new DocumentRejectedError('The file extension does not match its content.');
-      return extractCsv(decodeUtf8(bytes));
+      return extractCsv(decodeText(bytes));
     case 'xlsx':
       if (!isZip) throw new DocumentRejectedError('The file is not a readable Excel workbook.');
       return extractXlsx(bytes);
@@ -58,6 +69,6 @@ export async function extractDocument(filename: string, bytes: Uint8Array, pdf?:
     case 'txt':
     case 'md':
       if (isZip || isPdf) throw new DocumentRejectedError('The file extension does not match its content.');
-      return extractText(decodeUtf8(bytes), fileType);
+      return extractText(decodeText(bytes), fileType);
   }
 }

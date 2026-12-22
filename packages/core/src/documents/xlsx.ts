@@ -3,6 +3,7 @@ import {
   DocumentRejectedError,
   LIMITS,
   clipCell,
+  headerIndex,
   looksLikeFormula,
   uniqueColumns,
   type ExtractedRow,
@@ -42,7 +43,7 @@ export function extractXlsx(bytes: Uint8Array): Extraction {
           }
           return false;
         }
-        return /^xl\/(workbook\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/i.test(file.name);
+        return /^xl\/(workbook\.xml|sharedStrings\.xml|styles\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/i.test(file.name);
       },
     });
   } catch (error) {
@@ -54,6 +55,7 @@ export function extractXlsx(bytes: Uint8Array): Extraction {
   if (!workbookXml) throw new DocumentRejectedError('The file is not a readable Excel workbook.');
 
   const shared = parseSharedStrings(read(files, 'xl/sharedStrings.xml') ?? '');
+  const dates = dateReader(workbookXml, read(files, 'xl/styles.xml') ?? '');
   const targets = parseRelationships(read(files, 'xl/_rels/workbook.xml.rels') ?? '');
   const sheets = [...workbookXml.matchAll(/<sheet\b[^>]*>/g)].map((m) => ({
     name: decode(attr(m[0], 'name') ?? 'Sheet'),
@@ -68,8 +70,8 @@ export function extractXlsx(bytes: Uint8Array): Extraction {
     const target = targets.get(sheet.rid) ?? `worksheets/sheet${sheetIndex + 1}.xml`;
     const xml = read(files, `xl/${target.replace(/^\/?xl\//, '')}`);
     if (!xml) continue;
-    const grid = parseSheet(xml, shared, () => (formulas += 1));
-    const headerRow = grid.find((row) => row.values.some((v) => v !== ''));
+    const grid = parseSheet(xml, shared, dates, () => (formulas += 1));
+    const headerRow = grid[headerIndex(grid.map((row) => row.values))];
     if (!headerRow) continue;
     const sheetColumns = uniqueColumns(headerRow.values);
     if (sheetColumns.length > LIMITS.maxColumns) {
@@ -137,7 +139,39 @@ function columnIndex(ref: string): number {
   return index - 1;
 }
 
-function parseSheet(xml: string, shared: string[], onFormula: () => void): { rowNo: number; values: string[] }[] {
+type DateReader = (style: string | null, value: string) => string | null;
+
+/**
+ * Excel stores a date as a day count and only the cell's style says it is one:
+ * 46379 with a date style is 2026-12-23. Other numbers are left alone.
+ */
+function dateReader(workbookXml: string, stylesXml: string): DateReader {
+  const custom = new Map<number, string>();
+  for (const match of stylesXml.matchAll(/<numFmt\b[^>]*>/g)) custom.set(Number(attr(match[0], 'numFmtId')), decode(attr(match[0], 'formatCode') ?? ''));
+  const cellFormats = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(stylesXml)?.[1] ?? '';
+  const isDate = [...cellFormats.matchAll(/<xf\b[^>]*>/g)].map((match) => {
+    const id = Number(attr(match[0], 'numFmtId') ?? '0');
+    if ((id >= 14 && id <= 17) || id === 22) return true;
+    const code = (custom.get(id) ?? '').replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '');
+    return /d/i.test(code) && /[my]/i.test(code);
+  });
+  const epoch = /<workbookPr\b[^>]*date1904="(?:1|true)"/.test(workbookXml) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
+  return (style, value) => {
+    const days = Number(value);
+    // Day counts below 61 fall before 1 March 1900, where Excel's calendar has a day that never existed.
+    if (style === null || !isDate[Number(style)] || !Number.isFinite(days) || days < 61 || days > 2_958_465) return null;
+    return new Date(epoch + Math.floor(days) * 86_400_000).toISOString().slice(0, 10);
+  };
+}
+
+/** Excel shows 18.4 where the file says 18.399999999999999. Fifteen digits is what it keeps itself. */
+function shownNumber(raw: string): string {
+  if (!/^-?\d*\.?\d+(?:E[+-]?\d+)?$/i.test(raw) || raw.replace(/\D/g, '').length <= 15) return raw;
+  const value = Number(Number(raw).toPrecision(15));
+  return Number.isInteger(value) && !raw.includes('.') && !/e/i.test(raw) ? raw : String(value);
+}
+
+function parseSheet(xml: string, shared: string[], dates: DateReader, onFormula: () => void): { rowNo: number; values: string[] }[] {
   const result: { rowNo: number; values: string[] }[] = [];
   let fallbackRow = 0;
   for (const rowMatch of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
@@ -160,6 +194,7 @@ function parseSheet(xml: string, shared: string[], onFormula: () => void): { row
       else if (type === 'inlineStr') {
         value = [...inner.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => decode(t[1] ?? '')).join('');
       } else if (type === 'b') value = raw === '1' ? 'TRUE' : 'FALSE';
+      else if (type === null || type === 'n') value = dates(attr(tag, 's'), raw) ?? shownNumber(raw);
       else value = decode(raw);
       if (looksLikeFormula(value)) onFormula();
       values[index] = value.trim();

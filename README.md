@@ -42,6 +42,9 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
   a timeline.
 - **Evidence for every number.** Prices, stock and order status are looked up by exact key in files you chose, and every
   figure links to its row and column. Totals and shortages are calculated in code, never by the model.
+- **Your own files, as they are.** Column names in English or Albanian (`çmimi`, `sasia`, `nr. i porosisë`), title rows,
+  semicolons, `1.250,00 €` and Excel dates are understood. When a column could mean two things, such as two prices, you
+  choose once and Deskfolk remembers.
 - **Conflicts are yours to decide.** When two sources disagree, nothing can be approved until you choose; the decision is
   recorded.
 - **Approval is bound to the exact text.** Editing the draft, replacing a source or changing a decision invalidates an

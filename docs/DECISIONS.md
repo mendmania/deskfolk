@@ -108,3 +108,23 @@ or a draft fails the claim check, the next level gets one try. Level "top" is re
 allowed. Costs are integer nano-dollars from a dated price table; the budget is an estimate, and the Claude Console limit
 is the real protection. The message read when work is pasted is reused when it starts, so it is paid for once and the
 work follows the reading the employee confirmed. Prompt caching is not used: each request is short and different.
+
+### D21 — Column names: a fixed vocabulary, then the employee, never a guess
+`domain/columns.ts` lists the exact names used without asking, in English and Albanian, per meaning. Anything weaker is a
+suggestion, and the file is not used until the employee confirms it. Reasons to doubt are deliberate: two possible selling
+prices, "Sasia" beside a price (it may be a pack size), a planned delivery date, a minimum stock level. A purchase price is
+never even suggested. A guess is shown but not filled in, because a wrong price accepted by habit reaches a client.
+Confirmed meanings belong to the source, apply to its next versions, and are copied to new files with the same set of
+columns; if a confirmed column disappears, the file waits for an answer instead of switching to a similar one. Asking a
+model to map columns was left out: the vocabulary covers the usual names, and the employee has to confirm the rest anyway.
+To teach Deskfolk a new name, add it to the vocabulary with a test in `columns.test.ts`.
+
+### D22 — Numbers and dates that can mean two things are refused
+"1.200" may be 1.2 or 1200, and 05/12 may be May or December. `domain/cells.ts` reads what is certain (both separators,
+several groups, a day above 12 elsewhere in the column) and otherwise reports the value as unreadable, quoting it.
+
+### D23 — VAT is a fact like any other
+Drafts used to say "excluding VAT" whatever the price list said. The VAT basis now comes from the file or the employee, is
+shown with the other facts, and is checked: a draft that contradicts it, or states it when no source does, is blocked.
+The approval fingerprint now also covers the facts themselves, because re-reading the same file differently must end an
+approval. Approvals given before this change have to be given again.

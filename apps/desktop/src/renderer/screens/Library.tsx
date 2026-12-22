@@ -9,6 +9,7 @@ import { useUi } from '../lib/store';
 import { Button, Select } from '../ui/controls';
 import { Empty, ErrorNote, Notice, Pill } from '../ui/feedback';
 import { Page } from '../ui/page';
+import { ColumnCheckButton } from './shared/ColumnSetup';
 
 function Versions({ documentId }: { documentId: string }) {
   const t = useT();
@@ -76,6 +77,8 @@ function SourceRow({ document }: { document: DocumentSummary }) {
           <p className="mt-0.5 text-sm text-muted">
             {current.effectiveDate ? t('Dated {date}', { date: current.effectiveDate }) : t('Imported {when}', { when: formatDateTime(current.importedAt, language, timeZone) })}, {current.rowCount > 0 ? t('{n} rows', { n: current.rowCount }) : t('{n} passages', { n: current.chunkCount })}, {bytes(current.sizeBytes)}
           </p>
+          {document.columnStatus === 'check' ? <p className="mt-1 text-sm text-attention">{t('Deskfolk is not sure what some columns mean, so it does not use this file yet.')}</p> : null}
+          {document.category === 'other' && current.rowCount > 0 ? <p className="mt-1 text-sm text-muted">{t('Not used to look things up. If it is a price, stock or order list, choose that on the right.')}</p> : null}
           {current.warnings.map((warning) => (
             <p key={warning} className="mt-1 text-sm text-attention">
               {warning}
@@ -113,6 +116,7 @@ function SourceRow({ document }: { document: DocumentSummary }) {
           ))}
         </Select>
         <div className="flex shrink-0 gap-0.5">
+          <ColumnCheckButton document={document} />
           <Button size="sm" variant="ghost" icon={<Eye />} aria-label={t('See what was read')} title={t('See what was read')} onClick={() => showEvidence({ versionId: current.id, messageId: null, caseId: null, sheet: null, rowNo: null, columnName: null, quote: '', filename: document.title })} />
           <Button size="sm" variant="ghost" icon={<RefreshCw />} aria-label={t('Replace with a newer file')} title={t('Replace with a newer file')} onClick={replace} />
           <Button size="sm" variant="ghost" icon={<Trash2 />} aria-label={t('Stop using this source')} title={t('Stop using this source')} onClick={() => run('documents.archive', { id: document.id }, t('Source removed from use'))} />

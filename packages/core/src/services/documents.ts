@@ -8,6 +8,9 @@ import type {
   DocumentSummary,
   DocumentVersion,
 } from '../contracts/domain.ts';
+import type { ColumnChoice, ColumnOverview, ColumnStatus } from '../contracts/columns.ts';
+import { currencyIn, parseDateCell, taxBasisIn } from '../domain/cells.ts';
+import { FIELDS_FOR, detectCategory, listDateColumn, readColumns, type ColumnSetup, type SourceReading } from '../domain/columns.ts';
 import { sha256 } from '../domain/fingerprint.ts';
 import { findInstructionLikeText } from '../domain/injection.ts';
 import { parseJson } from '../infra/db.ts';
@@ -36,6 +39,8 @@ export interface ScopedSource {
   sha256: string;
   effectiveDate: string | null;
   columns: string[];
+  /** What each column means, as far as Deskfolk may rely on it. */
+  reading: SourceReading;
 }
 
 type VersionRow = Omit<DocumentVersion, 'warnings' | 'isCurrent' | 'rowCount' | 'chunkCount'> & {
@@ -45,31 +50,7 @@ type VersionRow = Omit<DocumentVersion, 'warnings' | 'isCurrent' | 'rowCount' | 
   storedName: string | null;
 };
 
-type DocumentRowDb = Omit<DocumentSummary, 'current' | 'versionCount' | 'clientName'> & { clientName: string | null };
-
-const KEY_COLUMNS = ['sku', 'product_code', 'product code', 'code', 'article', 'item'];
-const ORDER_COLUMNS = ['order_id', 'order id', 'order', 'order_number', 'po'];
-
-export function findColumn(columns: readonly string[], candidates: readonly string[]): string | null {
-  const lowered = columns.map((c) => c.trim().toLowerCase());
-  for (const candidate of candidates) {
-    const index = lowered.indexOf(candidate);
-    if (index >= 0) return columns[index] ?? null;
-  }
-  return null;
-}
-
-/** Guesses what a spreadsheet is from its header. The employee can always change it. */
-export function detectCategory(columns: readonly string[], filename: string): DocumentCategory {
-  const has = (candidates: string[]) => findColumn(columns, candidates) !== null;
-  if (has(ORDER_COLUMNS)) return 'order-list';
-  if (has(KEY_COLUMNS) && has(['unit_price', 'price', 'unit price'])) return 'price-list';
-  if (has(KEY_COLUMNS) && has(['available_units', 'available', 'stock', 'in_stock', 'quantity', 'qty'])) return 'stock-list';
-  if (has(['shipping_rate', 'rate', 'shipping_cost']) || /shipping|freight|transport/i.test(filename)) return 'shipping-rates';
-  if (/polic|procedure|sop/i.test(filename)) return 'policy';
-  if (/template/i.test(filename)) return 'template';
-  return 'other';
-}
+type DocumentRowDb = Omit<DocumentSummary, 'current' | 'versionCount' | 'clientName' | 'columnStatus'> & { clientName: string | null; columnSetup: string | null; columnsFrom: string | null };
 
 export class DocumentService {
   constructor(
@@ -104,18 +85,21 @@ export class DocumentService {
         this.ctx.db.run('UPDATE document_versions SET isCurrent = 0 WHERE documentId = ?', [documentId]);
         this.ctx.db.run('UPDATE documents SET updatedAt = ?, title = ? WHERE id = ?', [now, filename, doc.id]);
       } else {
+        const known = this.confirmedBefore(extraction.columns);
         this.ctx.db.run(
-          'INSERT INTO documents (id, title, category, scope, clientId, caseId, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO documents (id, title, category, scope, clientId, caseId, status, createdAt, updatedAt, columnSetup, columnsFrom) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             documentId,
             filename,
-            request.category ?? detectCategory(extraction.columns, filename),
+            request.category ?? known?.category ?? detectCategory(extraction.columns, filename),
             request.scope,
             request.scope === 'organization' ? null : (request.clientId ?? null),
             request.scope === 'case' ? (request.caseId ?? null) : null,
             'active',
             now,
             now,
+            known && (!request.category || request.category === known.category) ? known.columnSetup : null,
+            known && (!request.category || request.category === known.category) ? known.title : null,
           ],
         );
       }
@@ -271,6 +255,82 @@ export class DocumentService {
     return this.get(documentId);
   }
 
+  /** What each column of a spreadsheet means, with examples, for the employee to check. */
+  columns(documentId: string): ColumnOverview {
+    const doc = this.rawDocument(documentId);
+    const version = this.versionRow(documentId);
+    const names = parseJson<string[]>(version.columns, []);
+    const needed = FIELDS_FOR[doc.category];
+    const setup = setupOf(doc);
+    const reading = readColumns(names, setup);
+    const samples = this.samples(version.id, names);
+    return {
+      status: this.columnStatus(doc, version.id, names),
+      columns: names.map((name) => {
+        const values = samples.get(name) ?? [];
+        return { name, samples: values, currency: currencyIn(name) ?? sharedCurrency(values), tax: taxBasisIn(name) };
+      }),
+      fields: needed
+        ? [...needed.required, ...needed.optional].map((field) => ({ field, required: needed.required.includes(field), column: reading.fields[field].column, state: reading.fields[field].state }))
+        : [],
+      currency: setup?.currency ?? null,
+      tax: setup?.tax ?? null,
+      copiedFrom: doc.columnsFrom,
+    };
+  }
+
+  /** The employee says what the columns mean. Kept for later versions and for new files with the same columns. */
+  setColumns(documentId: string, choice: ColumnChoice): ColumnOverview {
+    this.ctx.policy.enforce('add-data-source', { actor: 'employee' });
+    const doc = this.rawDocument(documentId);
+    const known = parseJson<string[]>(this.versionRow(documentId).columns, []);
+    if (!FIELDS_FOR[doc.category]) throw new RuleError('First choose what this file is used as.');
+    const chosen = Object.values(choice.columns).filter((column) => column !== null && column !== undefined);
+    if (chosen.some((column) => !known.includes(column))) throw new RuleError('This column is not in the file.');
+    if (new Set(chosen).size !== chosen.length) throw new RuleError('One column cannot mean two things. Choose a different column for one of them.');
+    const setup: ColumnSetup = { ...choice, known };
+    this.ctx.db.run('UPDATE documents SET columnSetup = ?, columnsFrom = NULL, updatedAt = ? WHERE id = ?', [JSON.stringify(setup), this.ctx.now(), documentId]);
+    this.ctx.log({ actor: 'employee', kind: 'document.columns', summary: this.ctx.tr('Confirmed what the columns of {file} mean', { file: doc.title }), data: choice });
+    this.ctx.emit('documents', 'activity');
+    return this.columns(documentId);
+  }
+
+  private columnStatus(doc: DocumentRowDb, versionId: string, names: string[]): ColumnStatus {
+    const needed = FIELDS_FOR[doc.category];
+    if (!needed || names.length === 0) return 'none';
+    const reading = readColumns(names, setupOf(doc));
+    const unclear = needed.required.some((field) => reading.fields[field].use === null) || needed.optional.some((field) => reading.fields[field].state === 'gone');
+    const priced = needed.required.includes('unit-price');
+    if (unclear || (priced && !this.currencyKnown(reading, this.samples(versionId, names)))) return 'check';
+    return needed.required.every((field) => reading.fields[field].state === 'confirmed') ? 'confirmed' : 'recognised';
+  }
+
+  /** Known for the whole file, from a currency column, or written next to every price that was looked at. */
+  private currencyKnown(reading: SourceReading, samples: Map<string, string[]>): boolean {
+    if (reading.currency !== null || reading.fields.currency.use !== null) return true;
+    return sharedCurrency(samples.get(reading.fields['unit-price'].use ?? '') ?? []) !== null;
+  }
+
+  /** The first few different values of each column. */
+  private samples(versionId: string, names: string[]): Map<string, string[]> {
+    const rows = this.ctx.db
+      .all<{ cells: string }>('SELECT cells FROM document_rows WHERE versionId = ? ORDER BY id LIMIT 25', [versionId])
+      .map((row) => parseJson<Record<string, string>>(row.cells, {}));
+    return new Map(names.map((name) => [name, [...new Set(rows.map((row) => row[name] ?? '').filter((value) => value !== ''))].slice(0, 3).map((value) => value.slice(0, 60))]));
+  }
+
+  /** The latest file with the same columns whose meaning the employee already confirmed. */
+  private confirmedBefore(columns: string[]): { category: DocumentCategory; columnSetup: string; title: string } | null {
+    if (columns.length === 0) return null;
+    const earlier = this.ctx.db.all<{ category: DocumentCategory; columnSetup: string; title: string; columns: string }>(
+      `SELECT d.category, d.columnSetup, d.title, v.columns FROM documents d
+         JOIN document_versions v ON v.documentId = d.id AND v.isCurrent = 1
+        WHERE d.columnSetup IS NOT NULL ORDER BY d.updatedAt DESC LIMIT 50`,
+    );
+    const key = [...columns].sort().join('\u0000');
+    return earlier.find((row) => parseJson<string[]>(row.columns, []).sort().join('\u0000') === key) ?? null;
+  }
+
   archive(documentId: string): void {
     const doc = this.rawDocument(documentId);
     this.ctx.db.run("UPDATE documents SET status = 'archived', updatedAt = ? WHERE id = ?", [this.ctx.now(), documentId]);
@@ -303,9 +363,10 @@ export class DocumentService {
       sha256: string;
       effectiveDate: string | null;
       columns: string;
+      columnSetup: string | null;
       ownerClientId: string | null;
     }>(
-      `SELECT d.id AS documentId, v.id AS versionId, v.filename, d.category, v.sha256, v.effectiveDate, v.columns,
+      `SELECT d.id AS documentId, d.columnSetup, v.id AS versionId, v.filename, d.category, v.sha256, v.effectiveDate, v.columns,
               d.clientId AS ownerClientId
          FROM documents d
          JOIN document_versions v ON v.documentId = d.id AND v.isCurrent = 1
@@ -328,6 +389,7 @@ export class DocumentService {
         refused.push(row.filename);
         continue;
       }
+      const columns = parseJson<string[]>(row.columns, []);
       sources.push({
         documentId: row.documentId,
         versionId: row.versionId,
@@ -335,16 +397,21 @@ export class DocumentService {
         category: row.category,
         sha256: row.sha256,
         effectiveDate: row.effectiveDate,
-        columns: parseJson<string[]>(row.columns, []),
+        columns,
+        reading: readColumns(columns, setupOf(row)),
       });
     }
     return { sources, refused };
   }
 
   currentVersion(documentId: string): DocumentVersion {
+    return this.toVersion(this.versionRow(documentId));
+  }
+
+  private versionRow(documentId: string): VersionRow {
     const row = this.ctx.db.get<VersionRow>('SELECT * FROM document_versions WHERE documentId = ? AND isCurrent = 1', [documentId]);
     if (!row) throw new NotFoundError('The document was not found.');
-    return this.toVersion(row);
+    return row;
   }
 
   private rawDocument(documentId: string): DocumentRowDb {
@@ -355,7 +422,9 @@ export class DocumentService {
 
   private toSummary(row: DocumentRowDb): DocumentSummary {
     const versionCount = this.ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM document_versions WHERE documentId = ?', [row.id])?.n ?? 1;
-    return { ...row, current: this.currentVersion(row.id), versionCount };
+    const version = this.versionRow(row.id);
+    const { columnSetup: _setup, columnsFrom: _from, ...summary } = row;
+    return { ...summary, current: this.toVersion(version), versionCount, columnStatus: this.columnStatus(row, version.id, parseJson<string[]>(version.columns, [])) };
   }
 
   private toVersion(row: VersionRow): DocumentVersion {
@@ -396,11 +465,22 @@ export class DocumentService {
   }
 }
 
+/** The currency every one of these prices names. */
+function sharedCurrency(prices: string[]): string | null {
+  const found = new Set(prices.map(currencyIn));
+  return found.size === 1 ? ([...found][0] ?? null) : null;
+}
+
+function setupOf(row: { columnSetup: string | null }): ColumnSetup | null {
+  return row.columnSetup ? parseJson<ColumnSetup | null>(row.columnSetup, null) : null;
+}
+
 function effectiveDateOf(extraction: Extraction): string | null {
-  const column = findColumn(extraction.columns, ['as_of', 'as of', 'effective_date', 'valid_from', 'date']);
+  const column = listDateColumn(extraction.columns);
   if (!column) return null;
-  const dates = extraction.rows.map((row) => row.cells[column] ?? '').filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
-  return dates.sort().at(-1) ?? null;
+  const values = extraction.rows.map((row) => row.cells[column] ?? '').filter((value) => value !== '');
+  const evidence = values.slice(0, 500);
+  return values.map((value) => parseDateCell(value, evidence)).filter((date) => date !== null).sort().at(-1) ?? null;
 }
 
 function searchableText(extraction: Extraction): string {

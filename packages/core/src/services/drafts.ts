@@ -87,6 +87,7 @@ export class DraftService {
       foreignIdentifiers: context.foreignIdentifiers ?? [],
       otherClientNames: this.clients.list().filter((c) => c.id !== summary.clientId).map((c) => c.name),
       recipientFirstName: context.recipientFirstName ?? null,
+      taxBasis: facts.some((f) => f.key === 'unit_price' && f.status !== 'missing') ? ((facts.find((f) => f.key === 'tax_basis' && f.status === 'verified')?.raw as 'excl' | 'incl' | undefined) ?? 'unknown') : null,
       deliveryConfirmed: delivery?.status === 'verified' || dispatch?.status === 'verified',
       fullyAvailable: shortage ? shortage.raw === '0' : true,
       allowedDates: supported.filter((f) => f.unit === 'date' && f.raw !== null).flatMap((f) => dateRenderings(f.raw ?? '')),

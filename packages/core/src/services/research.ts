@@ -1,19 +1,17 @@
 import type { ConflictOption, DocumentRow, Message } from '../contracts/domain.ts';
+import type { ColumnField } from '../contracts/columns.ts';
+import { parseCountCell, parseDateCell, parsePriceCell, taxBasisIn, type TaxBasis } from '../domain/cells.ts';
+import { isDispatched, orderStatus } from '../domain/columns.ts';
 import { extractIdentifiers, findExact, lookalikes, normalizeKey } from '../domain/matching.ts';
-import { formatMoney, multiply, parseCount, parseMoney, type Money } from '../domain/money.ts';
+import { formatMoney, multiply, type Money } from '../domain/money.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
 import type { Understanding } from '../runtime/types.ts';
 import type { CaseService } from './cases.ts';
 import type { OfficeContext } from './context.ts';
-import { findColumn, type DocumentService, type ScopedSource } from './documents.ts';
+import type { DocumentService, ScopedSource } from './documents.ts';
 import type { FactStore, NewEvidence, NewFact } from './facts.ts';
 
-const KEY_COLUMNS = ['sku', 'product_code', 'product code', 'code', 'article', 'item'];
-const PRICE_COLUMNS = ['unit_price', 'unit price', 'price'];
-const STOCK_COLUMNS = ['available_units', 'available', 'stock', 'in_stock', 'quantity', 'qty'];
-const DELIVERY_COLUMNS = ['confirmed_delivery', 'delivery_date', 'delivery'];
-const ORDER_COLUMNS = ['order_id', 'order id', 'order', 'order_number', 'po'];
-const DISPATCHED_STATUSES = ['shipped', 'dispatched', 'in transit', 'delivered', 'out for delivery'];
+const TAX_LABEL: Record<TaxBasis, string> = { excl: phrase('excluding VAT'), incl: phrase('including VAT') };
 
 interface Hit {
   source: ScopedSource;
@@ -83,11 +81,15 @@ export class ResearchService {
     return messages.find((m) => m.id === messageId) ?? messages[0] ?? null;
   }
 
-  private lookup(sources: ScopedSource[], category: ScopedSource['category'], keyColumns: string[], wanted: string, seen: Set<string>): Hit[] {
+  /**
+   * Rows whose key matches exactly, from sources of the given kinds that have both the key and the value.
+   * A price list may also hold stock, and the other way round, so the columns decide, not the label alone.
+   */
+  private lookup(sources: ScopedSource[], kinds: ScopedSource['category'][], keyField: ColumnField, valueField: ColumnField, wanted: string, seen: Set<string>): Hit[] {
     const hits: Hit[] = [];
-    for (const source of sources.filter((s) => s.category === category)) {
-      const keyColumn = findColumn(source.columns, keyColumns);
-      if (!keyColumn) continue;
+    for (const source of sources.filter((s) => kinds.includes(s.category))) {
+      const keyColumn = source.reading.fields[keyField].use;
+      if (!keyColumn || !source.reading.fields[valueField].use) continue;
       const rows = this.documents.rows(source.versionId);
       for (const row of rows) {
         const key = row.cells[keyColumn];
@@ -96,6 +98,24 @@ export class ResearchService {
       for (const row of findExact(rows, (r) => r.cells[keyColumn], wanted)) hits.push({ source, row });
     }
     return hits;
+  }
+
+  /** Why a value was not found: no such list, a list nobody has explained yet, or simply not in it. */
+  private notFound(sources: ScopedSource[], kind: ScopedSource['category'], fields: ColumnField[], notListed: string, noList: string): string {
+    const tr = this.ctx.tr;
+    const unclear = sources.find((s) => s.category === kind && fields.some((field) => s.reading.fields[field].use === null));
+    if (unclear) return tr('Deskfolk is not sure what the columns of {file} mean. Check them in the Library.', { file: unclear.filename });
+    if (sources.some((s) => s.category === kind)) return notListed;
+    const other = sources.find((s) => fields.every((field) => s.reading.fields[field].column !== null) && fields.some((field) => s.reading.fields[field].state === 'suggested'));
+    return other ? tr('{file} may contain this. Check what its columns mean in the Library.', { file: other.filename }) : noList;
+  }
+
+  private deliveryDate(hit: Hit): { column: string | null; written: string; date: string | null } {
+    const column = hit.source.reading.fields['delivery-date'].use;
+    const written = column ? (hit.row.cells[column] ?? '').trim() : '';
+    if (!column || !written) return { column, written, date: null };
+    const others = this.documents.rows(hit.source.versionId).map((row) => row.cells[column] ?? '');
+    return { column, written, date: parseDateCell(written, others) };
   }
 
   private quote(
@@ -122,8 +142,8 @@ export class ResearchService {
     requested.push(item.identifier);
     const quantity = item.quantity;
 
-    const priceHits = this.lookup(sources, 'price-list', KEY_COLUMNS, item.identifier, foreign);
-    const stockHits = this.lookup(sources, 'stock-list', KEY_COLUMNS, item.identifier, foreign);
+    const priceHits = this.lookup(sources, ['price-list', 'stock-list'], 'product-code', 'unit-price', item.identifier, foreign);
+    const stockHits = this.lookup(sources, ['stock-list', 'price-list'], 'product-code', 'available-units', item.identifier, foreign);
     const similar = lookalikes([...foreign], item.identifier);
 
     facts.push({
@@ -147,13 +167,22 @@ export class ResearchService {
     if (quantity === null) missing.push('How many units does the client need?');
 
     // --- price ---------------------------------------------------------
-    const priceOptions: (ConflictOption & { money: Money; taxNote: string | null })[] = [];
+    const priceOptions: (ConflictOption & { money: Money; tax: TaxBasis | null })[] = [];
+    let unusable: string | null = null;
     for (const hit of priceHits) {
-      const priceColumn = findColumn(hit.source.columns, PRICE_COLUMNS);
-      const currencyColumn = findColumn(hit.source.columns, ['currency']);
-      const taxColumn = findColumn(hit.source.columns, ['tax_basis', 'tax basis']);
-      const money = priceColumn && currencyColumn ? parseMoney(hit.row.cells[priceColumn] ?? '', hit.row.cells[currencyColumn] ?? '') : null;
-      if (!money || !priceColumn || !money.currency) continue;
+      const { fields, currency, tax } = hit.source.reading;
+      const priceColumn = fields['unit-price'].use ?? '';
+      const written = hit.row.cells[priceColumn] ?? '';
+      const stated = fields.currency.use ? (hit.row.cells[fields.currency.use] ?? '').trim().toUpperCase() : '';
+      const money = parsePriceCell(written, stated || currency);
+      if (!money) {
+        const where = { file: hit.source.filename, row: hit.row.rowNo, value: written || '(empty)' };
+        const readable = parsePriceCell(written, 'EUR') !== null;
+        unusable = readable
+          ? tr('The price in {file}, row {row} has no currency. Choose it in the Library.', where)
+          : tr('The price in {file}, row {row} is "{value}", which cannot be read safely.', where);
+        continue;
+      }
       priceOptions.push({
         display: formatMoney(money),
         raw: `${money.currency}:${money.minor}`,
@@ -164,17 +193,18 @@ export class ResearchService {
         rowNo: hit.row.rowNo,
         columnName: priceColumn,
         money,
-        taxNote: taxColumn ? taxLabel(hit.row.cells[taxColumn] ?? '') : null,
+        tax: (fields['tax-basis'].use ? taxBasisIn(hit.row.cells[fields['tax-basis'].use] ?? '') : null) ?? tax,
       });
     }
     const settledPrice = this.facts.settle(
       caseId,
       `unit_price:${normalizeKey(item.identifier)}`,
       tr('the unit price of {item}', { item: item.identifier }),
-      priceOptions.map(({ money: _m, taxNote: _t, ...option }) => option),
+      priceOptions.map(({ money: _m, tax: _t, ...option }) => option),
     );
 
     let unitPrice: Money | null = null;
+    let taxNote: string | null = null;
     if (settledPrice.state === 'none') {
       facts.push({
         key: 'unit_price',
@@ -183,9 +213,9 @@ export class ResearchService {
         raw: null,
         unit: 'money',
         status: 'missing',
-        detail: sources.some((s) => s.category === 'price-list')
-          ? tr('{item} is not in any active price list.', { item: item.identifier })
-          : tr('No price list is available to this case.'),
+        detail:
+          unusable ??
+          this.notFound(sources, 'price-list', ['product-code', 'unit-price'], tr('{item} is not in any active price list.', { item: item.identifier }), tr('No price list is available to this case.')),
       });
       missing.push(tr('A price for {item}', { item: item.identifier }));
     } else if (settledPrice.state === 'open') {
@@ -203,6 +233,7 @@ export class ResearchService {
     } else {
       const chosen = priceOptions.find((o) => o.raw === settledPrice.option.raw && o.versionId === settledPrice.option.versionId) ?? priceOptions.find((o) => o.raw === settledPrice.option.raw);
       unitPrice = chosen?.money ?? null;
+      taxNote = chosen?.tax ? tr(TAX_LABEL[chosen.tax]) : null;
       const decided = settledPrice.state === 'resolved' ? tr('You chose this value when sources disagreed.') : null;
       facts.push({
         key: 'unit_price',
@@ -212,18 +243,22 @@ export class ResearchService {
         unit: 'money',
         currency: unitPrice?.currency ?? null,
         status: 'verified',
-        detail: [chosen?.taxNote, decided].filter(Boolean).join(' \u00b7 ') || null,
+        detail: [taxNote, decided].filter(Boolean).join(' \u00b7 ') || null,
         evidence: [optionEvidence(settledPrice.option)],
       });
+      facts.push(
+        chosen?.tax
+          ? { key: 'tax_basis', label: tr('VAT'), display: tr(TAX_LABEL[chosen.tax]), raw: chosen.tax, unit: 'text', status: 'verified', evidence: [optionEvidence(settledPrice.option)] }
+          : { key: 'tax_basis', label: tr('VAT'), display: tr('Not stated'), raw: null, unit: 'text', status: 'missing', detail: tr('{file} does not say whether prices include VAT. Choose it in the Library.', { file: settledPrice.option.filename }) },
+      );
       findings.push(tr('Found the unit price in {file}, row {row}.', { file: settledPrice.option.filename, row: settledPrice.option.rowNo }));
     }
 
     if (unitPrice && quantity !== null) {
       const subtotal = multiply(unitPrice, quantity);
-      const tax = priceOptions.find((o) => o.money.minor === unitPrice?.minor)?.taxNote;
       facts.push({
         key: 'subtotal',
-        label: tax ? tr('Subtotal ({tax})', { tax: tr(tax) }) : tr('Subtotal'),
+        label: taxNote ? tr('Subtotal ({tax})', { tax: taxNote }) : tr('Subtotal'),
         display: formatMoney(subtotal),
         raw: String(subtotal.minor),
         unit: 'money',
@@ -247,16 +282,16 @@ export class ResearchService {
         raw: null,
         unit: 'count',
         status: 'missing',
-        detail: sources.some((s) => s.category === 'stock-list') ? tr('{item} is not in any active stock list.', { item: item.identifier }) : tr('No stock list is available to this case.'),
+        detail: this.notFound(sources, 'stock-list', ['product-code', 'available-units'], tr('{item} is not in any active stock list.', { item: item.identifier }), tr('No stock list is available to this case.')),
       });
       missing.push(tr('Stock for {item}', { item: item.identifier }));
     } else {
-      const stockColumn = findColumn(stockHit.source.columns, STOCK_COLUMNS);
-      available = stockColumn ? parseCount(stockHit.row.cells[stockColumn] ?? '') : null;
-      const evidence = stockColumn ? [rowEvidence(stockHit, stockColumn)] : [];
+      const stockColumn = stockHit.source.reading.fields['available-units'].use ?? '';
+      available = parseCountCell(stockHit.row.cells[stockColumn] ?? '');
+      const evidence = [rowEvidence(stockHit, stockColumn)];
       facts.push(
         available === null
-          ? { key: 'available_units', label: tr('Units available'), display: tr('Unreadable'), raw: null, unit: 'count', status: 'missing', detail: tr('The stock value is not a whole number.'), evidence }
+          ? { key: 'available_units', label: tr('Units available'), display: tr('Unreadable'), raw: null, unit: 'count', status: 'missing', detail: tr('The stock value is "{value}", which cannot be read safely as a whole number.', { value: stockHit.row.cells[stockColumn] || '(empty)' }), evidence }
           : { key: 'available_units', label: tr('Units available'), display: String(available), raw: String(available), unit: 'count', status: 'verified', detail: stockHit.source.effectiveDate ? tr('As of {date}', { date: stockHit.source.effectiveDate }) : null, evidence },
       );
       if (available !== null) findings.push(tr('Found {n} units in {file}, row {row}.', { n: available, file: stockHit.source.filename, row: stockHit.row.rowNo }));
@@ -275,10 +310,9 @@ export class ResearchService {
         });
       }
 
-      const deliveryColumn = findColumn(stockHit.source.columns, DELIVERY_COLUMNS);
-      const delivery = deliveryColumn ? (stockHit.row.cells[deliveryColumn] ?? '').trim() : '';
-      if (delivery && /^\d{4}-\d{2}-\d{2}$/.test(delivery) && deliveryColumn) {
-        facts.push({ key: 'confirmed_delivery', label: tr('Confirmed delivery date'), display: delivery, raw: delivery, unit: 'date', status: 'verified', evidence: [rowEvidence(stockHit, deliveryColumn)] });
+      const delivery = this.deliveryDate(stockHit);
+      if (delivery.date && delivery.column) {
+        facts.push({ key: 'confirmed_delivery', label: tr('Confirmed delivery date'), display: delivery.date, raw: delivery.date, unit: 'date', status: 'verified', evidence: [rowEvidence(stockHit, delivery.column)] });
       } else {
         facts.push({
           key: 'confirmed_delivery',
@@ -287,8 +321,12 @@ export class ResearchService {
           raw: null,
           unit: 'date',
           status: 'missing',
-          detail: deliveryColumn ? tr('The delivery date for {item} is empty in the stock list.', { item: item.identifier }) : tr('The stock list has no delivery date column.'),
-          evidence: deliveryColumn ? [{ ...rowEvidence(stockHit, deliveryColumn), quote: '(empty)' }] : [],
+          detail: !delivery.column
+            ? tr('The stock list has no delivery date column.')
+            : delivery.written
+              ? tr('The delivery date is written as "{value}", which cannot be read safely.', { value: delivery.written })
+              : tr('The delivery date for {item} is empty in the stock list.', { item: item.identifier }),
+          evidence: delivery.column ? [{ ...rowEvidence(stockHit, delivery.column), quote: delivery.written || '(empty)' }] : [],
         });
         missing.push(tr('A confirmed delivery date for {item}', { item: item.identifier }));
       }
@@ -306,7 +344,7 @@ export class ResearchService {
         facts.push({ key: 'first_shipment_units', label: tr('First shipment'), display: String(units), raw: String(units), unit: 'count', status: 'computed', detail: tr('Units available now') });
         facts.push({
           key: 'first_shipment_subtotal',
-          label: tr('First shipment subtotal (excluding VAT)'),
+          label: taxNote ? tr('First shipment subtotal ({tax})', { tax: taxNote }) : tr('First shipment subtotal'),
           display: formatMoney(first),
           raw: String(first.minor),
           unit: 'money',
@@ -352,7 +390,7 @@ export class ResearchService {
       return { facts, missing: ['Which order is this about?'], openConflicts: [], findings, companyFromSource: null };
     }
     requested.push(orderId);
-    const hits = this.lookup(sources, 'order-list', ORDER_COLUMNS, orderId, foreign);
+    const hits = this.lookup(sources, ['order-list'], 'order-id', 'order-id', orderId, foreign);
     const similar = lookalikes([...foreign], orderId);
     facts.push({
       key: 'order_id',
@@ -374,40 +412,39 @@ export class ResearchService {
         raw: null,
         unit: 'text',
         status: 'missing',
-        detail: sources.some((s) => s.category === 'order-list') ? tr('{order} is not in any active order list.', { order: orderId }) : tr('No order list is available to this case.'),
+        detail: this.notFound(sources, 'order-list', ['order-id'], tr('{order} is not in any active order list.', { order: orderId }), tr('No order list is available to this case.')),
       });
       missing.push(tr('The status of {order}', { order: orderId }));
       if (understanding.deadlineText) facts.push({ key: 'deadline', label: tr('Client\u2019s deadline'), display: understanding.deadlineText, raw: understanding.deadlineText, unit: 'text', status: 'stated', evidence: messageEvidence(understanding.deadlineText) });
       return { facts, missing, openConflicts: [], findings, companyFromSource: null };
     }
 
-    const column = (names: string[]) => findColumn(hit.source.columns, names);
-    const cell = (names: string[]) => {
-      const name = column(names);
+    const cell = (field: ColumnField) => {
+      const name = hit.source.reading.fields[field].use;
       return { name, value: name ? (hit.row.cells[name] ?? '').trim() : '' };
     };
-    const company = cell(['company', 'customer', 'client']);
-    const boxes = cell(['boxes', 'units', 'quantity', 'qty']);
-    const status = cell(['status', 'order_status']);
-    const tracking = cell(['tracking_id', 'tracking', 'tracking_number']);
-    const delivery = cell(DELIVERY_COLUMNS);
+    const company = cell('customer');
+    const boxes = cell('quantity');
+    const status = cell('status');
+    const tracking = cell('tracking');
+    const delivery = this.deliveryDate(hit);
     findings.push(tr('Found {order} in {file}, row {row}.', { order: orderId, file: hit.source.filename, row: hit.row.rowNo }));
 
     if (company.name && company.value) {
       facts.push({ key: 'company', label: tr('Customer'), display: company.value, raw: company.value, unit: 'text', status: 'verified', evidence: [rowEvidence(hit, company.name)] });
     }
-    const boxCount = parseCount(boxes.value);
+    const boxCount = parseCountCell(boxes.value);
     if (boxes.name && boxCount !== null) {
       facts.push({ key: 'boxes', label: titleCase(boxes.name), display: String(boxCount), raw: String(boxCount), unit: 'count', status: 'verified', evidence: [rowEvidence(hit, boxes.name)] });
     }
     if (status.name && status.value) {
-      facts.push({ key: 'order_status', label: tr('Order status'), display: status.value, raw: status.value.toLowerCase(), unit: 'text', status: 'verified', evidence: [rowEvidence(hit, status.name)] });
+      facts.push({ key: 'order_status', label: tr('Order status'), display: status.value, raw: orderStatus(status.value) ?? status.value.toLowerCase(), unit: 'text', status: 'verified', evidence: [rowEvidence(hit, status.name)] });
     } else {
-      facts.push({ key: 'order_status', label: tr('Order status'), display: tr('Unknown'), raw: null, unit: 'text', status: 'missing', detail: tr('The status is empty in the order list.') });
+      facts.push({ key: 'order_status', label: tr('Order status'), display: tr('Unknown'), raw: null, unit: 'text', status: 'missing', detail: status.name ? tr('The status is empty in the order list.') : this.notFound(sources, 'order-list', ['status'], '', tr('The order list has no status column.')) });
       missing.push(tr('The status of {order}', { order: orderId }));
     }
 
-    const dispatched = DISPATCHED_STATUSES.includes(status.value.toLowerCase()) || tracking.value !== '';
+    const dispatched = isDispatched(status.value) || tracking.value !== '';
     facts.push(
       dispatched
         ? { key: 'dispatch', label: tr('Dispatch'), display: tracking.value ? tr('Dispatched (tracking {id})', { id: tracking.value }) : tr('Dispatched'), raw: 'dispatched', unit: 'text', status: 'verified', evidence: [rowEvidence(hit, tracking.value && tracking.name ? tracking.name : (status.name ?? ''))] }
@@ -424,8 +461,8 @@ export class ResearchService {
     );
     if (!dispatched) missing.push(tr('Dispatch confirmation for {order}', { order: orderId }));
 
-    if (delivery.name && /^\d{4}-\d{2}-\d{2}$/.test(delivery.value)) {
-      facts.push({ key: 'confirmed_delivery', label: tr('Confirmed delivery date'), display: delivery.value, raw: delivery.value, unit: 'date', status: 'verified', evidence: [rowEvidence(hit, delivery.name)] });
+    if (delivery.column && delivery.date) {
+      facts.push({ key: 'confirmed_delivery', label: tr('Confirmed delivery date'), display: delivery.date, raw: delivery.date, unit: 'date', status: 'verified', evidence: [rowEvidence(hit, delivery.column)] });
     } else {
       facts.push({
         key: 'confirmed_delivery',
@@ -434,8 +471,12 @@ export class ResearchService {
         raw: null,
         unit: 'date',
         status: 'missing',
-        detail: tr('The delivery date for {order} is empty in the order list.', { order: orderId }),
-        evidence: delivery.name ? [{ ...rowEvidence(hit, delivery.name), quote: '(empty)' }] : [],
+        detail: !delivery.column
+          ? tr('The order list has no delivery date column.')
+          : delivery.written
+            ? tr('The delivery date is written as "{value}", which cannot be read safely.', { value: delivery.written })
+            : tr('The delivery date for {order} is empty in the order list.', { order: orderId }),
+        evidence: delivery.column ? [{ ...rowEvidence(hit, delivery.column), quote: delivery.written || '(empty)' }] : [],
       });
       missing.push(tr('A confirmed delivery date for {order}', { order: orderId }));
     }
@@ -475,13 +516,6 @@ function optionEvidence(option: ConflictOption): NewEvidence {
 function messageQuote(message: Message, needle: string): NewEvidence {
   const sentence = message.body.split(/(?<=[.?!])\s+|\n+/).find((s) => s.toLowerCase().includes(needle.toLowerCase()));
   return { messageId: message.id, locator: 'Client message', quote: (sentence ?? needle).trim().slice(0, 400) };
-}
-
-function taxLabel(value: string): string | null {
-  const normalized = value.trim().toLowerCase();
-  if (['excl_vat', 'excl vat', 'excluding vat', 'net'].includes(normalized)) return phrase('excluding VAT');
-  if (['incl_vat', 'incl vat', 'including vat', 'gross'].includes(normalized)) return phrase('including VAT');
-  return null;
 }
 
 function titleCase(text: string): string {

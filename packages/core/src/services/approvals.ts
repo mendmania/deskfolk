@@ -22,7 +22,8 @@ const SELECT = `SELECT a.*, c.title AS caseTitle, cl.name AS clientName
  * Approvals are bound to the exact reviewed action.
  *
  * The fingerprint covers the draft text, the recipients, every source version
- * the facts rest on, the decisions taken on conflicts and the policy version.
+ * the facts rest on, the facts themselves, the decisions taken on conflicts and
+ * the policy version.
  * If any of those change, an earlier approval no longer matches and is
  * invalidated — it can never be carried over to different content.
  */
@@ -57,6 +58,8 @@ export class ApprovalService {
         sendingAccount: this.ctx.settings().mailbox.provider === 'none' ? null : this.ctx.settings().mailbox.account,
         sources,
         decisions,
+        // The same file can say something else once a column's meaning is changed.
+        facts: this.facts.list(caseId).filter((fact) => fact.status === 'verified' || fact.status === 'computed').map((fact) => ({ key: fact.key, raw: fact.raw })),
         policyVersion: this.ctx.policy.version,
       }),
       sources,

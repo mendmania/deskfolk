@@ -64,6 +64,17 @@ export function clipCell(value: string): string {
   return value.length > LIMITS.maxCellChars ? value.slice(0, LIMITS.maxCellChars) : value;
 }
 
+/**
+ * Company files often start with a title, a date or an empty line. The header
+ * is the first row that is about as wide as the table itself.
+ */
+export function headerIndex(rows: readonly (readonly string[])[]): number {
+  const filled = rows.slice(0, 30).map((row) => row.filter((value) => value.trim() !== '').length);
+  const widest = Math.max(0, ...filled);
+  const index = filled.findIndex((count) => count > 0 && count >= Math.max(widest * 0.6, Math.min(widest, 2)));
+  return index;
+}
+
 export function uniqueColumns(header: string[]): string[] {
   const seen = new Map<string, number>();
   return header.map((raw, index) => {

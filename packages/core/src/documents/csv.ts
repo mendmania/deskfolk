@@ -1,8 +1,14 @@
-import { DocumentRejectedError, LIMITS, clipCell, looksLikeFormula, uniqueColumns, type Extraction, type LocalizedText } from './types.ts';
+import { DocumentRejectedError, LIMITS, clipCell, headerIndex, looksLikeFormula, uniqueColumns, type Extraction, type LocalizedText } from './types.ts';
 
 /** RFC 4180 parser with hard limits. Returns raw records including the header. */
 export function parseCsvRecords(text: string, delimiter = ','): string[][] {
-  const records: string[][] = [];
+  return numberedRecords(text, delimiter).map((record) => record.values);
+}
+
+/** Records with the row number a person sees in a spreadsheet program: empty lines count, line breaks inside quotes do not. */
+function numberedRecords(text: string, delimiter: string): { rowNo: number; values: string[] }[] {
+  const records: { rowNo: number; values: string[] }[] = [];
+  let rowNo = 0;
   let record: string[] = [];
   let field = '';
   let quoted = false;
@@ -15,7 +21,8 @@ export function parseCsvRecords(text: string, delimiter = ','): string[][] {
   };
   const endRecord = () => {
     endField();
-    if (record.length > 1 || record[0] !== '') records.push(record);
+    rowNo += 1;
+    if (record.length > 1 || record[0] !== '') records.push({ rowNo, values: record });
     record = [];
     if (records.length > LIMITS.maxRows + 1) {
       throw new DocumentRejectedError('The file has more than {n} rows.', { n: LIMITS.maxRows });
@@ -52,16 +59,25 @@ export function parseCsvRecords(text: string, delimiter = ','): string[][] {
   return records;
 }
 
-function detectDelimiter(firstLine: string): string {
-  const counts = [',', ';', '\t'].map((d) => [d, firstLine.split(d).length - 1] as const);
-  counts.sort((a, b) => b[1] - a[1]);
-  return counts[0] && counts[0][1] > 0 ? counts[0][0] : ',';
+/** The mark that splits most of the first lines into the same number of parts. Decimal commas vary, separators do not. */
+function detectDelimiter(text: string): string {
+  const lines = text.split(/\r?\n/, 20).filter((line) => line.trim() !== '');
+  let best = { delimiter: ',', agreeing: 0, parts: 0 };
+  for (const delimiter of [',', ';', '\t']) {
+    const counts = lines.map((line) => line.split(delimiter).length - 1).filter((count) => count > 0);
+    for (const parts of new Set(counts)) {
+      const agreeing = counts.filter((count) => count === parts).length;
+      if (agreeing > best.agreeing || (agreeing === best.agreeing && parts > best.parts)) best = { delimiter, agreeing, parts };
+    }
+  }
+  return best.delimiter;
 }
 
 export function extractCsv(text: string): Extraction {
-  const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
-  const records = parseCsvRecords(text, detectDelimiter(firstLine));
-  const [header, ...body] = records;
+  const records = numberedRecords(text, detectDelimiter(text));
+  const start = headerIndex(records.map((record) => record.values));
+  const header = records[start]?.values;
+  const body = records.slice(start + 1);
   if (!header) throw new DocumentRejectedError('The file is empty.');
   if (header.length > LIMITS.maxColumns) {
     throw new DocumentRejectedError('The file has more than {n} columns.', { n: LIMITS.maxColumns });
@@ -71,7 +87,7 @@ export function extractCsv(text: string): Extraction {
   let ragged = 0;
   let formulas = 0;
 
-  const rows = body.map((values, index) => {
+  const rows = body.map(({ rowNo, values }) => {
     if (values.length !== columns.length) ragged += 1;
     const cells: Record<string, string> = {};
     columns.forEach((column, c) => {
@@ -79,7 +95,7 @@ export function extractCsv(text: string): Extraction {
       if (looksLikeFormula(value)) formulas += 1;
       cells[column] = value;
     });
-    return { sheet: null, rowNo: index + 2, cells };
+    return { sheet: null, rowNo, cells };
   });
 
   if (ragged > 0) warnings.push({ phrase: '{n} row(s) have a different number of values than the header.', vars: { n: ragged } });

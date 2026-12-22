@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { columnChoiceSchema, type ColumnOverview } from './columns.ts';
 import {
   ASSISTANT_IDS,
   CASE_STATUSES,
@@ -137,6 +138,8 @@ export const API = {
   'documents.get': z.strictObject({ id }),
   'documents.content': z.strictObject({ versionId: id, offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(500).optional() }),
   'documents.update': z.strictObject({ id, patch: z.strictObject({ category: z.enum(DOCUMENT_CATEGORIES).optional(), scope: scope.optional(), clientId: id.nullable().optional() }) }),
+  'documents.columns': z.strictObject({ id }),
+  'documents.setColumns': z.strictObject({ id, choice: columnChoiceSchema }),
   'documents.archive': z.strictObject({ id }),
   'documents.importText': z.strictObject({ filename: text(120).min(1), text: text(200_000).min(1), scope, clientId: id.nullable().optional(), caseId: id.nullable().optional() }),
 
@@ -266,6 +269,8 @@ export interface ApiOutputs {
   'documents.get': { document: DocumentSummary; versions: DocumentVersion[] };
   'documents.content': DocumentContent;
   'documents.update': DocumentSummary;
+  'documents.columns': ColumnOverview;
+  'documents.setColumns': ColumnOverview;
   'documents.archive': null;
   'documents.importText': DocumentSummary;
   'memory.list': MemoryFact[];

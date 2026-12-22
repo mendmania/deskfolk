@@ -542,6 +542,12 @@ export class Office {
         this.workflows.sourcesChanged(this.tr('A source was reclassified.'));
         return document;
       },
+      'documents.columns': ({ id }) => this.documents.columns(id),
+      'documents.setColumns': ({ id, choice }) => {
+        const overview = this.documents.setColumns(id, choice);
+        this.workflows.sourcesChanged(this.tr('The meaning of a source\u2019s columns was confirmed.'));
+        return overview;
+      },
       'documents.archive': ({ id }) => {
         this.documents.archive(id);
         this.workflows.sourcesChanged(this.tr('A source was removed.'));
