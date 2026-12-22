@@ -35,7 +35,7 @@ same work.
 ## Prerequisites
 
 - Node.js **22.12+** (`.nvmrc` pins 22.16.0) and **pnpm 9** (`corepack enable`).
-- Git, and access to the GitHub repository (it is private: ask the owner to add you as a collaborator).
+- Git.
 - macOS (Apple Silicon tested) or Windows 11 x64 (configured, not yet tested — see STATUS).
 - No database server and no Docker. The network is needed for `pnpm install` and the first app start (Electron
   download); after that, development and the demo run offline.
@@ -52,9 +52,8 @@ same work.
    cd deskfolk
    ```
 
-   Git asks you to sign in to GitHub. If the GitHub CLI is signed in, run `gh auth setup-git` once and it answers for
-   you. `gh repo clone mendmania/deskfolk` also works, but only if you have an SSH key on GitHub or the CLI is set to
-   HTTPS (`gh config set git_protocol https`).
+   `gh repo clone mendmania/deskfolk` also works, but only if you have an SSH key on GitHub or the CLI is set to HTTPS
+   (`gh config set git_protocol https`).
 
 2. Use the pinned Node version and pnpm. With nvm, `nvm install` reads `.nvmrc`. Corepack (bundled with Node) then
    provides the exact pnpm version named in `package.json`:
