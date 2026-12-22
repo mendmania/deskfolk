@@ -51,13 +51,14 @@ function ConflictResolver({ conflict }: { conflict: Conflict }) {
   );
 }
 
-export function EvidencePanel({ detail }: { detail: CaseDetail }) {
+export function EvidencePanel({ detail, missingFirst = false }: { detail: CaseDetail; missingFirst?: boolean }) {
   const t = useT();
   const open = detail.conflicts.filter((c) => c.status === 'open');
   const decided = detail.conflicts.filter((c) => c.status === 'resolved');
   // With several products the table shows these facts side by side; listing them again would bury the rest.
   const tabled = byProduct(detail.facts).length > 1 ? new Set<string>([...PRODUCT_FACTS, 'quote_total', 'first_shipment_total']) : new Set<string>();
-  const listed = detail.facts.filter((fact) => !tabled.has(splitFactKey(fact.key).key));
+  const untabled = detail.facts.filter((fact) => !tabled.has(splitFactKey(fact.key).key));
+  const listed = missingFirst ? [...untabled.filter((fact) => fact.status === 'missing'), ...untabled.filter((fact) => fact.status !== 'missing')] : untabled;
   if (detail.facts.length === 0 && open.length === 0) return null;
   const statusText: Record<Fact['status'], string> = {
     verified: t('From source'),

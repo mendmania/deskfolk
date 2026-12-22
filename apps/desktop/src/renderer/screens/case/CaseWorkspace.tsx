@@ -8,6 +8,7 @@ import { useAction, useQuery } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button } from '../../ui/controls';
 import { ErrorNote, Loading, Notice, Pill, Section } from '../../ui/feedback';
+import { CaseGuide, stageOf, type Stage } from './CaseGuide';
 import { DecisionBar } from './DecisionBar';
 import { DraftPanel } from './DraftPanel';
 import { useDraftEdit } from './useDraftEdit';
@@ -15,7 +16,7 @@ import { MailNotes } from '../shared/MailNotes';
 import { EvidencePanel } from './EvidencePanel';
 import { MemoryProposals, RemindersPanel, SourcesPanel, TasksPanel, TimelinePanel } from './SidePanels';
 
-function Header({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
+function Header({ detail, compact, stage }: { detail: CaseDetail; compact: boolean; stage: Stage | null }) {
   const t = useT();
   const openClient = useUi((state) => state.openClient);
   const { run } = useAction();
@@ -55,7 +56,10 @@ function Header({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
             {t('Stop')}
           </Button>
         </div>
-      ) : summary.nextAction ? (
+      ) : null}
+      {stage ? (
+        <CaseGuide detail={detail} stage={stage} showAction={!active} />
+      ) : !active && summary.nextAction ? (
         <p className="mt-3 flex items-start gap-2 font-medium">
           <ArrowRight className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
           <span>{summary.nextAction}</span>
@@ -166,6 +170,13 @@ export function CaseWorkspace({ caseId, compact = false }: { caseId: string; com
   return <Loaded detail={query.data} compact={compact} />;
 }
 
+/** What the employee has to act on comes first; what it is based on follows. */
+function panelOrder(stage: Stage | null): ('messages' | 'evidence' | 'draft')[] {
+  if (stage === 'check' || stage === 'send') return ['draft', 'evidence', 'messages'];
+  if (stage === 'decide' || stage === 'missing') return ['evidence', 'draft', 'messages'];
+  return ['messages', 'evidence', 'draft'];
+}
+
 function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const draft = useDraftEdit(detail);
@@ -176,12 +187,23 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
   }, [currentId]);
   const toggle = (message: string) => setAcknowledged((list) => (list.includes(message) ? list.filter((m) => m !== message) : [...list, message]));
 
+  const stage = stageOf(detail);
+  const content = useRef<HTMLDivElement>(null);
+  const written = detail.drafts.find((draft) => draft.isCurrent && draft.author === 'assistant')?.id;
+  // A new step, or a newly written reply, starts at the first panel. An unread message scrolls itself into view.
+  useEffect(() => {
+    if (stage !== 'read-message') content.current?.scrollTo({ top: 0 });
+  }, [stage, written]);
+
+  const panels = {
+    messages: <Messages key="messages" detail={detail} />,
+    evidence: <EvidencePanel key="evidence" detail={detail} missingFirst={stage === 'missing'} />,
+    draft: <DraftPanel key="draft" detail={detail} acknowledged={acknowledged} onToggleAcknowledged={toggle} />,
+  };
   const main = (
     <>
       <NotesOrSummary detail={detail} />
-      <Messages detail={detail} />
-      <EvidencePanel detail={detail} />
-      <DraftPanel detail={detail} acknowledged={acknowledged} onToggleAcknowledged={toggle} />
+      {panelOrder(stage).map((panel) => panels[panel])}
     </>
   );
   const side = (
@@ -195,15 +217,15 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <Header detail={detail} compact={compact} />
+      <Header detail={detail} compact={compact} stage={stage} />
       {compact ? (
-        <div className="scroll-area min-h-0 flex-1 space-y-5 px-5 py-4">
+        <div ref={content} className="scroll-area min-h-0 flex-1 space-y-5 px-5 py-4">
           {main}
           {side}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <div className="scroll-area min-w-0 flex-1 space-y-5 px-5 py-4">{main}</div>
+          <div ref={content} className="scroll-area min-w-0 flex-1 space-y-5 px-5 py-4">{main}</div>
           <aside className="scroll-area w-[320px] shrink-0 space-y-5 border-l border-line bg-surface px-4 py-4">{side}</aside>
         </div>
       )}

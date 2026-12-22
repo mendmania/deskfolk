@@ -6,7 +6,7 @@ import { actorLabel, categoryLabel } from '../../lib/labels';
 import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, IconButton } from '../../ui/controls';
-import { Pill, Section } from '../../ui/feedback';
+import { FoldedSection, Pill, Section } from '../../ui/feedback';
 import { ColumnCheckButton } from '../shared/ColumnSetup';
 
 export function TasksPanel({ detail }: { detail: CaseDetail }) {
@@ -134,7 +134,7 @@ export function SourcesPanel({ detail }: { detail: CaseDetail }) {
           </li>
         ))}
       </ul>
-      {demo ? (
+      {demo && samples.some((name) => !attached.has(name)) ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="flex items-center gap-1 text-sm text-muted">
             <FlaskConical className="size-3.5" aria-hidden />
@@ -186,7 +186,7 @@ export function TimelinePanel({ detail }: { detail: CaseDetail }) {
   const t = useT();
   const { language, timeZone } = useLocale();
   return (
-    <Section title={t('What happened')} count={detail.timeline.length}>
+    <FoldedSection title={t('What happened')} count={detail.timeline.length}>
       <ol className="flex flex-col">
         {detail.timeline.map((event) => (
           <li key={event.id} className="flex gap-2 border-b border-line py-1.5 text-sm last:border-0">
@@ -200,6 +200,6 @@ export function TimelinePanel({ detail }: { detail: CaseDetail }) {
           </li>
         ))}
       </ol>
-    </Section>
+    </FoldedSection>
   );
 }

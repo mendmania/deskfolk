@@ -1,5 +1,5 @@
 import type { Briefing, BriefingItem } from '@deskfolk/core/contracts';
-import { AlarmClock, CircleAlert, ClipboardCheck, Hourglass, ListChecks, Mail, Reply, Scale } from 'lucide-react';
+import { AlarmClock, CircleAlert, ClipboardCheck, Hourglass, ListChecks, Mail, Reply, Scale, Send } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { sectionTitle } from '../../lib/briefing-text';
 import { useT } from '../../lib/i18n';
@@ -9,6 +9,7 @@ const ICONS: Record<BriefingItem['kind'], ReactNode> = {
   overdue: <CircleAlert className="text-block" />,
   'due-today': <AlarmClock className="text-attention" />,
   review: <ClipboardCheck className="text-attention" />,
+  send: <Send className="text-accent" />,
   conflict: <Scale className="text-block" />,
   blocked: <CircleAlert className="text-attention" />,
   waiting: <Hourglass className="text-faint" />,

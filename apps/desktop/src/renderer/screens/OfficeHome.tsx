@@ -20,22 +20,10 @@ const ROOM_SCREEN: Record<RoomId, { screen: Screen; kinds: string[] }> = {
   intake: { screen: 'cases', kinds: ['mail', 'reply', 'due-today', 'unfinished'] },
   research: { screen: 'library', kinds: ['conflict'] },
   writing: { screen: 'cases', kinds: [] },
-  review: { screen: 'approvals', kinds: ['review'] },
+  review: { screen: 'approvals', kinds: ['review', 'send'] },
   followup: { screen: 'calendar', kinds: ['follow-up', 'overdue', 'waiting'] },
   operations: { screen: 'calendar', kinds: ['task', 'blocked'] },
 };
-
-function roomBadge(t: ReturnType<typeof useT>, room: RoomId, n: number): string {
-  const badges: Record<RoomId, string> = {
-    intake: t('{n} new', { n }),
-    research: t('{n} to decide', { n }),
-    writing: t('{n} waiting', { n }),
-    review: t('{n} to review', { n }),
-    followup: t('{n} due', { n }),
-    operations: t('{n} to confirm', { n }),
-  };
-  return badges[room];
-}
 
 /** Marks an assistant as "just finished" for a few seconds after its work really ended. */
 function useJustFinished(assistants: AssistantView[] | undefined): Set<AssistantId> {
@@ -119,7 +107,7 @@ export function OfficeHome() {
   const selectRoom = useUi((state) => state.selectRoom);
   const go = useUi((state) => state.go);
   const reducedMotion = useReducedMotion();
-  const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks', 'inbox']);
+  const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks', 'inbox', 'workspace']);
   const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace', 'inbox']);
   const finished = useJustFinished(snapshot.data?.assistants);
 
@@ -140,8 +128,8 @@ export function OfficeHome() {
           justFinished: finished.has(assistant.id),
         })),
       rooms: ROOM_ORDER.map((id) => {
-        const attention = signals.get(id)?.attention ?? 0;
-        return { id, label: roomLabel(t, id), attention, badge: attention > 0 ? roomBadge(t, id, attention) : null };
+        const signal = signals.get(id);
+        return { id, label: roomLabel(t, id), attention: signal?.attention ?? 0, badge: signal?.label ?? null };
       }),
       accent: app.profile.brand.accent,
       partOfDay: briefing.data?.partOfDay ?? 'morning',

@@ -189,3 +189,15 @@ loses the conversation and needs a server), or an add-on inside Gmail (needs a h
 JavaScript's `\b` treats only a to z as letters, so patterns such as `\bështë` or `përfshirë\b` never matched. "Porosia është
 nisur" (the order has shipped) therefore passed the draft check without evidence. Patterns with Albanian words go through
 `words()` in `domain/words.ts`.
+
+### D31 — A case shows one next step, and what it needs comes first
+The first person to try the app alone could not tell what was happening: the case opened on the client's raw message, the
+reply was below the fold, and approving changed almost nothing on screen. Now:
+- **Four steps at the top** (*Assistants write, You check, You send, Client answers*), with one action and one sentence. The
+  step is derived from the case, never stored (`screens/case/CaseGuide.tsx`), so it cannot disagree with it.
+- **The order of the panels follows the step.** The reply comes first when it is to be checked or sent; missing facts come
+  first when information is missing. *What happened* is folded.
+- **"Approved" is not "to review".** Approved replies that are not sent yet have their own wording in the office, the morning
+  list and notifications.
+- **A question about Deskfolk is not a case.** "Can you send e-mails for me?" and "help" are answered by fixed text, without
+  AI (`domain/app-help.ts`). Wording that sounds like a client is left alone, and one click still turns it into a reply.

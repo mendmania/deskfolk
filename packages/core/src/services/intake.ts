@@ -1,5 +1,6 @@
 import type { CaptureAnalysis, CaseSummary, DocumentCategory, Reminder, WorkflowKind } from '../contracts/domain.ts';
 import { ROLE_TEMPLATES } from '../contracts/roles.ts';
+import { appHelp } from '../domain/app-help.ts';
 import { parseReminderIntent } from '../domain/reminder-intent.ts';
 import { localDateString, localString, toLocal } from '../domain/time.ts';
 import { newId } from '../infra/ids.ts';
@@ -101,6 +102,13 @@ export class IntakeService {
       };
     }
 
+    const { provider, account } = this.ctx.settings().mailbox;
+    const help = options.asMessage ? null : appHelp(input, tr, provider === 'gmail' && account !== null);
+    if (help) {
+      const items = help.lines.map((line) => ({ kind: 'task' as const, priority: 'normal' as const, title: line.title, detail: line.detail ?? '', caseId: null, reminderId: null, taskId: null }));
+      return { ...base, kind: 'question', title: help.title, understood: help.title, answer: { title: help.title, items, about: 'app' } };
+    }
+
     const answer = this.answerQuestion(input, options.clientId ?? null);
     if (answer) return { ...base, kind: 'question', title: answer.title, understood: answer.title, answer };
 
@@ -108,7 +116,7 @@ export class IntakeService {
     if (records.length > 0) {
       const title = tr('From your files');
       const items = records.map((record) => ({ kind: 'task' as const, priority: 'normal' as const, title: record.title, detail: record.detail, caseId: null, reminderId: null, taskId: null }));
-      return { ...base, kind: 'question', title, understood: title, answer: { title, items } };
+      return { ...base, kind: 'question', title, understood: title, answer: { title, items, about: 'records' } };
     }
 
     if (looksLikeMeetingNotes(input)) {
@@ -256,16 +264,16 @@ export class IntakeService {
       const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, një: 1, dy: 2, tre: 3, katër: 4, pesë: 5, gjashtë: 6, shtatë: 7 };
       const days = words[waiting[1] ?? ''] ?? Number(waiting[1]);
       const items = this.s.briefing.waitingLongerThan(days);
-      return { title: this.ctx.tr('Cases waiting more than {days} days: {n}', { days, n: items.length }), items };
+      return { title: this.ctx.tr('Cases waiting more than {days} days: {n}', { days, n: items.length }), items, about: 'records' };
     }
     if (/(unfinished|open|pending) (work|cases|tasks)|what should i do next|çfarë kam për të bërë/.test(lower)) {
       const briefing = this.s.briefing.daily();
       const items = briefing.sections.flatMap((section) => section.items);
-      return { title: this.ctx.tr('Open items: {n}', { n: items.length }), items };
+      return { title: this.ctx.tr('Open items: {n}', { n: items.length }), items, about: 'records' };
     }
     if (/(what (?:did )?i promise|promised|my commitments|çfarë (?:i )?kam premtuar)/.test(lower)) {
       const items = this.s.briefing.commitments(clientId ?? undefined);
-      return { title: this.ctx.tr('Open commitments: {n}', { n: items.length }), items };
+      return { title: this.ctx.tr('Open commitments: {n}', { n: items.length }), items, about: 'records' };
     }
     return null;
   }

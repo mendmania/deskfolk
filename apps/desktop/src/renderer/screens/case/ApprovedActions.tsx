@@ -128,7 +128,6 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
       {copyButton('primary')}
       {sentButton}
       {followUpToggle}
-      {hint(t('Copying does not send anything. Send it from your own email, then confirm here.'))}
     </>
   );
 }

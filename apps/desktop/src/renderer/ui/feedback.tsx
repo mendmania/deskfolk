@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useUi } from '../lib/store';
 
@@ -99,6 +99,20 @@ export function Toasts() {
 }
 
 /** A titled block separated by a hairline: the page's basic unit, instead of a card. */
+/** A section that stays out of the way until it is opened. */
+export function FoldedSection({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex h-7 cursor-default list-none items-center gap-2 border-b border-line">
+        <ChevronRight className="size-4 text-muted transition-transform group-open:rotate-90" aria-hidden />
+        <span className="text-sm font-semibold text-ink">{title}</span>
+        {count !== undefined ? <span className="text-sm text-faint">{count}</span> : null}
+      </summary>
+      <div className="pt-2">{children}</div>
+    </details>
+  );
+}
+
 export function Section({ title, count, action, children, className = '' }: { title: string; count?: number; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={className}>

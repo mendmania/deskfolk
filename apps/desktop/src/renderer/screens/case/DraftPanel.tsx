@@ -203,7 +203,7 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
             </>
           )}
         </div>
-        {!draft.dirty ? (
+        {!draft.dirty && freeForm ? (
           <form
             className="flex items-center gap-2"
             onSubmit={(event) => {
@@ -214,12 +214,12 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
             <TextInput
               value={instruction}
               onChange={(event) => setInstruction(event.target.value)}
-              disabled={!freeForm || working}
-              placeholder={freeForm ? t('Ask for a change in your own words') : t('Free-form changes need a connected AI; the demo assistant offers the buttons above')}
+              disabled={working}
+              placeholder={t('Ask for a change in your own words')}
               aria-label={t('Revision instruction')}
               className="h-8"
             />
-            <Button size="sm" type="submit" disabled={!freeForm || working || !instruction.trim()}>
+            <Button size="sm" type="submit" disabled={working || !instruction.trim()}>
               {t('Revise')}
             </Button>
           </form>

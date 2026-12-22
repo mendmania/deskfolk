@@ -325,7 +325,7 @@ export interface ApiOutputs {
   'activity.list': ActivityEvent[];
   'search.query': SearchHit[];
   'demo.advanceClock': AppState;
-  'demo.samples': { name: string; kind: 'message' | 'notes' | 'file'; text: string | null }[];
+  'demo.samples': { name: string; kind: 'message' | 'reply' | 'notes' | 'file'; text: string | null }[];
   'demo.profiles': { name: string; json: string }[];
   'demo.importSample': DocumentSummary;
 }

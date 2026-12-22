@@ -89,9 +89,9 @@ const SAMPLE_FILES: Record<string, string> = {
   'prices-conflict.csv': 'sales/prices-conflict.csv',
   'orders.csv': 'operations/orders.csv',
 };
-const SAMPLE_TEXTS: { name: string; kind: 'message' | 'notes'; path: string }[] = [
+const SAMPLE_TEXTS: { name: string; kind: 'message' | 'reply' | 'notes'; path: string }[] = [
   { name: 'Sales inquiry (Lisi Studio)', kind: 'message', path: 'sales/inquiry.txt' },
-  { name: 'Client reply (Lisi Studio)', kind: 'message', path: 'sales/reply.txt' },
+  { name: 'Client reply (Lisi Studio)', kind: 'reply', path: 'sales/reply.txt' },
   { name: 'Order question (Drini Office)', kind: 'message', path: 'operations/request.txt' },
   { name: 'Supplier meeting notes', kind: 'notes', path: 'general/meeting-notes.txt' },
 ];

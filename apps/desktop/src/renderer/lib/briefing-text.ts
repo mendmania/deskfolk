@@ -2,7 +2,7 @@ import type { Briefing } from '@deskfolk/core/contracts';
 import type { Translate } from './i18n';
 
 export function sectionTitle(t: Translate, id: Briefing['sections'][number]['id']): string {
-  const titles = { high: t('Needs you first'), inbox: t('Client e-mails'), review: t('Ready for review'), followups: t('Follow-ups'), tasks: t('Tasks and open questions'), waiting: t('Waiting on clients') };
+  const titles = { high: t('Needs you first'), inbox: t('Client e-mails'), review: t('Replies to check or send'), followups: t('Follow-ups'), tasks: t('Tasks and open questions'), waiting: t('Waiting on clients') };
   return titles[id];
 }
 
@@ -11,7 +11,8 @@ export function headlineOf(t: Translate, briefing: Briefing): string[] {
   const count = (id: Briefing['sections'][number]['id']) => briefing.sections.find((s) => s.id === id)?.items ?? [];
   const lines: string[] = [];
   const mail = count('inbox').length;
-  const review = count('review').length;
+  const review = count('review').filter((i) => i.kind === 'review').length;
+  const send = count('review').filter((i) => i.kind === 'send').length;
   const follow = count('followups').length;
   const conflicts = count('high').filter((i) => i.kind === 'conflict').length;
   const overdue = [...count('high'), ...count('followups'), ...count('tasks')].filter((i) => i.kind === 'overdue').length;
@@ -21,6 +22,8 @@ export function headlineOf(t: Translate, briefing: Briefing): string[] {
   else if (mail > 1) lines.push(t('{n} client e-mails need an answer.', { n: mail }));
   if (review === 1) lines.push(t('One reply is ready for your review.'));
   else if (review > 1) lines.push(t('{n} replies are ready for your review.', { n: review }));
+  if (send === 1) lines.push(t('One approved reply is waiting for you to send it.'));
+  else if (send > 1) lines.push(t('{n} approved replies are waiting for you to send them.', { n: send }));
   if (follow === 1) lines.push(t('One follow-up is due today.'));
   else if (follow > 1) lines.push(t('{n} follow-ups are due today.', { n: follow }));
   if (conflicts === 1) lines.push(t('One case needs a decision from you.'));

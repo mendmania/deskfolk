@@ -434,7 +434,7 @@ export interface RoomSignal {
 }
 
 export interface BriefingItem {
-  kind: 'overdue' | 'due-today' | 'review' | 'conflict' | 'blocked' | 'waiting' | 'follow-up' | 'task' | 'unfinished' | 'mail' | 'reply';
+  kind: 'overdue' | 'due-today' | 'review' | 'send' | 'conflict' | 'blocked' | 'waiting' | 'follow-up' | 'task' | 'unfinished' | 'mail' | 'reply';
   priority: 'high' | 'normal';
   title: string;
   detail: string | null;
@@ -649,7 +649,8 @@ export interface CaptureAnalysis {
   newClient: { name: string; contactName: string | null; contactEmail: string | null } | null;
   similarClients: { id: string; name: string }[];
   reminder: { title: string; local: string; rule: string; recurring: boolean; ambiguity: string | null } | null;
-  answer: { title: string; items: BriefingItem[] } | null;
+  /** `about: 'app'` explains Deskfolk itself; `records` comes from the employee's own work and files. */
+  answer: { title: string; items: BriefingItem[]; about: 'records' | 'app' } | null;
   /** Focused questions to ask before starting, at most two. */
   questions: string[];
   /** Source categories this workflow needs that are not available yet. */

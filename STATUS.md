@@ -8,6 +8,7 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Electron desktop app (macOS verified), sandboxed renderer, strict CSP, one validated IPC channel, OS-protected token.
 - SQLite workspace with migrations, FTS search, transactions, crash and sleep recovery; separate demo workspace with a
   simulated clock.
+- Every client case shows its four steps, one next action in plain words, and the reply to check or send first.
 - Cases, clients, contacts, messages, timeline, activity, search, command palette (⌘/Ctrl+K), capture (⌘/Ctrl+N).
 - Documents: CSV, XLSX (values only, no formulas/macros/links), text, Markdown, text PDF; versions, fingerprints,
   scoping (company / client / case), "see what was read", replacement history.
@@ -63,8 +64,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **330 passed**, 6 skipped (opt-in live gateway and live Claude) across 21 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **15 passed**: a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **335 passed**, 6 skipped (opt-in live gateway and live Claude) across 22 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **16 passed**: a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and

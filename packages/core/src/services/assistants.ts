@@ -83,7 +83,7 @@ export class AssistantService {
       { room: 'intake', attention: fresh, label: fresh > 0 ? this.ctx.tr('{n} new', { n: fresh }) : null },
       { room: 'research', attention: blocked, label: blocked > 0 ? this.ctx.tr('{n} to decide', { n: blocked }) : null },
       { room: 'writing', attention: 0, label: null },
-      { room: 'review', attention: pending + toCopy, label: pending + toCopy > 0 ? this.ctx.tr('{n} to review', { n: pending + toCopy }) : null },
+      { room: 'review', attention: pending + toCopy, label: pending > 0 ? this.ctx.tr('{n} to review', { n: pending }) : toCopy > 0 ? this.ctx.tr('{n} to send', { n: toCopy }) : null },
       { room: 'followup', attention: due, label: due > 0 ? this.ctx.tr('{n} due', { n: due }) : null },
       { room: 'operations', attention: proposals + info, label: proposals + info > 0 ? this.ctx.tr('{n} to confirm', { n: proposals + info }) : null },
     ];

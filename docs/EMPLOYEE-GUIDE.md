@@ -48,6 +48,10 @@ see the whole row from your file. If a client asked it, click *A client asked th
 **Prepare a reply.** It happens by itself after *Start*. You will see who is working on it. When it is ready, the case
 says *Ready for review*.
 
+**Not sure what to do?** The top of every client case shows four steps: *Assistants write*, *You check*, *You send*, *Client
+answers*. The marked step is where you are, and the line below it says what to click next. You can also type *help* in the
+box at the top.
+
 **Check the evidence.** Under *What we know*, every number has a link such as `prices.csv, row 2`. Click it to see the
 exact cell. *Missing* means nobody knows yet — the reply will say so instead of guessing. If two files disagree, choose
 the right value; nothing can be approved until you do.
@@ -123,6 +127,10 @@ tërë rreshtin nga skedari juaj. Nëse e pyeti një klient, klikoni *Këtë e p
 
 **Përgatitni përgjigjen.** Ndodh vetë pas *Nis*. Shihni kush po punon. Kur është gati, rasti shkruan *Gati për
 shqyrtim*.
+
+**Nuk e dini çfarë të bëni?** Në krye të çdo rasti me klient shfaqen katër hapa: *Asistentët shkruajnë*, *Ju kontrolloni*,
+*Ju dërgoni*, *Klienti përgjigjet*. Hapi i shënuar tregon ku jeni, dhe rreshti poshtë tij tregon çfarë të klikoni. Mund të
+shkruani edhe *ndihmë* në kutinë lart.
 
 **Kontrolloni dëshmitë.** Te *Çfarë dimë*, çdo numër ka një lidhje, p.sh. `prices.csv, rreshti 2`. Klikojeni për të
 parë qelizën e saktë. *Mungon* do të thotë që ende nuk dihet — përgjigjja e thotë këtë në vend që të hamendësojë. Nëse

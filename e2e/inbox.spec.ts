@@ -96,7 +96,7 @@ test('a client e-mail is read from Gmail, answered in its conversation, and its 
   await expect(workspace.getByText('Older messages quoted below it are left out.')).toBeVisible();
   await shot(page, 'inbox-client-answered');
   await workspace.getByRole('button', { name: 'Prepare the answer' }).click();
-  await expect(workspace.getByText('Waiting for information').first()).toBeVisible();
+  await expect(workspace.getByText('Needs information').first()).toBeVisible();
 
   expect(google.sendAttempts).toEqual([]);
   expect(errors).toEqual([]);

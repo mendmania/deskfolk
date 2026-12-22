@@ -24,7 +24,7 @@ function Suggestions({ onPick }: { onPick: (text: string) => void }) {
             {t('Try a sample')}
           </span>
           {samples.data
-            .filter((sample) => sample.text)
+            .filter((sample) => sample.text && sample.kind !== 'reply')
             .map((sample) => (
               <Button key={sample.name} size="sm" onClick={() => onPick(sample.text ?? '')}>
                 {sample.name}
@@ -89,7 +89,7 @@ function Plan({ analysis, text, onDone, onMessage }: { analysis: CaptureAnalysis
           ))}
         </ul>
         <div className="flex items-center gap-3">
-          <p className="flex-1 text-sm text-muted">{t('Answered from your own records on this computer. No AI was used.')}</p>
+          <p className="flex-1 text-sm text-muted">{analysis.answer.about === 'app' ? t('No case was opened.') : t('Answered from your own records on this computer. No AI was used.')}</p>
           <Button size="sm" onClick={onMessage}>
             {t('A client asked this: prepare a reply')}
           </Button>

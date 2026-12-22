@@ -77,7 +77,7 @@ export class BriefingService {
         const days = Math.floor((now.getTime() - Date.parse(c.updatedAt)) / 86_400_000);
         waiting.push(item({ kind: 'waiting', title: c.title, detail: `${c.clientName ?? this.ctx.tr('Client')} \u00b7 ${days === 0 ? this.ctx.tr('waiting since today') : days === 1 ? this.ctx.tr('waiting 1 day') : this.ctx.tr('waiting {n} days', { n: days })}`, caseId: c.id }));
       } else if (c.status === 'approved_for_copy') {
-        review.push(item({ kind: 'review', title: c.title, detail: this.ctx.tr('Approved. Copy it and confirm you sent it'), caseId: c.id }));
+        review.push(item({ kind: 'send', title: c.title, detail: this.ctx.tr('Approved. Copy it and confirm you sent it'), caseId: c.id }));
       } else if ((c.status === 'in_progress' || c.status === 'new') && c.updatedAt >= yesterdayStart && c.updatedAt < dayStart) {
         tasks.push(item({ kind: 'unfinished', title: c.title, detail: c.nextAction || this.ctx.tr('Unfinished from yesterday'), caseId: c.id }));
       }
@@ -124,7 +124,10 @@ export class BriefingService {
     const count = (n: number, one: string, many: string) => (n === 1 ? tr(one) : tr(many, { n }));
     const headline: string[] = [];
     if (mail.length > 0) headline.push(count(mail.length, phrase('1 client e-mail needs an answer.'), phrase('{n} client e-mails need an answer.')));
-    if (review.length > 0) headline.push(count(review.length, phrase('You have 1 reply ready for review.'), phrase('You have {n} replies ready for review.')));
+    const toCheck = review.filter((i) => i.kind === 'review').length;
+    if (toCheck > 0) headline.push(count(toCheck, phrase('You have 1 reply ready for review.'), phrase('You have {n} replies ready for review.')));
+    const toSend = review.length - toCheck;
+    if (toSend > 0) headline.push(count(toSend, phrase('1 approved reply is waiting for you to send it.'), phrase('{n} approved replies are waiting for you to send them.')));
     if (followups.length > 0) headline.push(count(followups.length, phrase('1 follow-up is due today.'), phrase('{n} follow-ups are due today.')));
     const conflicts = high.filter((h) => h.kind === 'conflict').length;
     if (conflicts > 0) headline.push(count(conflicts, phrase('1 case needs a decision from you.'), phrase('{n} cases need a decision from you.')));

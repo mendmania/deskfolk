@@ -131,7 +131,7 @@ function ClientPane({ detail }: { detail: ClientDetail }) {
           <Button icon={<Plus />} onClick={() => openCapture('', client.id)}>
             {t('New work for this client')}
           </Button>
-          <Button variant="primary" icon={<Sparkles />} busy={busy === 'clients.briefing'} onClick={() => run('clients.briefing', { id: client.id })}>
+          <Button variant="primary" icon={<Sparkles />} busy={busy === 'clients.briefing'} onClick={() => run('clients.briefing', { id: client.id }, t('The briefing is up to date'))}>
             {detail.briefing ? t('Refresh briefing') : t('Brief me')}
           </Button>
         </header>

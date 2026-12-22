@@ -1,9 +1,9 @@
 import type { CaseDetail } from '@deskfolk/core/contracts';
-import { BellRing, Check, Hourglass, Reply, RotateCw, Send, X } from 'lucide-react';
+import { BellRing, Check, FlaskConical, Hourglass, Reply, RotateCw, Send, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatLocal } from '../../lib/format';
 import { useLocale, useT } from '../../lib/i18n';
-import { useAction } from '../../lib/query';
+import { useAction, useQuery } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, TextArea, TextInput } from '../../ui/controls';
 import { Dialog } from '../../ui/overlay';
@@ -13,6 +13,9 @@ function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: bo
   const t = useT();
   const { run, busy } = useAction();
   const [text, setText] = useState('');
+  const demo = useUi((state) => state.app?.mode === 'demo');
+  const samples = useQuery('demo.samples', {}, [], { enabled: Boolean(demo) && open });
+  const sample = samples.data?.find((entry) => entry.kind === 'reply')?.text;
   const readsInbox = useUi((state) => Boolean(state.app?.settings.mailbox.readInbox && state.app.settings.mailbox.canRead));
   return (
     <Dialog
@@ -43,6 +46,11 @@ function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: bo
     >
       <p className="mb-2 text-muted">{readsInbox ? t('Answers to your Gmail conversation arrive here by themselves. Paste one only if it came another way.') : t('Deskfolk does not read your mailbox, so it cannot see replies. Paste what the client wrote.')}</p>
       <TextArea data-autofocus value={text} onChange={(event) => setText(event.target.value)} rows={10} aria-label={t('Client reply')} placeholder={t('Paste the reply here')} />
+      {sample && !text ? (
+        <Button size="sm" className="mt-2" icon={<FlaskConical />} onClick={() => setText(sample)}>
+          {t('Use a sample reply')}
+        </Button>
+      ) : null}
     </Dialog>
   );
 }
@@ -103,7 +111,7 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
   } else if (openConflicts) {
     hint = t('Decide which value applies above. Until then nothing can be approved.');
   } else if (pending && current) {
-    hint = dirty ? t('Save or discard your changes before approving.') : unchecked.length > 0 ? t('Tick the points you have checked yourself to approve.') : t('Approving covers exactly this version. Any later change needs a new approval.');
+    hint = dirty ? t('Save or discard your changes before approving.') : unchecked.length > 0 ? t('Tick the points you have checked yourself to approve.') : null;
     content = rejecting ? (
       <>
         <TextInput data-autofocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t('What should change? (optional)')} aria-label={t('Reason')} className="h-9 w-72" />
@@ -169,7 +177,6 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
     );
   } else {
     const hasDraft = Boolean(current);
-    hint = summary.status === 'waiting_for_information' ? t('Something the client asked for is not in your sources yet.') : null;
     content = (
       <>
         <Button variant="primary" icon={<Send />} onClick={() => run('cases.prepareReply', { id: caseId, mode: hasDraft ? 'recompose' : 'full' })}>

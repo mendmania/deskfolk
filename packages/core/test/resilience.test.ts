@@ -526,6 +526,14 @@ describe('daily briefing', () => {
     expect(review?.items).toHaveLength(1);
     expect(review?.items[0]).toMatchObject({ caseId, kind: 'review' });
     expect(briefing.suggestedNext?.caseId).toBe(caseId);
+
+    // Once approved, the reply is waiting to be sent, not to be reviewed.
+    const sign = async () => (await run(office, 'office.snapshot')).rooms.find((r) => r.room === 'review')?.label;
+    expect(await sign()).toBe('1 to review');
+    const approval = (await run(office, 'approvals.list', {}))[0];
+    await run(office, 'approvals.approve', { id: approval?.id ?? '', acknowledged: [] });
+    expect((await run(office, 'briefing.daily')).sections.find((s) => s.id === 'review')?.items).toMatchObject([{ caseId, kind: 'send' }]);
+    expect(await sign()).toBe('1 to send');
     void fixtureBytes;
   });
 });
