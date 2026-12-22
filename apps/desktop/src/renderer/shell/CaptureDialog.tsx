@@ -44,7 +44,7 @@ function Suggestions({ onPick }: { onPick: (text: string) => void }) {
   );
 }
 
-function Plan({ analysis, text, onDone }: { analysis: CaptureAnalysis; text: string; onDone: () => void }) {
+function Plan({ analysis, text, onDone, onMessage }: { analysis: CaptureAnalysis; text: string; onDone: () => void; onMessage: () => void }) {
   const t = useT();
   const { run, busy } = useAction();
   const openCase = useUi((state) => state.openCase);
@@ -88,7 +88,12 @@ function Plan({ analysis, text, onDone }: { analysis: CaptureAnalysis; text: str
             </li>
           ))}
         </ul>
-        <p className="text-sm text-muted">{t('Answered from your own records on this computer. No AI was used.')}</p>
+        <div className="flex items-center gap-3">
+          <p className="flex-1 text-sm text-muted">{t('Answered from your own records on this computer. No AI was used.')}</p>
+          <Button size="sm" onClick={onMessage}>
+            {t('A client asked this: prepare a reply')}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -248,12 +253,12 @@ export function CaptureDialog() {
     }
   }, [capture.open, capture.text]);
 
-  const analyze = async (input = text) => {
+  const analyze = async (input = text, asMessage = false) => {
     if (!input.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      setAnalysis(await call('capture.analyze', { text: input, clientId: capture.clientId }));
+      setAnalysis(await call('capture.analyze', { text: input, clientId: capture.clientId, asMessage }));
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
@@ -294,7 +299,7 @@ export function CaptureDialog() {
             />
           </>
         ) : (
-          <Plan analysis={analysis} text={text} onDone={close} />
+          <Plan key={`${analysis.kind}:${analysis.title}`} analysis={analysis} text={text} onDone={close} onMessage={() => analyze(text, true)} />
         )}
         {error ? <Notice tone="block">{error}</Notice> : null}
       </div>

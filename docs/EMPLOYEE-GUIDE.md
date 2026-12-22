@@ -24,6 +24,14 @@ example because a file has two prices, it does not use the file and shows *Check
 at the example values beside it, and *Confirm columns*. You do this once: newer versions and files with the same columns
 are filled in for you.
 
+**Use your own tables.** Any spreadsheet can help with replies: support requests, warranties, contracts, sellers. After *Add
+files*, click *Check columns*, choose the code or name of each row, choose the client column if rows belong to clients, and
+tick what clients may see. Leave notes, costs and margins unticked. Deskfolk then finds the right row when a message
+mentions its code or name. If the row belongs to another client, it is not used and the case tells you why.
+
+**Ask Deskfolk yourself.** Type a code or a short question, such as *Where is request no. 2042?*, in the box at the top. You
+see the whole row from your file. If a client asked it, click *A client asked this: prepare a reply*.
+
 **Prepare a reply.** It happens by itself after *Start*. You will see who is working on it. When it is ready, the case
 says *Ready for review*.
 
@@ -74,6 +82,15 @@ porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që 
 sigurt, për shembull sepse skedari ka dy çmime, nuk e përdor skedarin dhe shfaq *Kontrollo kolonat*. Zgjidhni kolonën e
 duhur, shikoni vlerat shembull pranë saj dhe klikoni *Konfirmo kolonat*. Këtë e bëni vetëm një herë: versionet e reja dhe
 skedarët me të njëjtat kolona plotësohen vetë.
+
+**Përdorni tabelat tuaja.** Çdo tabelë mund të ndihmojë me përgjigjet: kërkesat, garancitë, kontratat, shitësit. Pas *Shto
+skedarë*, klikoni *Kontrollo kolonat*, zgjidhni kodin ose emrin e çdo rreshti, zgjidhni kolonën e klientit nëse rreshtat u
+përkasin klientëve, dhe shenjoni çfarë mund të shohin klientët. Shënimet, kostot dhe marzhet lërini pa shenjuar. Deskfolk e
+gjen rreshtin e duhur kur mesazhi përmend kodin ose emrin e tij. Nëse rreshti i përket një klienti tjetër, nuk përdoret dhe
+rasti ju tregon pse.
+
+**Pyeteni vetë Deskfolk.** Shkruani një kod ose një pyetje të shkurtër, si *Ku është kërkesa nr. 2042?*, në kutinë lart. Shihni
+tërë rreshtin nga skedari juaj. Nëse e pyeti një klient, klikoni *Këtë e pyeti një klient: përgatit përgjigjen*.
 
 **Përgatitni përgjigjen.** Ndodh vetë pas *Nis*. Shihni kush po punon. Kur është gati, rasti shkruan *Gati për
 shqyrtim*.

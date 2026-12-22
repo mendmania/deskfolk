@@ -128,3 +128,18 @@ Drafts used to say "excluding VAT" whatever the price list said. The VAT basis n
 shown with the other facts, and is checked: a draft that contradicts it, or states it when no source does, is blocked.
 The approval fingerprint now also covers the facts themselves, because re-reading the same file differently must end an
 approval. Approvals given before this change have to be given again.
+
+### D24 — Any table answers questions, after the employee says what may leave it
+A general reply looks for whole codes and names from explained tables in the client's message (`domain/records.ts`). No
+model is asked what to look up: comparing words is exact, free and explainable. Tables are never used on recognition alone,
+because only the employee knows which columns clients may see; columns that sound internal are marked but still theirs to
+decide. Ordinary numbers and short words are not codes unless something announces them ("nr. 2041"). More than three rows
+for one name is a question for the client, not an answer.
+
+### D25 — A record belongs to one client
+Until this change, a client asking about another client's order number got that order's details, with no warning. Now a row
+whose client column names somebody else, or nobody, is withheld and explained to the employee; nothing of it reaches the
+draft or the AI. Company names are compared without accents, capitals and legal form (Sh.p.k., LLC), and otherwise exactly.
+A table without a client column is treated as general information, so the dialog asks for that column explicitly. One
+exception stays: when the sender is unknown and asks about an order, the order's customer is proposed as the client, as the
+brief requires; the employee sees who that is before approving.

@@ -202,6 +202,7 @@ export class Office {
       cases: this.cases,
       clients: this.clients,
       documents: this.documents,
+      research: this.research,
       reminders: this.reminders,
       briefing: this.briefing,
       runs: this.runs,
@@ -448,12 +449,18 @@ export class Office {
         activeRuns: this.runs.list({ active: true, limit: 20 }),
       }),
 
-      'capture.analyze': ({ text, clientId }) => this.intake.analyze(text, { clientId }),
+      'capture.analyze': ({ text, clientId, asMessage }) => this.intake.analyze(text, { clientId, asMessage }),
       'capture.start': (request) => this.intake.start(request),
 
       'cases.list': (filter) => this.cases.list(filter),
       'cases.get': ({ id }) => this.caseDetail(id),
-      'cases.update': ({ id, patch }) => this.cases.update(id, patch),
+      'cases.update': ({ id, patch }) => {
+        const before = this.cases.get(id).clientId;
+        const updated = this.cases.update(id, patch);
+        // Which records may be used depends on who is asking.
+        if (updated.clientId !== before) this.workflows.refresh(id, this.tr('The client of this case was changed.'));
+        return this.cases.get(id);
+      },
       'cases.setStatus': ({ id, status }) => {
         if (status !== 'in_progress') {
           this.reminders.cancelFollowUps(id, status === 'completed' ? this.tr('The case was completed.') : this.tr('The case was cancelled.'));

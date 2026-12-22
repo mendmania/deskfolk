@@ -77,7 +77,7 @@ function SourceRow({ document }: { document: DocumentSummary }) {
           <p className="mt-0.5 text-sm text-muted">
             {current.effectiveDate ? t('Dated {date}', { date: current.effectiveDate }) : t('Imported {when}', { when: formatDateTime(current.importedAt, language, timeZone) })}, {current.rowCount > 0 ? t('{n} rows', { n: current.rowCount }) : t('{n} passages', { n: current.chunkCount })}, {bytes(current.sizeBytes)}
           </p>
-          {document.columnStatus === 'check' ? <p className="mt-1 text-sm text-attention">{t('Deskfolk is not sure what some columns mean, so it does not use this file yet.')}</p> : null}
+          {document.columnStatus === 'check' ? <p className="mt-1 text-sm text-attention">{document.category === 'data-table' ? t('Your assistants can answer questions from this table once you say what may be used from it.') : t('Deskfolk is not sure what some columns mean, so it does not use this file yet.')}</p> : null}
           {document.category === 'other' && current.rowCount > 0 ? <p className="mt-1 text-sm text-muted">{t('Not used to look things up. If it is a price, stock or order list, choose that on the right.')}</p> : null}
           {current.warnings.map((warning) => (
             <p key={warning} className="mt-1 text-sm text-attention">

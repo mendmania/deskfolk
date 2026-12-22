@@ -45,6 +45,9 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - **Your own files, as they are.** Column names in English or Albanian (`çmimi`, `sasia`, `nr. i porosisë`), title rows,
   semicolons, `1.250,00 €` and Excel dates are understood. When a column could mean two things, such as two prices, you
   choose once and Deskfolk remembers.
+- **Any table can answer questions.** Support requests, warranties, contracts, sellers: say which column names a row and what
+  clients may see. Deskfolk finds the row a message mentions, uses only those columns, and never uses one client's row in a
+  reply to another. Your own quick questions (`Ku është kërkesa nr. 2042?`) are answered from your files without AI.
 - **Conflicts are yours to decide.** When two sources disagree, nothing can be approved until you choose; the decision is
   recorded.
 - **Approval is bound to the exact text.** Editing the draft, replacing a source or changing a decision invalidates an

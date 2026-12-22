@@ -15,6 +15,8 @@ export const FIELDS_FOR: Partial<Record<DocumentCategory, { required: ColumnFiel
   'price-list': { required: ['product-code', 'unit-price'], optional: ['currency', 'tax-basis', 'available-units', 'delivery-date'] },
   'stock-list': { required: ['product-code', 'available-units'], optional: ['delivery-date', 'unit-price', 'currency', 'tax-basis'] },
   'order-list': { required: ['order-id', 'status'], optional: ['customer', 'quantity', 'tracking', 'delivery-date'] },
+  // Any other table. One of the two names a row; the employee always confirms, because only they know what clients may see.
+  'data-table': { required: [], optional: ['record-id', 'record-name', 'customer'] },
 };
 
 interface Vocabulary {
@@ -86,7 +88,26 @@ const WORDS: Record<ColumnField, Vocabulary> = {
     sure: [['tracking id', 'tracking', 'tracking number', 'tracking no', 'nr i gjurmimit', 'nr gjurmimit', 'numri i gjurmimit', 'kodi i gjurmimit', 'kodi gjurmimit', 'gjurmimi']],
     maybe: /\b(?:tracking|gjurmim\w*)\b/,
   },
+  'record-id': {
+    sure: [
+      ['id', 'code', 'kodi', 'kod', 'sku', 'reference', 'referenca', 'number', 'numri', 'invoice number', 'invoice no', 'nr i fatures', 'nr fatures', 'numri i fatures', 'contract number', 'contract no', 'nr i kontrates', 'numri i kontrates', 'ticket', 'ticket id', 'nr i tiketes', 'product code', 'kodi i produktit', 'serial number', 'numri serik'],
+    ],
+    maybe: /\b(?:id|code|kodi?|reference|referenca|numri|number|nr|ticket|tiketa?)\b/,
+    never: /\b(?:postar|postal|telefon\w*|phone|personal|fiskal|tatimor)\b/,
+  },
+  'record-name': {
+    sure: [['name', 'emri', 'emertimi', 'title', 'titulli', 'product', 'produkti', 'product name', 'emri i produktit', 'service', 'sherbimi', 'seller', 'shitesi', 'shop', 'dyqani', 'description', 'pershkrimi']],
+    maybe: /\b(?:name|emri|emertimi|title|titulli|produkti|product|sherbimi|service|shitesi|seller|dyqani|shop)\b/,
+    never: /\b(?:klient\w*|customer|client|kontakt\w*|contact|mbiemri|surname)\b/,
+  },
 };
+
+/** Names that usually hold something clients should not read. A hint in the dialog, never a rule. */
+const INTERNAL = /\b(?:bler\w*|furniz\w*|purchase|buying|cost|kosto\w*|marzh\w*|margin|fitim\w*|profit|provizion\w*|commission|shenim\w*|koment\w*|notes?|comments?|internal|brendshem\w*|telefon\w*|phone|mobile|email|mail|adres\w*|address|iban|llogari\w*|account|paga|salary|personal\w*|password|fjalekalim\w*|pin)\b/;
+
+export function looksInternal(column: string): boolean {
+  return INTERNAL.test(foldText(column));
+}
 
 const DATE_NAMES = ['as of', 'effective date', 'valid from', 'date', 'data', 'e vlefshme nga', 'vlen nga', 'data e vlefshmerise', 'data e cmimeve', 'data e listes', 'perditesuar', 'perditesuar me'];
 
@@ -146,7 +167,8 @@ export function detectCategory(columns: readonly string[], filename: string): Do
   if (/shipping|freight|transport/.test(file)) return 'shipping-rates';
   if (/polic|procedure|sop/.test(file)) return 'policy';
   if (/template/.test(file)) return 'template';
-  return 'other';
+  // Any other table can still answer questions, once the employee says what may be used from it.
+  return columns.length > 1 ? 'data-table' : 'other';
 }
 
 /** What the employee confirmed about one source. Kept across new versions of it. */
@@ -156,6 +178,8 @@ export interface ColumnSetup {
   /** For files where every price is in one currency that no column states. */
   currency: string | null;
   tax: TaxBasis | null;
+  /** Columns allowed in replies besides the ones above. Absent in setups saved before this existed. */
+  share?: string[];
   /** The columns the file had then, so a column added later is noticed. */
   known: string[];
 }
@@ -175,6 +199,8 @@ export interface SourceReading {
   /** Currency and VAT for the whole file, from the employee or the price column's name. */
   currency: string | null;
   tax: TaxBasis | null;
+  /** Columns the employee allows in replies. Only those still in the file. */
+  share: string[];
 }
 
 export function readColumns(columns: readonly string[], setup: ColumnSetup | null): SourceReading {
@@ -189,6 +215,7 @@ export function readColumns(columns: readonly string[], setup: ColumnSetup | nul
     fields,
     currency: setup?.currency ?? currencyIn(priceHeader),
     tax: setup?.tax ?? taxBasisIn(priceHeader),
+    share: (setup?.share ?? []).filter((column) => columns.includes(column)),
   };
 }
 

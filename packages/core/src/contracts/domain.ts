@@ -61,6 +61,7 @@ export const DOCUMENT_CATEGORIES = [
   'price-list',
   'stock-list',
   'order-list',
+  'data-table',
   'shipping-rates',
   'policy',
   'template',

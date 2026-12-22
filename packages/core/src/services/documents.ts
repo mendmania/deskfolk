@@ -10,7 +10,8 @@ import type {
 } from '../contracts/domain.ts';
 import type { ColumnChoice, ColumnOverview, ColumnStatus } from '../contracts/columns.ts';
 import { currencyIn, parseDateCell, taxBasisIn } from '../domain/cells.ts';
-import { FIELDS_FOR, detectCategory, listDateColumn, readColumns, type ColumnSetup, type SourceReading } from '../domain/columns.ts';
+import { FIELDS_FOR, detectCategory, listDateColumn, looksInternal, readColumns, type ColumnSetup, type SourceReading } from '../domain/columns.ts';
+import { buildIndex, type KeyIndex } from '../domain/records.ts';
 import { sha256 } from '../domain/fingerprint.ts';
 import { findInstructionLikeText } from '../domain/injection.ts';
 import { parseJson } from '../infra/db.ts';
@@ -268,13 +269,14 @@ export class DocumentService {
       status: this.columnStatus(doc, version.id, names),
       columns: names.map((name) => {
         const values = samples.get(name) ?? [];
-        return { name, samples: values, currency: currencyIn(name) ?? sharedCurrency(values), tax: taxBasisIn(name) };
+        return { name, samples: values, currency: currencyIn(name) ?? sharedCurrency(values), tax: taxBasisIn(name), internal: looksInternal(name) };
       }),
       fields: needed
         ? [...needed.required, ...needed.optional].map((field) => ({ field, required: needed.required.includes(field), column: reading.fields[field].column, state: reading.fields[field].state }))
         : [],
       currency: setup?.currency ?? null,
       tax: setup?.tax ?? null,
+      share: reading.share,
       copiedFrom: doc.columnsFrom,
     };
   }
@@ -287,8 +289,14 @@ export class DocumentService {
     if (!FIELDS_FOR[doc.category]) throw new RuleError('First choose what this file is used as.');
     const chosen = Object.values(choice.columns).filter((column) => column !== null && column !== undefined);
     if (chosen.some((column) => !known.includes(column))) throw new RuleError('This column is not in the file.');
+    const share = choice.share ?? [];
+    if (share.some((column) => !known.includes(column))) throw new RuleError('This column is not in the file.');
+    if (doc.category === 'data-table') {
+      if (!choice.columns['record-id'] && !choice.columns['record-name']) throw new RuleError('Choose the column with the code or the name of each row. Without one, no row can be found.');
+      if (share.length === 0) throw new RuleError('Choose at least one column that may be used in replies.');
+    }
     if (new Set(chosen).size !== chosen.length) throw new RuleError('One column cannot mean two things. Choose a different column for one of them.');
-    const setup: ColumnSetup = { ...choice, known };
+    const setup: ColumnSetup = { columns: choice.columns, currency: choice.currency, tax: choice.tax, share: share.filter((column) => !chosen.includes(column)), known };
     this.ctx.db.run('UPDATE documents SET columnSetup = ?, columnsFrom = NULL, updatedAt = ? WHERE id = ?', [JSON.stringify(setup), this.ctx.now(), documentId]);
     this.ctx.log({ actor: 'employee', kind: 'document.columns', summary: this.ctx.tr('Confirmed what the columns of {file} mean', { file: doc.title }), data: choice });
     this.ctx.emit('documents', 'activity');
@@ -298,7 +306,15 @@ export class DocumentService {
   private columnStatus(doc: DocumentRowDb, versionId: string, names: string[]): ColumnStatus {
     const needed = FIELDS_FOR[doc.category];
     if (!needed || names.length === 0) return 'none';
-    const reading = readColumns(names, setupOf(doc));
+    const setup = setupOf(doc);
+    const reading = readColumns(names, setup);
+    const lost = (setup?.share ?? []).some((column) => !names.includes(column));
+    if (doc.category === 'data-table') {
+      const findable = [reading.fields['record-id'], reading.fields['record-name']].some((field) => field.state === 'confirmed' && field.use !== null);
+      const gone = needed.optional.some((field) => reading.fields[field].state === 'gone');
+      return findable && reading.share.length > 0 && !lost && !gone ? 'confirmed' : 'check';
+    }
+    if (lost) return 'check';
     const unclear = needed.required.some((field) => reading.fields[field].use === null) || needed.optional.some((field) => reading.fields[field].state === 'gone');
     const priced = needed.required.includes('unit-price');
     if (unclear || (priced && !this.currencyKnown(reading, this.samples(versionId, names)))) return 'check';
@@ -347,6 +363,41 @@ export class DocumentService {
   unlink(caseId: string, documentId: string): void {
     this.ctx.db.run('DELETE FROM case_documents WHERE caseId = ? AND documentId = ?', [caseId, documentId]);
     this.ctx.emit('documents');
+  }
+
+  private readonly indexes = new Map<string, KeyIndex>();
+
+  /** The keys of one column, ready to be looked for in a message. A version never changes, so it is built once. */
+  keyIndex(versionId: string, column: string): KeyIndex {
+    const key = `${versionId}\u0000${column}`;
+    let index = this.indexes.get(key);
+    if (!index) {
+      const rows = this.ctx.db.all<{ id: number; cells: string }>('SELECT id, cells FROM document_rows WHERE versionId = ? ORDER BY id', [versionId]);
+      index = buildIndex(rows.map((row) => ({ id: row.id, value: parseJson<Record<string, string>>(row.cells, {})[column] ?? '' })));
+      if (this.indexes.size >= 40) this.indexes.delete(this.indexes.keys().next().value ?? '');
+      this.indexes.set(key, index);
+    }
+    return index;
+  }
+
+  rowsById(ids: readonly number[]): DocumentRow[] {
+    return ids.flatMap((id) => {
+      const row = this.ctx.db.get<{ sheet: string | null; rowNo: number; cells: string }>('SELECT sheet, rowNo, cells FROM document_rows WHERE id = ?', [id]);
+      return row ? [{ sheet: row.sheet, rowNo: row.rowNo, cells: parseJson<Record<string, string>>(row.cells, {}) }] : [];
+    });
+  }
+
+  /** Every active spreadsheet the employee's own questions may be answered from. */
+  librarySources(): ScopedSource[] {
+    const rows = this.ctx.db.all<{ documentId: string; versionId: string; filename: string; category: DocumentCategory; sha256: string; effectiveDate: string | null; columns: string; columnSetup: string | null }>(
+      `SELECT d.id AS documentId, d.columnSetup, v.id AS versionId, v.filename, d.category, v.sha256, v.effectiveDate, v.columns
+         FROM documents d JOIN document_versions v ON v.documentId = d.id AND v.isCurrent = 1
+        WHERE d.status = 'active' AND d.scope != 'case' ORDER BY d.createdAt, d.rowid`,
+    );
+    return rows.map(({ columnSetup, columns, ...row }) => {
+      const names = parseJson<string[]>(columns, []);
+      return { ...row, columns: names, reading: readColumns(names, setupOf({ columnSetup })) };
+    });
   }
 
   /**

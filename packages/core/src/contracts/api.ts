@@ -88,7 +88,7 @@ export const API = {
   'briefing.daily': none,
   'office.snapshot': none,
 
-  'capture.analyze': z.strictObject({ text: text(20_000).min(1), clientId: id.nullable().optional() }),
+  'capture.analyze': z.strictObject({ text: text(20_000).min(1), clientId: id.nullable().optional(), asMessage: z.boolean().optional() }),
   'capture.start': z.strictObject({
     text: text(20_000),
     workflow: z.enum(WORKFLOW_KINDS),

@@ -9,3 +9,5 @@ The file contents are specified by the product brief and are asserted on byte-fo
 `sales/cmimorja.csv`, `sales/stoku.csv` and `operations/porosite.csv` are not from the brief. They are written the way
 company exports in Kosovo and Albania often look: a title above the header, semicolons, decimal commas, Albanian column
 names, a purchase price beside two selling prices, and a planned (not confirmed) delivery date.
+`general/kerkesat.csv` (support requests that belong to different clients, with internal notes) and `general/garancia.csv`
+(a warranty table with an internal margin column) test lookups for teams beyond sales and orders.

@@ -14,8 +14,7 @@ Ordered by business value and dependency. Each step must keep every existing tes
 7. **Pilot measurement kit**: a local, opt-in export of case timings for the three pilot sellers (no automatic upload).
 
 ## Then: daily value
-- **Look anything up**: general replies still use only what the message says. Let them find rows by code or name in any file
-  the employee explained, so teams beyond sales and orders benefit.
+- **Quotes with several products** in one reply, with a line and a total for each.
 - **Read-only API sources**, starting with the internal dashboard: IT sets the address, key and column meanings once.
 8. Shipping-rate lookups (the reply scenario's missing piece) and generic "rate table" sources.
 9. End-of-day summary; scheduled automatic backups with rotation.

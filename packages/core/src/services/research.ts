@@ -1,8 +1,9 @@
 import type { ConflictOption, DocumentRow, Message } from '../contracts/domain.ts';
 import type { ColumnField } from '../contracts/columns.ts';
-import { parseCountCell, parseDateCell, parsePriceCell, taxBasisIn, type TaxBasis } from '../domain/cells.ts';
+import { currencyIn, parseCountCell, parseDateCell, parsePriceCell, taxBasisIn, type TaxBasis } from '../domain/cells.ts';
 import { isDispatched, orderStatus } from '../domain/columns.ts';
 import { extractIdentifiers, findExact, lookalikes, normalizeKey } from '../domain/matching.ts';
+import { keysIn, sameCompany } from '../domain/records.ts';
 import { formatMoney, multiply, type Money } from '../domain/money.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
 import type { Understanding } from '../runtime/types.ts';
@@ -12,6 +13,12 @@ import type { DocumentService, ScopedSource } from './documents.ts';
 import type { FactStore, NewEvidence, NewFact } from './facts.ts';
 
 const TAX_LABEL: Record<TaxBasis, string> = { excl: phrase('excluding VAT'), incl: phrase('including VAT') };
+
+/** More rows than this for one name is a question, not an answer. */
+const MAX_ROWS_PER_KEY = 3;
+const MAX_RECORDS = 6;
+
+type TableRecord = { state: 'found'; name: string; hit: Hit } | { state: 'withheld'; name: string; reason: string };
 
 interface Hit {
   source: ScopedSource;
@@ -48,16 +55,17 @@ export class ResearchService {
     const { sources, refused } = this.documents.sourcesForCase(caseId, summary.clientId);
     const request = this.requestMessage(caseId, context.understoodMessageId);
 
-    let outcome: ResearchOutcome = { facts: [], missing: [], openConflicts: [], findings: [], companyFromSource: null };
+    const client = summary.clientName;
+    let outcome = emptyOutcome();
     const requested: string[] = [];
     const foreign = new Set<string>();
 
     if (understanding && summary.workflow === 'quote-reply') {
       outcome = this.quote(caseId, understanding, context.latestReply ?? null, sources, request, requested, foreign);
     } else if (understanding && summary.workflow === 'order-status-reply') {
-      outcome = this.order(understanding, sources, request, requested, foreign);
+      outcome = this.order(understanding, sources, request, requested, foreign, client);
     } else if (understanding) {
-      outcome.facts.push(...statedFacts(understanding, request, this.ctx.tr));
+      outcome = this.general(caseId, understanding, context.latestReply ?? null, sources, request, requested, foreign, client);
     }
 
     for (const filename of refused) {
@@ -118,58 +126,13 @@ export class ResearchService {
     return { column, written, date: parseDateCell(written, others) };
   }
 
-  private quote(
-    caseId: string,
-    understanding: Understanding,
-    reply: Understanding | null,
-    sources: ScopedSource[],
-    request: Message | null,
-    requested: string[],
-    foreign: Set<string>,
-  ): ResearchOutcome {
+  /** Unit price, VAT and subtotal of one product, with any disagreement between price lists left to the employee. */
+  private priceOf(caseId: string, identifier: string, quantity: number | null, sources: ScopedSource[], hits: Hit[], { facts, missing, findings, openConflicts }: ResearchOutcome): { unitPrice: Money | null; taxNote: string | null } {
     const tr = this.ctx.tr;
-    const facts: NewFact[] = [];
-    const missing: string[] = [];
-    const findings: string[] = [];
-    const openConflicts: string[] = [];
-    const item = understanding.items[0];
-    const messageEvidence = (needle: string): NewEvidence[] => (request ? [messageQuote(request, needle)] : []);
-
-    if (!item) {
-      facts.push({ key: 'item', label: tr('Product'), display: tr('Not stated'), raw: null, unit: 'text', status: 'missing', detail: tr('The message does not name a product code.') });
-      return { facts, missing: ['Which product is the client asking about?'], openConflicts, findings, companyFromSource: null };
-    }
-    requested.push(item.identifier);
-    const quantity = item.quantity;
-
-    const priceHits = this.lookup(sources, ['price-list', 'stock-list'], 'product-code', 'unit-price', item.identifier, foreign);
-    const stockHits = this.lookup(sources, ['stock-list', 'price-list'], 'product-code', 'available-units', item.identifier, foreign);
-    const similar = lookalikes([...foreign], item.identifier);
-
-    facts.push({
-      key: 'item',
-      label: tr('Product'),
-      display: item.identifier,
-      raw: item.identifier,
-      unit: 'text',
-      status: 'stated',
-      detail: similar.length > 0 ? tr('Matched exactly. Not the same as {others}.', { others: similar.join(', ') }) : tr('Matched exactly.'),
-      evidence: messageEvidence(item.identifier),
-    });
-    if (item.label) {
-      facts.push({ key: 'item_label', label: tr('Described as'), display: item.label, raw: item.label, unit: 'text', status: 'stated', evidence: messageEvidence(item.label) });
-    }
-    facts.push(
-      quantity === null
-        ? { key: 'requested_units', label: tr('Requested units'), display: tr('Not stated'), raw: null, unit: 'count', status: 'missing', detail: tr('The message does not give a quantity.') }
-        : { key: 'requested_units', label: tr('Requested units'), display: String(quantity), raw: String(quantity), unit: 'count', status: 'stated', evidence: messageEvidence(String(quantity)) },
-    );
-    if (quantity === null) missing.push('How many units does the client need?');
-
-    // --- price ---------------------------------------------------------
+    const item = { identifier };
     const priceOptions: (ConflictOption & { money: Money; tax: TaxBasis | null })[] = [];
     let unusable: string | null = null;
-    for (const hit of priceHits) {
+    for (const hit of hits) {
       const { fields, currency, tax } = hit.source.reading;
       const priceColumn = fields['unit-price'].use ?? '';
       const written = hit.row.cells[priceColumn] ?? '';
@@ -270,9 +233,14 @@ export class ResearchService {
     } else if (settledPrice.state === 'open' && quantity !== null) {
       facts.push({ key: 'subtotal', label: tr('Subtotal'), display: tr('Waiting for the price decision'), raw: null, unit: 'money', status: 'conflict', detail: tr('Calculated once the unit price is decided.') });
     }
+    return { unitPrice, taxNote };
+  }
 
-    // --- stock ---------------------------------------------------------
-    const stockHit = stockHits[0];
+  /** Units in stock, the shortage against what was asked for, and a confirmed delivery date. */
+  private stockOf(identifier: string, quantity: number | null, sources: ScopedSource[], hits: Hit[], { facts, missing, findings }: ResearchOutcome): number | null {
+    const tr = this.ctx.tr;
+    const item = { identifier };
+    const stockHit = hits[0];
     let available: number | null = null;
     if (!stockHit) {
       facts.push({
@@ -331,6 +299,84 @@ export class ResearchService {
         missing.push(tr('A confirmed delivery date for {item}', { item: item.identifier }));
       }
     }
+    return available;
+  }
+
+  /** The columns the employee allowed in replies, from one row. Nothing else in the row leaves the file. */
+  private sharedFacts(hit: Hit, name: string, group: number): NewFact[] {
+    const { source, row } = hit;
+    return source.reading.share.flatMap((column, index) => {
+      const written = (row.cells[column] ?? '').trim();
+      if (!written) return [];
+      return [{ key: `record:${group}:${index}`, label: `${column} (${name})`, status: 'verified' as const, evidence: [rowEvidence(hit, column)], ...this.valueOf(source, column, written) }];
+    });
+  }
+
+  /** Amounts, dates and counts are recognised as such, so the draft can be checked against them. */
+  private valueOf(source: ScopedSource, column: string, written: string): Pick<NewFact, 'display' | 'raw' | 'unit' | 'currency'> {
+    const money = parsePriceCell(written, currencyIn(column));
+    if (money) return { display: formatMoney(money), raw: String(money.minor), unit: 'money', currency: money.currency };
+    const date = parseDateCell(written) ?? (/^\d{1,2}[/-]\d{1,2}[/-]\d{4}/.test(written) ? parseDateCell(written, this.documents.rows(source.versionId).map((row) => row.cells[column] ?? '')) : null);
+    if (date) return { display: date, raw: date, unit: 'date' };
+    if (/^\d{1,9}$/.test(written)) return { display: written, raw: written, unit: 'count' };
+    return { display: written.slice(0, 300), raw: written.slice(0, 300), unit: 'text' };
+  }
+
+  private quote(
+    caseId: string,
+    understanding: Understanding,
+    reply: Understanding | null,
+    sources: ScopedSource[],
+    request: Message | null,
+    requested: string[],
+    foreign: Set<string>,
+  ): ResearchOutcome {
+    const tr = this.ctx.tr;
+    const outcome = emptyOutcome();
+    const { facts, missing, findings, openConflicts } = outcome;
+    const item = understanding.items[0];
+    const messageEvidence = (needle: string): NewEvidence[] => (request ? [messageQuote(request, needle)] : []);
+
+    if (!item) {
+      facts.push({ key: 'item', label: tr('Product'), display: tr('Not stated'), raw: null, unit: 'text', status: 'missing', detail: tr('The message does not name a product code.') });
+      return { facts, missing: ['Which product is the client asking about?'], openConflicts, findings, companyFromSource: null };
+    }
+    requested.push(item.identifier);
+    const quantity = item.quantity;
+
+    const priceHits = this.lookup(sources, ['price-list', 'stock-list'], 'product-code', 'unit-price', item.identifier, foreign);
+    const stockHits = this.lookup(sources, ['stock-list', 'price-list'], 'product-code', 'available-units', item.identifier, foreign);
+    const similar = lookalikes([...foreign], item.identifier);
+
+    facts.push({
+      key: 'item',
+      label: tr('Product'),
+      display: item.identifier,
+      raw: item.identifier,
+      unit: 'text',
+      status: 'stated',
+      detail: similar.length > 0 ? tr('Matched exactly. Not the same as {others}.', { others: similar.join(', ') }) : tr('Matched exactly.'),
+      evidence: messageEvidence(item.identifier),
+    });
+    if (item.label) {
+      facts.push({ key: 'item_label', label: tr('Described as'), display: item.label, raw: item.label, unit: 'text', status: 'stated', evidence: messageEvidence(item.label) });
+    }
+    facts.push(
+      quantity === null
+        ? { key: 'requested_units', label: tr('Requested units'), display: tr('Not stated'), raw: null, unit: 'count', status: 'missing', detail: tr('The message does not give a quantity.') }
+        : { key: 'requested_units', label: tr('Requested units'), display: String(quantity), raw: String(quantity), unit: 'count', status: 'stated', evidence: messageEvidence(String(quantity)) },
+    );
+    if (quantity === null) missing.push('How many units does the client need?');
+    const others = understanding.items.slice(1).map((other) => other.identifier);
+    if (others.length > 0) {
+      requested.push(...others);
+      facts.push({ key: 'other_items', label: tr('Also asked about'), display: others.join(', '), raw: null, unit: 'text', status: 'missing', detail: tr('Deskfolk looks up one product at a time. Check these yourself and add them to the reply.'), evidence: messageEvidence(others[0] ?? '') });
+      missing.push(tr('Prices for {items}', { items: others.join(', ') }));
+    }
+
+    const { unitPrice, taxNote } = this.priceOf(caseId, item.identifier, quantity, sources, priceHits, outcome);
+    const available = this.stockOf(item.identifier, quantity, sources, stockHits, outcome);
+    facts.push(...[priceHits[0], stockHits[0]].flatMap((hit, index) => (hit ? this.sharedFacts(hit, item.identifier, index) : [])));
 
     if (understanding.deadlineText) {
       facts.push({ key: 'deadline', label: tr('Client\u2019s deadline'), display: understanding.deadlineText, raw: understanding.deadlineText, unit: 'text', status: 'stated', evidence: messageEvidence(understanding.deadlineText) });
@@ -377,6 +423,7 @@ export class ResearchService {
     request: Message | null,
     requested: string[],
     foreign: Set<string>,
+    client: string | null,
   ): ResearchOutcome {
     const tr = this.ctx.tr;
     const facts: NewFact[] = [];
@@ -424,6 +471,11 @@ export class ResearchService {
       return { name, value: name ? (hit.row.cells[name] ?? '').trim() : '' };
     };
     const company = cell('customer');
+    if (client && company.value && !sameCompany(company.value, client)) {
+      facts.push({ key: 'order_status', label: tr('Order status'), display: tr('Not used'), raw: null, unit: 'text', status: 'missing', ...this.belongsToOther(hit, company.value, client) });
+      missing.push(tr('Whether {record} belongs to this client', { record: orderId }));
+      return { facts, missing, openConflicts: [], findings, companyFromSource: null };
+    }
     const boxes = cell('quantity');
     const status = cell('status');
     const tracking = cell('tracking');
@@ -484,8 +536,171 @@ export class ResearchService {
       facts.push({ key: 'deadline', label: tr('Client\u2019s deadline'), display: understanding.deadlineText, raw: understanding.deadlineText, unit: 'text', status: 'stated', evidence: messageEvidence(understanding.deadlineText) });
     }
 
+    facts.push(...this.sharedFacts(hit, orderId, 0));
     return { facts, missing, openConflicts: [], findings, companyFromSource: company.value || null };
   }
+
+  private belongsToOther(hit: Hit, owner: string, client: string): Pick<NewFact, 'detail'> {
+    return { detail: this.ctx.tr('Row {row} of {file} belongs to {owner}, not to {client}. Nothing from it was used.', { row: hit.row.rowNo, file: hit.source.filename, owner, client }) };
+  }
+
+  /**
+   * Any other message: finds the rows it names, in every file the employee has
+   * explained, and uses only what those files allow in replies.
+   */
+  private general(caseId: string, understanding: Understanding, latest: Understanding | null, sources: ScopedSource[], request: Message | null, requested: string[], foreign: Set<string>, client: string | null): ResearchOutcome {
+    const tr = this.ctx.tr;
+    const outcome = emptyOutcome();
+    const { facts, missing, findings } = outcome;
+    const text = this.cases.messages(caseId).filter((m) => m.direction === 'inbound').map((m) => `${m.subject ?? ''}\n${m.body}`).join('\n');
+    const named = [understanding, latest].flatMap((reading) => (reading ? [...reading.items.map((item) => item.identifier), ...reading.orderIds] : []));
+
+    // Orders and products first: they have their own rules for prices, stock and dates.
+    const [order] = this.named(sources, ['order-list'], 'order-id', 'code', text, named);
+    if (order) {
+      const found = this.order({ ...understanding, orderIds: [order.written], deadlineText: null }, sources, request, requested, foreign, client);
+      facts.push(...found.facts);
+      missing.push(...found.missing);
+      findings.push(...found.findings);
+    }
+    const [product, ...otherProducts] = this.named(sources, ['price-list', 'stock-list'], 'product-code', 'code', text, named);
+    if (product) {
+      requested.push(product.written, ...otherProducts.map((other) => other.written));
+      const priceHits = this.lookup(sources, ['price-list', 'stock-list'], 'product-code', 'unit-price', product.written, foreign);
+      const stockHits = this.lookup(sources, ['stock-list', 'price-list'], 'product-code', 'available-units', product.written, foreign);
+      const about = emptyOutcome();
+      if (priceHits.length > 0) this.priceOf(caseId, product.written, null, sources, priceHits, about);
+      if (stockHits.length > 0) this.stockOf(product.written, null, sources, stockHits, about);
+      facts.push({ key: 'item', label: tr('Product'), display: product.written, raw: product.written, unit: 'text', status: 'stated', evidence: request ? [messageQuote(request, product.written)] : [] });
+      // Nobody asked for these, so what the lists do not say is not a gap in the answer.
+      facts.push(...about.facts.filter((fact) => fact.status !== 'missing' || fact.key === 'tax_basis'));
+      findings.push(...about.findings);
+      outcome.openConflicts.push(...about.openConflicts);
+      facts.push(...[priceHits[0], stockHits[0]].flatMap((hit, index) => (hit ? this.sharedFacts(hit, product.written, 1 + index) : [])));
+      if (otherProducts.length > 0) {
+        const others = otherProducts.map((other) => other.written).join(', ');
+        facts.push({ key: 'other_items', label: tr('Also asked about'), display: others, raw: null, unit: 'text', status: 'missing', detail: tr('Deskfolk looks up one product at a time. Check these yourself and add them to the reply.') });
+        missing.push(others);
+      }
+    }
+
+    this.tableRecords(sources, text, named, client).forEach((record, index) => {
+      const group = 3 + index;
+      if (record.state === 'found') {
+        requested.push(record.name);
+        facts.push(...this.sharedFacts(record.hit, record.name, group));
+        findings.push(tr('Found {record} in {file}, row {row}.', { record: record.name, file: record.hit.source.filename, row: record.hit.row.rowNo }));
+      } else {
+        facts.push({ key: `record:${group}`, label: record.name, display: tr('Not used'), raw: null, unit: 'text', status: 'missing', detail: record.reason });
+        missing.push(record.name);
+      }
+    });
+
+    const known = new Set(requested.map(normalizeKey));
+    facts.push(...statedFacts(understanding, request, tr).filter((fact) => !fact.key.startsWith('mentioned_') || !known.has(normalizeKey(fact.display))));
+    return outcome;
+  }
+
+  /** Codes or names from these files that the text mentions, without repeats. */
+  private named(sources: ScopedSource[], kinds: ScopedSource['category'][], field: ColumnField, kind: 'code' | 'name', text: string, certain: string[]): { written: string }[] {
+    const found = new Map<string, { written: string }>();
+    for (const source of sources.filter((s) => kinds.includes(s.category))) {
+      const column = source.reading.fields[field].use;
+      if (!column) continue;
+      for (const match of keysIn(text, this.documents.keyIndex(source.versionId, column), kind, certain)) found.set(normalizeKey(match.written), { written: match.written });
+    }
+    return [...found.values()];
+  }
+
+  /**
+   * Rows of explained tables the text names by code or name; when it names
+   * none, the client's own rows. A row that says it belongs to somebody else,
+   * or to nobody, is reported to the employee and never used.
+   */
+  private tableRecords(sources: ScopedSource[], text: string, certain: string[], client: string | null): TableRecord[] {
+    const tr = this.ctx.tr;
+    const records: TableRecord[] = [];
+    const tables = sources.filter((source) => source.category === 'data-table' && isExplained(source));
+    for (const source of tables) {
+      const { fields } = source.reading;
+      const seen = new Set<number>();
+      for (const [column, kind] of [[fields['record-id'].use, 'code'], [fields['record-name'].use, 'name']] as const) {
+        if (!column) continue;
+        for (const match of keysIn(text, this.documents.keyIndex(source.versionId, column), kind, certain)) {
+          const ids = match.ids.filter((id) => !seen.has(id));
+          ids.forEach((id) => seen.add(id));
+          records.push(...this.admit(source, ids, match.written, client));
+        }
+      }
+    }
+    if (records.length > 0 || !client) return records.slice(0, MAX_RECORDS);
+    for (const source of tables) {
+      const own = this.rowsOfClient(source, client);
+      if (own.length > 0 && own.length <= MAX_ROWS_PER_KEY) records.push(...this.admit(source, own, client, client));
+      else if (own.length > 0) records.push({ state: 'withheld', name: source.filename, reason: tr('{n} rows of {file} belong to this client. Ask which one is meant.', { n: own.length, file: source.filename }) });
+    }
+    return records.slice(0, MAX_RECORDS);
+  }
+
+  private rowsOfClient(source: ScopedSource, client: string): readonly number[] {
+    const column = source.reading.fields.customer.use ?? source.reading.fields['record-name'].use;
+    if (!column) return [];
+    const index = this.documents.keyIndex(source.versionId, column);
+    return [...index.rows.values()].filter((entry) => sameCompany(entry.written, client)).flatMap((entry) => entry.ids);
+  }
+
+  private admit(source: ScopedSource, ids: readonly number[], name: string, client: string | null): TableRecord[] {
+    const tr = this.ctx.tr;
+    if (ids.length === 0) return [];
+    if (ids.length > MAX_ROWS_PER_KEY) return [{ state: 'withheld', name, reason: tr('{n} rows of {file} match "{name}". Ask which one is meant.', { n: ids.length, file: source.filename, name }) }];
+    const ownerColumn = source.reading.fields.customer.use;
+    return this.documents.rowsById(ids).map((row) => {
+      const hit = { source, row };
+      const label = ids.length > 1 ? tr('{name}, row {row}', { name, row: row.rowNo }) : name;
+      if (!ownerColumn) return { state: 'found', name: label, hit };
+      const owner = (row.cells[ownerColumn] ?? '').trim();
+      if (!owner) return { state: 'withheld', name: label, reason: tr('Row {row} of {file} does not say which client it belongs to. Nothing from it was used.', { row: row.rowNo, file: source.filename }) };
+      if (!client) return { state: 'withheld', name: label, reason: tr('Row {row} of {file} belongs to {owner}. Choose the client of this case first.', { row: row.rowNo, file: source.filename, owner }) };
+      if (!sameCompany(owner, client)) return { state: 'withheld', name: label, reason: this.belongsToOther(hit, owner, client).detail ?? '' };
+      return { state: 'found', name: label, hit };
+    });
+  }
+
+  /** The employee's own question, answered from their files without AI. They may see whole rows: it is their library. */
+  quickLookup(text: string): { title: string; detail: string }[] {
+    const tr = this.ctx.tr;
+    const answers: { title: string; detail: string }[] = [];
+    for (const source of this.documents.librarySources()) {
+      const { fields } = source.reading;
+      const keys: [string | null, 'code' | 'name'][] =
+        source.category === 'data-table' ? [[fields['record-id'].use, 'code'], [fields['record-name'].use, 'name']] : source.category === 'order-list' ? [[fields['order-id'].use, 'code']] : [[fields['product-code'].use, 'code']];
+      if (!['data-table', 'order-list', 'price-list', 'stock-list'].includes(source.category)) continue;
+      const seen = new Set<number>();
+      for (const [column, kind] of keys) {
+        if (!column) continue;
+        for (const match of keysIn(text, this.documents.keyIndex(source.versionId, column), kind)) {
+          for (const row of this.documents.rowsById(match.ids.filter((id) => !seen.has(id)).slice(0, MAX_ROWS_PER_KEY))) {
+            answers.push({
+              title: tr('{name} in {file}, row {row}', { name: match.written, file: source.filename, row: row.rowNo }),
+              detail: Object.entries(row.cells).filter(([name, value]) => value && name !== column).map(([name, value]) => `${name}: ${value}`).join(' \u00b7 ').slice(0, 600),
+            });
+          }
+          match.ids.forEach((id) => seen.add(id));
+        }
+      }
+    }
+    return answers.slice(0, 12);
+  }
+}
+
+function emptyOutcome(): ResearchOutcome {
+  return { facts: [], missing: [], openConflicts: [], findings: [], companyFromSource: null };
+}
+
+/** The employee has said how to find a row and what may be used from it. */
+function isExplained(source: ScopedSource): boolean {
+  const { fields, share } = source.reading;
+  return share.length > 0 && [fields['record-id'], fields['record-name']].some((field) => field.state === 'confirmed' && field.use !== null);
 }
 
 function statedFacts(understanding: Understanding, request: Message | null, tr: Tr): NewFact[] {

@@ -17,10 +17,12 @@ function fieldLabel(t: Translate, field: ColumnField): string {
     'available-units': t('Units in stock now'),
     'delivery-date': t('Confirmed delivery date'),
     'order-id': t('Order number'),
-    customer: t('Customer'),
+    customer: t('Client the row belongs to'),
     quantity: t('Quantity ordered'),
     status: t('Order status'),
     tracking: t('Tracking number'),
+    'record-id': t('Code or number of each row'),
+    'record-name': t('Name of each row'),
   };
   return labels[field];
 }
@@ -39,12 +41,18 @@ function ColumnForm({ document, overview, onDone }: { document: DocumentSummary;
   const [choices, setChoices] = useState<Choices>(() => initialChoices(overview));
   const [currency, setCurrency] = useState(overview.currency ?? '');
   const [tax, setTax] = useState(overview.tax ?? '');
+  const [share, setShare] = useState<string[]>(overview.share);
+  const table = document.category === 'data-table';
 
   const column = (name: string | undefined) => overview.columns.find((entry) => entry.name === name);
   const price = column(choices['unit-price']);
   const priced = Boolean(price);
   const visible = overview.fields.filter((entry) => priced || (entry.field !== 'currency' && entry.field !== 'tax-basis'));
-  const missing = overview.fields.some((entry) => entry.required && !choices[entry.field]);
+  const missing = overview.fields.some((entry) => entry.required && !choices[entry.field]) || (table && !choices['record-id'] && !choices['record-name']);
+  const assigned = new Set(visible.map((entry) => choices[entry.field]).filter(Boolean));
+  const free = overview.columns.filter(({ name }) => !assigned.has(name));
+  const shared = share.filter((name) => free.some((entry) => entry.name === name));
+  const nothingShared = table && shared.length === 0;
   const needsCurrency = priced && !choices.currency && !price?.currency && !currency;
   const taken = (name: string, field: ColumnField) => visible.some((entry) => entry.field !== field && choices[entry.field] === name);
 
@@ -57,6 +65,7 @@ function ColumnForm({ document, overview, onDone }: { document: DocumentSummary;
           columns: Object.fromEntries(overview.fields.map(({ field }) => [field, (visible.some((entry) => entry.field === field) && choices[field]) || null])),
           currency: priced && !choices.currency && currency ? (currency as Currency) : null,
           tax: priced && !choices['tax-basis'] && tax ? (tax as 'excl' | 'incl') : null,
+          share: shared,
         },
       },
       t('Columns confirmed. Open cases were checked again.'),
@@ -86,7 +95,7 @@ function ColumnForm({ document, overview, onDone }: { document: DocumentSummary;
               <tr key={entry.field} className="border-b border-line align-top last:border-0">
                 <td className="w-48 py-2 pr-3">
                   <span className="font-medium">{label}</span>
-                  {!entry.required ? <span className="block text-sm text-faint">{t('if the file has it')}</span> : null}
+                  {!entry.required ? <span className="block text-sm text-faint">{table && entry.field !== 'customer' ? t('choose at least one of these two') : t('if the file has it')}</span> : null}
                 </td>
                 <td className="w-64 py-2 pr-3">
                   <Select aria-label={label} value={choices[entry.field] ?? ''} onChange={(event) => setChoices({ ...choices, [entry.field]: event.target.value })} className="h-8 text-sm">
@@ -133,11 +142,36 @@ function ColumnForm({ document, overview, onDone }: { document: DocumentSummary;
           ) : null}
         </div>
       ) : null}
+      {table && !choices.customer ? <Notice tone="attention">{t('If rows belong to different clients, choose that column above. Deskfolk then never uses one client’s row in a reply to another.')}</Notice> : null}
+      {free.length > 0 ? (
+        <fieldset>
+          <legend className="font-medium">{table ? t('What may be used in replies?') : t('Anything else that may be used in replies?')}</legend>
+          <p className="mb-2 text-sm text-muted">{t('Columns you leave unticked are never used in a reply, and never sent to the AI to write one.')}</p>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+            {free.map(({ name, samples, internal }) => (
+              <li key={name}>
+                <label className="flex items-start gap-2 py-0.5">
+                  <input type="checkbox" className="mt-1 accent-[var(--accent)]" checked={share.includes(name)} onChange={(event) => setShare(event.target.checked ? [...share, name] : share.filter((entry) => entry !== name))} />
+                  <span className="min-w-0">
+                    <span className="font-medium">{name}</span>{' '}
+                    {internal ? <span className="text-sm text-attention">{t('looks internal')}</span> : null}{' '}
+                    <span className="block truncate text-sm text-muted">{samples.join(', ')}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      ) : null}
       <div className="flex items-center gap-3">
-        <Button variant="primary" disabled={missing || needsCurrency} busy={busy === 'documents.setColumns'} onClick={save}>
+        <Button variant="primary" disabled={missing || needsCurrency || nothingShared} busy={busy === 'documents.setColumns'} onClick={save}>
           {t('Confirm columns')}
         </Button>
-        {missing || needsCurrency ? <span className="text-sm text-muted">{missing ? t('Choose a column for every line that is needed.') : t('Choose the currency of the prices.')}</span> : null}
+        {missing || needsCurrency || nothingShared ? (
+          <span className="text-sm text-muted">
+            {missing ? (table ? t('Choose the code or the name of each row.') : t('Choose a column for every line that is needed.')) : needsCurrency ? t('Choose the currency of the prices.') : t('Tick at least one column for replies.')}
+          </span>
+        ) : null}
       </div>
     </div>
   );

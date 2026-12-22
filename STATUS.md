@@ -16,6 +16,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Column names in English and Albanian, combined price and stock files, two-price and VAT handling, *Check columns* dialog,
   remembered per file and per set of columns. Reads title rows, semicolons, decimal commas, Windows-encoded CSV and Excel
   dates. Values that could mean two things are refused, not guessed.
+- Lookups for any team: explained tables answer general replies by code, name or client; only ticked columns are used; rows
+  of other clients are withheld (orders too). Quick questions answered from files without AI.
 - Drafts: compose, revise (shorten, clarity, tone, translate, free-form with a real AI), history with word diff, restore,
   late-AI-result protection; deterministic claim checking with personal acknowledgement of blocking findings.
 - Approvals bound to fingerprints, invalidation on any relevant change, expiry, snooze, reject; copy approved; "I sent
@@ -36,9 +38,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
 - Queue view with Today briefing; both views share selection, filters and unsaved draft text.
 - Onboarding (9 steps), profile import, administrator profile editor with live preview, four example profiles.
-- Interface in English and Albanian (821 entries); Albanian dates formatted explicitly.
+- Interface in English and Albanian (834 entries); Albanian dates formatted explicitly.
 - Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
-  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 614 phrases, Albanian
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 631 phrases, Albanian
   complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
 - Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
   as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
@@ -53,8 +55,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **223 passed**, 6 skipped (opt-in live gateway and live Claude) across 17 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **10 passed**: an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **240 passed**, 6 skipped (opt-in live gateway and live Claude) across 18 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **11 passed**: a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -92,6 +94,9 @@ OpenClaw gateway and model resources are not included and have not been measured
   local fake following Google's documentation; the acceptance test in `docs/GMAIL-SETUP.md` is still to be run.
 
 ## Known issues and limitations
+- One product per quote or reply is looked up; further products in the message are listed as "Also asked about" for the
+  employee to check.
+- Names in Albanian messages must appear in their basic form to be found ("Tavolinë pune", not "tavolinës"). Codes always work.
 - Core-written records are stored in the language in use when they were written; history entries from before a
   language change stay in the old language (see DECISIONS D14b).
 - The demo runtime understands the sample patterns only; free-form revision needs a real AI connection.
@@ -113,6 +118,5 @@ OpenClaw gateway and model resources are not included and have not been measured
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
-Try two or three real (anonymised) exports in the Library and add the names they use to `domain/columns.ts`. Run the real
-Claude check (`docs/CLAUDE-SETUP.md`). Then read-only API sources, starting with the internal dashboard. See
-`docs/ROADMAP.md`.
+Quotes with several products. Then read-only API sources, starting with the internal dashboard. Meanwhile, try real
+(anonymised) exports in the Library and run the real Claude check (`docs/CLAUDE-SETUP.md`). See `docs/ROADMAP.md`.

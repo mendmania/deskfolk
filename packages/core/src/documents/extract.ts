@@ -26,6 +26,11 @@ function decodeText(bytes: Uint8Array): string {
   const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
   if (!utf16 && bytes.includes(0)) throw new DocumentRejectedError('The file looks like binary data, not text.');
   const text = utf16 ? new TextDecoder('utf-16le').decode(bytes) : isUtf8(bytes) ? new TextDecoder('utf-8').decode(bytes) : new TextDecoder('windows-1252').decode(bytes);
+  return text;
+}
+
+/** Tables have their own limits on rows and columns; running text needs one on length. */
+function prose(text: string): string {
   if (text.length > LIMITS.maxTextChars) throw new DocumentRejectedError('The file is too long to import.');
   return text;
 }
@@ -69,6 +74,6 @@ export async function extractDocument(filename: string, bytes: Uint8Array, pdf?:
     case 'txt':
     case 'md':
       if (isZip || isPdf) throw new DocumentRejectedError('The file extension does not match its content.');
-      return extractText(decodeText(bytes), fileType);
+      return extractText(prose(decodeText(bytes)), fileType);
   }
 }

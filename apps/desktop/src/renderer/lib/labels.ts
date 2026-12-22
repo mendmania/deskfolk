@@ -86,6 +86,7 @@ export function categoryLabel(t: Translate, category: DocumentCategory): string 
     'price-list': t('Price list'),
     'stock-list': t('Stock list'),
     'order-list': t('Order list'),
+    'data-table': t('Table for questions'),
     'shipping-rates': t('Shipping rates'),
     policy: t('Policy'),
     template: t('Template'),

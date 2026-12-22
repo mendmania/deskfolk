@@ -13,12 +13,14 @@ import { RuleError, type OfficeContext } from './context.ts';
 import type { DocumentService } from './documents.ts';
 import type { ReminderService } from './reminders.ts';
 import type { RunQueue } from './runs.ts';
+import type { ResearchService } from './research.ts';
 import type { WorkflowService } from './workflows.ts';
 
 interface Services {
   cases: CaseService;
   clients: ClientService;
   documents: DocumentService;
+  research: ResearchService;
   reminders: ReminderService;
   briefing: BriefingService;
   runs: RunQueue;
@@ -57,7 +59,8 @@ export class IntakeService {
     private readonly s: Services,
   ) {}
 
-  async analyze(text: string, options: { clientId?: string | null } = {}): Promise<CaptureAnalysis> {
+  /** With `asMessage`, a short question is treated as a client's words instead of the employee's own. */
+  async analyze(text: string, options: { clientId?: string | null; asMessage?: boolean } = {}): Promise<CaptureAnalysis> {
     const input = text.trim();
     if (!input) throw new RuleError('Describe what you need, or paste a message.');
     const tr = this.ctx.tr;
@@ -91,6 +94,13 @@ export class IntakeService {
 
     const answer = this.answerQuestion(input, options.clientId ?? null);
     if (answer) return { ...base, kind: 'question', title: answer.title, understood: answer.title, answer };
+
+    const records = !options.asMessage && isOwnQuestion(input) ? this.s.research.quickLookup(input) : [];
+    if (records.length > 0) {
+      const title = tr('From your files');
+      const items = records.map((record) => ({ kind: 'task' as const, priority: 'normal' as const, title: record.title, detail: record.detail, caseId: null, reminderId: null, taskId: null }));
+      return { ...base, kind: 'question', title, understood: title, answer: { title, items } };
+    }
 
     if (looksLikeMeetingNotes(input)) {
       return {
@@ -244,6 +254,14 @@ const OBJECTIVES: Record<WorkflowKind, string> = {
   'client-briefing': phrase('Understand where things stand with this client.'),
   'personal-task': phrase('Personal task.'),
 };
+
+/** A short question to Deskfolk itself, or just a code, rather than a client's message or something to write. */
+function isOwnQuestion(text: string): boolean {
+  if (text.length > 160 || text.includes('\n')) return false;
+  if (/^\s*(?:hi|hello|dear|good (?:morning|afternoon)|përshëndetje|tungjatjeta|mirëdita|i nderuar|e nderuar)\b/iu.test(text)) return false;
+  const asks = /\?\s*$/.test(text) || /^\s*(?:what|which|where|when|how|who|is|are|does|has|show|find|sa|cili|cila|çfarë|cfare|kur|ku|kush|a|si|trego|gjej)\s/iu.test(text);
+  return asks || text.trim().split(/\s+/).length <= 3;
+}
 
 function looksLikeMeetingNotes(text: string): boolean {
   const lower = text.toLowerCase();

@@ -86,7 +86,8 @@ describe('recognising column names', () => {
     expect(detectCategory(['Kodi', 'Gjendja'], 'x.csv')).toBe('stock-list');
     expect(detectCategory(['Nr. i porosisë', 'Klienti', 'Sasia', 'Çmimi', 'Statusi'], 'x.csv')).toBe('order-list');
     expect(detectCategory(['A', 'B'], 'Çmimorja 2026.xlsx')).toBe('price-list');
-    expect(detectCategory(['Emri', 'Telefoni'], 'kontaktet.csv')).toBe('other');
+    expect(detectCategory(['Emri', 'Telefoni'], 'kontaktet.csv')).toBe('data-table');
+    expect(detectCategory(['Shënime'], 'x.csv')).toBe('other');
   });
 
   it('understands order statuses in both languages, whole values only', () => {
@@ -113,6 +114,13 @@ describe('files as companies export them', () => {
     expect(file.rows[0]?.cells['Përshkrimi']).toBe('Mbajtëse');
     const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Kodi\tÇmimi\nST-14\t18,40', 'utf16le')]);
     expect((await extractDocument('x.csv', utf16)).columns).toEqual(['Kodi', 'Çmimi']);
+  });
+
+  it('reads a large table, up to the row limit', { timeout: 20_000 }, async () => {
+    const table = (rows: number) => bytes(`Kodi;Klienti;Gjendja;Shënime\n${Array.from({ length: rows }, (_, i) => `K-${100000 + i};Klienti ${i % 900};Gjendja ${i};Shënim ${i}`).join('\n')}`);
+    expect((await extractDocument('x.csv', table(49_000))).rows).toHaveLength(49_000);
+    await expect(extractDocument('x.csv', table(50_100))).rejects.toThrow(/more than 50000 rows/);
+    await expect(extractDocument('x.txt', bytes('a'.repeat(2_000_001)))).rejects.toThrow(/too long/);
   });
 
   it('is not fooled by decimal commas or a one-column file', async () => {

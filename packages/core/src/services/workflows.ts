@@ -1,6 +1,7 @@
 import type { CaseSummary, DraftVersion, Language, Reminder } from '../contracts/domain.ts';
 import { followUpAfter, fromLocal, localString, parseTime, resolveRelativeDate } from '../domain/time.ts';
 import type { ModelLevel } from '../contracts/models.ts';
+import { lookalikes } from '../domain/matching.ts';
 import { hasBlockingWarnings } from '../domain/claims.ts';
 import type { BriefFact, Composed, ReplyBrief, ReviseInstruction, Understanding } from '../runtime/types.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
@@ -654,7 +655,8 @@ export class WorkflowService {
     if (facts.some((f) => f.key === 'tax_basis' && f.status === 'missing')) {
       guidance.push('Do not say whether prices include or exclude VAT.');
     }
-    const foreign = context.foreignIdentifiers ?? [];
+    // Only records that are easily confused are worth naming; the rest of the list stays here.
+    const foreign = [...new Set((context.requestedIdentifiers ?? []).flatMap((id) => lookalikes(context.foreignIdentifiers ?? [], id)))];
     if (foreign.length > 0) guidance.push(`Do not mention these other records: ${foreign.slice(0, 12).join(', ')}.`);
 
     return {
@@ -691,7 +693,7 @@ function requireCase(tools: RunTools): string {
 
 function amountsOf(facts: { key: string; unit: string; raw: string | null; status: string }[]): string {
   return facts
-    .filter((f) => f.unit === 'money' || f.unit === 'count' || f.key === 'tax_basis')
+    .filter((f) => f.unit === 'money' || f.unit === 'count' || f.key === 'tax_basis' || f.key.startsWith('record:'))
     .map((f) => `${f.status}:${f.raw ?? ''}`)
     .join('|');
 }
