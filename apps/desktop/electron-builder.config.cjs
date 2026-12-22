@@ -11,7 +11,7 @@ const suffix = signed ? '' : '-UNSIGNED-DEV';
 module.exports = {
   appId: 'com.northline.deskfolk',
   productName: 'Deskfolk',
-  copyright: 'Copyright © 2026',
+  copyright: 'Copyright © 2026 mendmania',
   directories: { output: 'release', buildResources: 'build' },
   files: ['out/**', 'package.json', '!**/*.map'],
   // Fictional sample data for the demo office and first-run guide. No real data ships with the app.

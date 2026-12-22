@@ -1,6 +1,7 @@
 {
   "name": "deskfolk",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "description": "Deskfolk — a local-first digital office of AI assistants for each employee.",
   "type": "module",

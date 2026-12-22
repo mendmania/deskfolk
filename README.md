@@ -160,3 +160,8 @@ docs/                    product, architecture, deployment, security and employe
 [Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
 [Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
 [VPS migration](docs/VPS-MIGRATION.md)
+
+## Licence
+
+[MIT](LICENSE). The bundled fonts, Atkinson Hyperlegible Next and Pixelify Sans, come from their npm packages under the
+SIL Open Font License 1.1, which still applies to them.
