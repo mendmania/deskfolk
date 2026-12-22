@@ -1,7 +1,8 @@
 import type { CaseSummary, DraftVersion, Language, Reminder } from '../contracts/domain.ts';
 import { followUpAfter, fromLocal, localString, parseTime, resolveRelativeDate } from '../domain/time.ts';
+import type { ModelLevel } from '../contracts/models.ts';
 import { hasBlockingWarnings } from '../domain/claims.ts';
-import type { BriefFact, ReplyBrief, ReviseInstruction, Understanding } from '../runtime/types.ts';
+import type { BriefFact, Composed, ReplyBrief, ReviseInstruction, Understanding } from '../runtime/types.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
 import type { ApprovalService } from './approvals.ts';
 import type { CaseService } from './cases.ts';
@@ -56,20 +57,30 @@ export class WorkflowService {
   // ------------------------------------------------------------------
 
   /** Queues preparation of a reply. Double clicks collapse into one run. */
-  requestReply(caseId: string, mode: 'full' | 'recompose' | 'nudge' = 'full'): void {
+  requestReply(caseId: string, mode: 'full' | 'recompose' | 'nudge' = 'full', level: ModelLevel | null = null): void {
+    if (level) this.requireLevel(level);
+    // A rewrite that has not started yet will already see every change made until it does.
+    if (mode === 'recompose' && !level && this.s.runs.hasQueued(caseId, 'prepare-reply')) return;
     const base = this.s.drafts.current(caseId);
     this.s.runs.enqueue({
       caseId,
       kind: 'prepare-reply',
       assistantId: 'chief-of-staff',
-      input: { mode, baseVersionId: base?.id ?? null },
-      idempotencyKey: `prepare-reply:${caseId}:${mode}:${base?.id ?? 'none'}:${this.s.facts.sourceVersions(caseId).map((v) => v.versionId).join(',')}:${this.s.cases.messages(caseId).length}`,
+      input: { mode, baseVersionId: base?.id ?? null, level },
+      idempotencyKey: `prepare-reply:${caseId}:${mode}${level ? `:${level}` : ''}:${base?.id ?? 'none'}:${this.s.facts.sourceVersions(caseId).map((v) => v.versionId).join(',')}:${this.s.cases.messages(caseId).length}`,
     });
     const summary = this.s.cases.get(caseId);
     if (summary.status === 'new') this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a reply'));
     if (mode === 'nudge' && summary.status === 'follow_up_due') {
       this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a follow-up'), 'employee');
     }
+  }
+
+  /** Stronger models cost more, so asking for one is subject to what IT allowed. */
+  private requireLevel(level: ModelLevel): void {
+    if (this.ctx.runtime().name !== 'claude') throw new RuleError('A stronger model can only be chosen with the direct Claude connection.');
+    const { strongerAllowed, topAllowed } = this.ctx.settings().claude;
+    if ((level === 'strong' && !strongerAllowed) || (level === 'top' && !topAllowed)) throw new RuleError('IT has switched off this model. Ask IT if you need it.');
   }
 
   requestRevision(caseId: string, instruction: ReviseInstruction): void {
@@ -252,6 +263,7 @@ export class WorkflowService {
     const caseId = requireCase(tools);
     const mode = (tools.input.mode as 'full' | 'recompose' | 'nudge' | undefined) ?? 'full';
     const baseVersionId = (tools.input.baseVersionId as string | null | undefined) ?? null;
+    const level = (tools.input.level as ModelLevel | null | undefined) ?? null;
 
     if (mode !== 'nudge') {
       await this.understand(tools, caseId);
@@ -270,14 +282,14 @@ export class WorkflowService {
 
     tools.step('communication', this.ctx.tr('Writing the reply'));
     const brief = this.buildBrief(caseId, mode === 'nudge' ? 'follow-up-nudge' : undefined);
-    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief });
+    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief }, { level, acceptable: (draft) => this.passesReview(caseId, draft) });
     const { version, applied } = this.s.drafts.addFromAssistant({
       caseId,
       runId: tools.runId,
       subject: composed.subject,
       body: composed.body,
       language: brief.language,
-      note: mode === 'recompose' ? this.ctx.tr('Rewritten after the facts changed') : null,
+      note: level ? this.ctx.tr('Rewritten with a stronger model') : mode === 'recompose' ? this.ctx.tr('Rewritten after the facts changed') : null,
       baseVersionId,
     });
     this.ctx.log({
@@ -291,6 +303,7 @@ export class WorkflowService {
 
     tools.step('quality', this.ctx.tr('Checking every claim against the evidence'));
     this.reportReview(caseId, version);
+    if (applied) this.s.approvals.revalidate(caseId, this.ctx.tr('The draft was rewritten.'));
     this.settle(caseId);
     if (applied) this.ctx.notify({ title: this.ctx.tr('Reply ready for review'), body: this.s.cases.get(caseId).title, caseId });
   }
@@ -304,13 +317,12 @@ export class WorkflowService {
 
     tools.step('communication', revisionLabel(instruction, this.ctx.tr));
     const brief = this.buildBrief(caseId);
-    const revised = await tools.ask({
-      purpose: 'revise-draft',
-      runId: tools.runId,
-      brief,
-      draft: { subject: base.subject, body: base.body },
-      instruction,
-    });
+    const before = this.blockingCount(caseId, base);
+    const revised = await tools.ask(
+      { purpose: 'revise-draft', runId: tools.runId, brief, draft: { subject: base.subject, body: base.body }, instruction },
+      // The employee may have asked for, or already written, something the evidence does not cover. Only new problems count.
+      { acceptable: (draft) => instruction.kind === 'custom' || this.blockingCount(caseId, draft) <= before },
+    );
     const language: Language = instruction.kind === 'translate' ? instruction.language : base.language;
     const { version, applied } = this.s.drafts.addFromAssistant({
       caseId,
@@ -376,7 +388,7 @@ export class WorkflowService {
     }
     tools.step('communication', this.ctx.tr('Writing the reply'));
     const brief = this.buildBrief(caseId);
-    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief });
+    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief }, { acceptable: (draft) => this.passesReview(caseId, draft) });
     const { version } = this.s.drafts.addFromAssistant({
       caseId,
       runId: tools.runId,
@@ -510,6 +522,16 @@ export class WorkflowService {
     if (outcome.missing.length > 0) {
       this.ctx.log({ caseId, actor: 'research', kind: 'research.missing', summary: this.ctx.tr('Could not confirm: {items}', { items: outcome.missing.join('; ') }) });
     }
+  }
+
+  /** The same deterministic review the employee sees, applied before a draft is stored. */
+  private passesReview(caseId: string, draft: Composed): boolean {
+    // An undecided conflict blocks every draft, however good the wording: a stronger model cannot help.
+    return this.s.facts.openConflicts(caseId).length > 0 || this.blockingCount(caseId, draft) === 0;
+  }
+
+  private blockingCount(caseId: string, draft: Composed): number {
+    return this.s.drafts.check(caseId, { subject: draft.subject, body: draft.body }).filter((warning) => warning.severity === 'block').length;
   }
 
   private reportReview(caseId: string, version: DraftVersion): void {

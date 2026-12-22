@@ -1,4 +1,5 @@
 import { ASSISTANT_IDS, type AssistantId, type AssistantView, type RoomSignal, type Run, type UsageSummary } from '../contracts/domain.ts';
+import { CLAUDE_MODELS } from '../contracts/models.ts';
 import { ASSISTANTS } from '../contracts/roles.ts';
 import type { OfficeContext } from './context.ts';
 import type { RunQueue } from './runs.ts';
@@ -91,16 +92,26 @@ export class AssistantService {
     const month = today.slice(0, 7);
     const sum = (prefix: string, length: number) =>
       this.ctx.db.get<{ requests: number; inputTokens: number | null; outputTokens: number | null }>(
-        "SELECT COUNT(*) AS requests, SUM(inputTokens) AS inputTokens, SUM(outputTokens) AS outputTokens FROM model_usage WHERE runtime = 'openclaw' AND substr(at, 1, ?) = ?",
+        "SELECT COUNT(*) AS requests, SUM(inputTokens) AS inputTokens, SUM(outputTokens) AS outputTokens FROM model_usage WHERE runtime != 'demo' AND substr(at, 1, ?) = ?",
         [length, prefix],
       ) ?? { requests: 0, inputTokens: 0, outputTokens: 0 };
     const t = sum(today, 10);
     const m = sum(month, 7);
+    const labels = new Map(Object.values(CLAUDE_MODELS).map((model) => [model.id, model.label]));
+    const byModel = this.ctx.db
+      .all<{ model: string | null; requests: number; costNanoUsd: number | null }>(
+        "SELECT model, COUNT(*) AS requests, SUM(costNanoUsd) AS costNanoUsd FROM model_usage WHERE runtime != 'demo' AND substr(at, 1, 7) = ? GROUP BY model ORDER BY requests DESC",
+        [month],
+      )
+      .map((row) => ({ model: row.model ?? '', label: labels.get(row.model ?? '') ?? row.model ?? '', requests: row.requests, costNanoUsd: row.costNanoUsd }));
+    const priced = byModel.filter((row) => row.costNanoUsd !== null);
     return {
       today: { requests: t.requests, inputTokens: t.inputTokens ?? 0, outputTokens: t.outputTokens ?? 0 },
       month: { requests: m.requests, inputTokens: m.inputTokens ?? 0, outputTokens: m.outputTokens ?? 0 },
       dailyLimit: this.ctx.settings().runtime.dailyRequestLimit,
       failedToday: this.ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM model_usage WHERE ok = 0 AND substr(at, 1, 10) = ?', [today])?.n ?? 0,
+      monthCostNanoUsd: priced.length > 0 ? priced.reduce((total, row) => total + (row.costNanoUsd ?? 0), 0) : null,
+      byModel,
     };
   }
 }

@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { MODEL_LEVELS } from './models.ts';
+
+const taskLevel = z.enum(['auto', ...MODEL_LEVELS.filter((level) => level !== 'top')]);
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -18,7 +21,7 @@ export const appSettingsSchema = z.strictObject({
   }),
   holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60),
   runtime: z.strictObject({
-    kind: z.enum(['demo', 'openclaw']),
+    kind: z.enum(['demo', 'claude', 'openclaw']),
     baseUrl: z.string().max(200),
     agentId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/),
     declaredModel: z.string().max(120).nullable(),
@@ -28,6 +31,18 @@ export const appSettingsSchema = z.strictObject({
     maxRetries: z.number().int().min(0).max(3),
     dailyRequestLimit: z.number().int().min(1).max(5000),
     localOnlyRequired: z.boolean(),
+  }),
+  /** Direct Claude connection: spending and which model level a kind of task uses. Holds no key. */
+  claude: z.strictObject({
+    /** Deskfolk stops asking Claude when this month's estimate reaches this many US dollars. */
+    monthlyBudgetUsd: z.number().int().min(1).max(1000),
+    /** The employee may ask for, and a failed check may use, the strong model. */
+    strongerAllowed: z.boolean(),
+    /** The employee may ask for the most capable (and most expensive) model. Never used automatically. */
+    topAllowed: z.boolean(),
+    reading: taskLevel,
+    writing: taskLevel,
+    summaries: taskLevel,
   }),
   demoPacingMs: z.number().int().min(0).max(5000),
   background: z.strictObject({ tray: z.boolean(), startAtLogin: z.boolean() }),
@@ -63,6 +78,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     dailyRequestLimit: 300,
     localOnlyRequired: false,
   },
+  claude: { monthlyBudgetUsd: 20, strongerAllowed: true, topAllowed: false, reading: 'auto', writing: 'auto', summaries: 'auto' },
   demoPacingMs: 0,
   background: { tray: false, startAtLogin: false },
   approvalExpiryDays: 7,

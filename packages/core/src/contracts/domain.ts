@@ -480,8 +480,11 @@ export interface RuntimeHealthCheck {
   action: string | null;
 }
 
+/** What produces language: the offline demo, Claude directly, or a dedicated OpenClaw gateway. */
+export type RuntimeName = 'demo' | 'claude' | 'openclaw';
+
 export interface RuntimeStatus {
-  runtime: 'demo' | 'openclaw';
+  runtime: RuntimeName;
   ready: boolean;
   model: string | null;
   inferenceLocation: 'this-computer' | 'remote-provider' | 'none' | 'unknown';
@@ -495,6 +498,10 @@ export interface UsageSummary {
   month: { requests: number; inputTokens: number; outputTokens: number };
   dailyLimit: number;
   failedToday: number;
+  /** Estimated from list prices, in nano-dollars. Null when the runtime has no known prices. */
+  monthCostNanoUsd: number | null;
+  /** This month, per model, most requests first. */
+  byModel: { model: string; label: string; requests: number; costNanoUsd: number | null }[];
 }
 
 export interface ClientBriefing {

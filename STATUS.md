@@ -2,7 +2,7 @@
 
 **Stage:** working pilot build. The first business scenario (B2B sales) runs end to end in the real desktop app and is
 covered by automated tests; the second (operations, Albanian) and third (meeting notes) run on the same engine.
-**Not production-ready:** no signed installer, no run against a real OpenClaw gateway, nothing run on Windows.
+**Not production-ready:** no signed installer, no run against a real AI model, nothing run on Windows.
 
 ## Implemented
 - Electron desktop app (macOS verified), sandboxed renderer, strict CSP, one validated IPC channel, OS-protected token.
@@ -24,15 +24,18 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Meeting notes → proposed tasks with assignees and resolved/ambiguous dates; document summary.
 - Six assistants with pause/resume, real activity, usage counters; four opt-in automations with pause-all.
 - Policy engine with a read-only permissions view.
-- AgentRuntime with DemoRuntime and OpenClawRuntime; connection diagnostic separating verified checks from IT
+- Direct Claude connection (default for real work): company API key in OS-protected storage, a model chosen per task, one
+  automatic try on a stronger model when an answer fails its checks, *Try a stronger model* on a reply, monthly budget,
+  daily limit, cost per model. Setup: `docs/CLAUDE-SETUP.md`.
+- AgentRuntime with DemoRuntime, ClaudeRuntime and OpenClawRuntime; connection diagnostic separating verified checks from IT
   declarations; daily request limit; local-only requirement.
 - Office view: original pixel-art two-floor office, six assistants and the owner, nav-graph walking, real status
   bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
 - Queue view with Today briefing; both views share selection, filters and unsaved draft text.
 - Onboarding (9 steps), profile import, administrator profile editor with live preview, four example profiles.
-- Interface in English and Albanian (715 entries); Albanian dates formatted explicitly.
+- Interface in English and Albanian (782 entries); Albanian dates formatted explicitly.
 - Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
-  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 518 phrases, Albanian
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 596 phrases, Albanian
   complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
 - Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
   as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
@@ -47,8 +50,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **163 passed**, 3 skipped (opt-in live gateway) across 14 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **8 passed**: sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **199 passed**, 6 skipped (opt-in live gateway and live Claude) across 16 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **9 passed**: Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -68,6 +71,9 @@ outside OS storage.
 OpenClaw gateway and model resources are not included and have not been measured.
 
 ## Not verified
+- **Real Claude models**: never called. Requests, errors, model choice, budget and cost are tested against a local fake that
+  follows Anthropic's documentation. Reply quality (above all in Albanian), real speed and real cost are unknown until
+  the check in `docs/CLAUDE-SETUP.md` is run.
 - **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
   The generated gateway configuration has not been validated against a real `openclaw config schema`.
 - **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
@@ -96,10 +102,11 @@ OpenClaw gateway and model resources are not included and have not been measured
 
 ## Blockers needing a decision or access
 - Signing credentials (Apple Developer ID, Authenticode) — owner: company.
-- An approved model and a test machine for the first real gateway — owner: IT.
+- A Claude API key with a small spending limit for the first real check — owner: IT.
+- An approved model and a test machine for the first real gateway, if one is wanted — owner: IT.
 - A Google Cloud project with an Internal Desktop OAuth client, and a test Workspace user — owner: Workspace admin.
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
-Validate one real dedicated gateway (`docs/OPENCLAW-SETUP.md`, then the opt-in `openclaw-live` test), then build and run
-the e2e suite on Windows 11. See `docs/ROADMAP.md`.
+Run the real Claude check (`docs/CLAUDE-SETUP.md`) and adjust the model choice from the results. Then column mapping and
+lookups that work for any team, then read-only API sources. See `docs/ROADMAP.md`.

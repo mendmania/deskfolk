@@ -92,3 +92,19 @@ but loses formatting control and long bodies). Google has no draft-only scope, s
 is used and "never sends" is enforced in code and tests, and stated to IT. Without a read scope a vanished draft cannot
 be classified, so the employee is asked; status is never guessed. Sign-in is per employee in the system browser
 (loopback + PKCE); the client ID is a setting, the secret and refresh token are OS-protected; nothing goes into profiles.
+
+### D19 — Claude directly by default; OpenClaw optional
+The brief made a dedicated OpenClaw gateway per employee the only production runtime. For a company-wide tool that is a
+second service to install, secure and update on every laptop, and nothing Deskfolk needs from it: it asks for five kinds
+of bounded text and gives the model no tools. The direct connection needs one API key per person, lets Deskfolk choose
+the model per request (the gateway adapter deliberately cannot), and reports exact usage. OpenClaw stays for local models
+and companies that want a gateway; offices already set to it are not changed. Employees' own Claude plans are not
+supported because Anthropic does not permit it for other apps.
+
+### D20 — Fixed rules choose the model, code decides about a second try
+Routing is a small table over the kind of task, text length and language. A model that classifies difficulty would cost a
+request, add delay and be harder to explain. Difficulty shows up where it can be checked: if an answer breaks the schema
+or a draft fails the claim check, the next level gets one try. Level "top" is reachable only by an explicit click that IT
+allowed. Costs are integer nano-dollars from a dated price table; the budget is an estimate, and the Claude Console limit
+is the real protection. The message read when work is pasted is reused when it starts, so it is paid for once and the
+work follows the reading the employee confirmed. Prompt caching is not used: each request is short and different.

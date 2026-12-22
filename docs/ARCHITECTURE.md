@@ -84,17 +84,21 @@ Each step updates `runs.step` and `runs.assistantId`; the office view animates e
 - The host calls `tick()` every 30 s, on start, and on wake/unlock. Nothing polls a model.
 
 ## AI runtime
-`AgentRuntime` (`runtime/types.ts`): `checkHealth`, `getCapabilities`, `execute(request)`, `cancel(runId)`,
+`AgentRuntime` (`runtime/types.ts`): `checkHealth`, `getCapabilities`, `execute(request, signal, { level })`, `cancel(runId)`,
 `getStatus(runId)`. Requests are a closed union of five purposes; outputs are Zod-validated.
 
 - `DemoRuntime` — deterministic rule-based understanding and template composition. Offline. Used for the demo, the
   onboarding example and tests. Selected explicitly; never a fallback.
+- `ClaudeRuntime` — the default for real work. Anthropic's SDK with a company API key: one stand-alone request per task, no
+  tools, answers held to a JSON schema and validated again. Uses the model level it is given.
 - `OpenClawRuntime` — `POST /v1/responses` on a loopback gateway: model `openclaw/<agent>`, no tools, no session
   reuse, no model override header, redirects refused, request size limited, timeout and bounded retries, `function_call`
   output rejected, empty/incomplete answers rejected. Usage tokens recorded when the gateway reports them.
-- The token is read per request from OS-protected storage in the main process.
+- Keys and tokens are read per request from OS-protected storage in the main process.
+- `RunQueue.ask` is the only caller. It applies policy, the daily limit and the monthly budget, picks the level
+  (`domain/model-routing.ts`), gives a failed answer one try on the next level, and records tokens and cost per attempt.
 
-See `docs/OPENCLAW-SETUP.md` and `docs/research/` for the verified gateway facts.
+See `docs/CLAUDE-SETUP.md`, `docs/OPENCLAW-SETUP.md` and `docs/research/` for the verified gateway facts.
 
 ## Policy
 `domain/policy.ts` decides every capability: allowed, requires the employee, or denied. Profiles, role templates and

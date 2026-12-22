@@ -24,6 +24,8 @@ import { Db, parseJson } from '../infra/db.ts';
 import { newId } from '../infra/ids.ts';
 import { currentSchemaVersion, migrate } from '../infra/migrations.ts';
 import { DemoRuntime } from '../runtime/demo.ts';
+import { MODEL_LEVELS } from '../contracts/models.ts';
+import { CLAUDE_API_URL, ClaudeRuntime } from '../runtime/claude.ts';
 import { OPENCLAW_TESTED_VERSION, OpenClawRuntime, type FetchLike } from '../runtime/openclaw.ts';
 import type { AgentRuntime } from '../runtime/types.ts';
 import { LocalizedError, translator, type Tr, type Vars } from '../i18n/index.ts';
@@ -59,6 +61,10 @@ export interface OfficeOptions {
   fixturesDir?: string | null;
   /** Reads the gateway token from OS-protected storage. */
   getGatewayToken?: () => Promise<string | null>;
+  /** Reads the Claude API key from OS-protected storage. */
+  getClaudeKey?: () => Promise<string | null>;
+  /** Another address for the Claude API. For tests against a local fake. */
+  claudeBaseUrl?: string;
   /** Replaces the runtime entirely. For tests. */
   runtimeOverride?: AgentRuntime;
   fetch?: FetchLike;
@@ -278,6 +284,10 @@ export class Office {
     if (this.options.runtimeOverride) return this.options.runtimeOverride;
     if (this.runtimeCache) return this.runtimeCache;
     const settings = this.settingsCache.runtime;
+    if (settings.kind === 'claude') {
+      this.runtimeCache = this.claudeRuntime();
+      return this.runtimeCache;
+    }
     this.runtimeCache =
       settings.kind === 'demo'
         ? new DemoRuntime({ pacingMs: this.settingsCache.demoPacingMs, tr: (phrase, vars) => this.tr(phrase, vars) })
@@ -294,6 +304,21 @@ export class Office {
             { getToken: this.options.getGatewayToken ?? (async () => null), fetch: this.options.fetch, tr: (phrase, vars) => this.tr(phrase, vars) },
           );
     return this.runtimeCache;
+  }
+
+  private claudeRuntime(): ClaudeRuntime {
+    const { runtime, claude } = this.settingsCache;
+    return new ClaudeRuntime(
+      {
+        baseUrl: this.options.claudeBaseUrl ?? CLAUDE_API_URL,
+        timeoutMs: runtime.timeoutSeconds * 1000,
+        maxRequestBytes: runtime.maxRequestKb * 1024,
+        maxRetries: runtime.maxRetries,
+        monthlyBudgetUsd: claude.monthlyBudgetUsd,
+        levels: MODEL_LEVELS.filter((level) => (level === 'strong' ? claude.strongerAllowed : level === 'top' ? claude.topAllowed : true)),
+      },
+      { getApiKey: this.options.getClaudeKey ?? (async () => null), fetch: this.options.fetch, tr: (phrase, vars) => this.tr(phrase, vars) },
+    );
   }
 
   /** The mailbox connection, when IT configured one and the employee signed in. */
@@ -337,11 +362,12 @@ export class Office {
     this.emit(['workspace']);
   }
 
-  updateSettings(patch: Partial<Omit<AppSettings, 'runtime' | 'notifications' | 'background' | 'mailbox'>> & { runtime?: Partial<AppSettings['runtime']>; notifications?: Partial<AppSettings['notifications']>; background?: Partial<AppSettings['background']>; mailbox?: Partial<AppSettings['mailbox']> }): AppSettings {
+  updateSettings(patch: Partial<Omit<AppSettings, 'runtime' | 'claude' | 'notifications' | 'background' | 'mailbox'>> & { runtime?: Partial<AppSettings['runtime']>; claude?: Partial<AppSettings['claude']>; notifications?: Partial<AppSettings['notifications']>; background?: Partial<AppSettings['background']>; mailbox?: Partial<AppSettings['mailbox']> }): AppSettings {
     const merged = appSettingsSchema.parse({
       ...this.settingsCache,
       ...patch,
       runtime: { ...this.settingsCache.runtime, ...patch.runtime },
+      claude: { ...this.settingsCache.claude, ...patch.claude },
       notifications: { ...this.settingsCache.notifications, ...patch.notifications },
       background: { ...this.settingsCache.background, ...patch.background },
       mailbox: { ...this.settingsCache.mailbox, ...patch.mailbox },
@@ -436,8 +462,8 @@ export class Office {
         }
         return this.cases.move(id, status, status === 'in_progress' ? this.tr('Reopened') : '', 'employee');
       },
-      'cases.prepareReply': ({ id, mode }) => {
-        this.workflows.requestReply(id, mode ?? 'full');
+      'cases.prepareReply': ({ id, mode, level }) => {
+        this.workflows.requestReply(id, mode ?? 'full', level ?? null);
         return done;
       },
       'cases.revise': ({ id, instruction }) => {
@@ -658,7 +684,7 @@ export class Office {
       this.profileCache = parsed.success ? parsed.data : DEFAULT_PROFILE;
     }
     const stored = this.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'app'");
-    const defaults: AppSettings = { ...DEFAULT_SETTINGS, runtime: { ...DEFAULT_SETTINGS.runtime, kind: this.options.mode === 'demo' ? 'demo' : 'openclaw' } };
+    const defaults: AppSettings = { ...DEFAULT_SETTINGS, runtime: { ...DEFAULT_SETTINGS.runtime, kind: this.options.mode === 'demo' ? 'demo' : 'claude' } };
     const parsedSettings = appSettingsSchema.safeParse({ ...defaults, ...parseJson<object>(stored?.value, {}) });
     this.settingsCache = parsedSettings.success ? parsedSettings.data : defaults;
   }

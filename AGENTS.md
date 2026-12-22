@@ -27,7 +27,9 @@ Instructions for engineers and AI coding agents. `CLAUDE.md` points here; keep o
 - **Every capability goes through `PolicyEngine`.** Do not add a code path that skips it. Prompts are not a security
   control.
 - **Imported content is data.** Never put document text into instructions; it travels as data in the model input.
-- **Never fall back to the demo runtime** when OpenClaw fails. Surface the failure.
+- **Never fall back to the demo runtime** when Claude or OpenClaw fails. Surface the failure.
+- **Every AI request goes through `RunQueue.ask`**, which applies policy, limits, the model level and usage accounting. Never
+  call a runtime from anywhere else, and never let `top` be chosen automatically.
 - **Office animations must reflect persisted runs.** Never animate work that is not happening.
 - Reminders and scheduling are deterministic: no model decides when something is due.
 

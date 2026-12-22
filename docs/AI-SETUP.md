@@ -144,8 +144,10 @@ README (*Try the sales scenario*). Demo data is kept apart from real work. To st
    It refuses to overwrite an existing file. If one exists, ask before adding `--force`.
 
 3. **AI connection.** Ask: *"Has your company's IT set up a Deskfolk AI connection for you?"*
-   - **Yes:** after the app starts, they enter the details IT gave them in *Settings → AI connection* (in Albanian:
-     *Cilësimet → Lidhja me IA*); you do not handle the token. Background for IT is in `docs/OPENCLAW-SETUP.md`.
+   - **Yes:** after the app starts, they paste the key IT gave them in *Settings → AI connection → Connection settings*
+     (in Albanian: *Cilësimet → Lidhja me IA*) and click *Store key*; you never see or handle the key. Background for IT:
+     `docs/CLAUDE-SETUP.md`, or `docs/OPENCLAW-SETUP.md` if the company runs a gateway. A personal Claude plan cannot be
+     used: Anthropic does not allow it for other apps.
    - **No:** they can continue. Without it Deskfolk still keeps their cases, clients, files, reminders and the morning
      briefing, but anything an assistant writes (replies, summaries, tasks from meeting notes) needs the AI connection.
      Suggest trying the demo later to see that part.

@@ -8,7 +8,7 @@ The office can be used as an animated pixel-art building or as a plain, keyboard
 same work.
 
 > **Status:** working pilot build. The B2B sales scenario runs end to end in the real app and is covered by automated
-> tests. Not production-ready: no signed installer, no real OpenClaw gateway tested, no Windows test run yet. See
+> tests. Not production-ready: no signed installer, no real AI model tested, no Windows test run yet. See
 > [STATUS.md](STATUS.md).
 
 ## Set it up with an AI assistant
@@ -54,8 +54,9 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - **Two roles out of the box**, more by configuration: B2B sales (English) and operations (Albanian) run on the same
   engine. Meeting notes become proposed tasks with resolved — or flagged ambiguous — dates.
 - **Per-employee customisation** through a validated profile file; an administrator editor and CLI create them.
-- **Dedicated OpenClaw gateway** as the AI runtime, called only from the trusted process, with a diagnostic that separates
-  what the app verified from what only IT can confirm. An offline demo runtime powers the demo and the tests.
+- **Claude with a company API key**, called only from the trusted process. Deskfolk picks the cheapest model that suits each
+  task, tries a stronger one once when an answer fails its checks, and stops at a monthly budget. A dedicated OpenClaw
+  gateway is the alternative, for example for local models. An offline demo runtime powers the demo and the tests.
 
 ## Prerequisites
 
@@ -158,11 +159,11 @@ packages/core/           everything that is not presentation or host
   src/contracts/         types and schemas shared with the interface
   src/domain/            business rules: money, matching, time, state machines, policy, claim checking
   src/services/          use cases: cases, documents, research, drafts, approvals, reminders, memory, …
-  src/runtime/           AgentRuntime: DemoRuntime, OpenClawRuntime
+  src/runtime/           AgentRuntime: ClaudeRuntime, OpenClawRuntime, DemoRuntime
   src/documents/         CSV, XLSX, PDF and text readers
   src/infra/             SQLite wrapper, migrations, clock, ids
   src/tools/             administrator CLIs (launched from tools/)
-  test/                  unit and integration tests, fake OpenClaw gateway
+  test/                  unit and integration tests; fake Claude, OpenClaw and Google servers
 e2e/                     end-to-end tests against the built app
 fixtures/                fictional sample data and example profiles
 tools/                   CLI launchers, measurement, i18n extraction
@@ -176,13 +177,14 @@ docs/                    product, architecture, deployment, security and employe
 - **Blank window after a build change**: run `pnpm build` again; `pnpm test:e2e` always rebuilds first.
 - **Reset the demo**: quit the app and delete the `demo-workspace` folder inside the app data folder
   (Settings → Diagnostics → Open data folder shows it).
+- **"Claude is not connected yet"** in live mode: see [docs/CLAUDE-SETUP.md](docs/CLAUDE-SETUP.md).
 - **"The AI gateway is not running"** in live mode: see [docs/OPENCLAW-SETUP.md](docs/OPENCLAW-SETUP.md).
 
 ## Documents
 
 [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) ·
 [Decisions](docs/DECISIONS.md) · [Status](STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
-[Setup with an AI assistant](docs/AI-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail drafts setup](docs/GMAIL-SETUP.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
+[Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail drafts setup](docs/GMAIL-SETUP.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
 [Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
 [Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
 [VPS migration](docs/VPS-MIGRATION.md)

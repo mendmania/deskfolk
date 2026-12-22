@@ -1,4 +1,4 @@
-import type { RuntimeHealthCheck } from '@deskfolk/core/contracts';
+import type { RuntimeHealthCheck, RuntimeName } from '@deskfolk/core/contracts';
 import { CircleCheck, CircleHelp, CircleX, Info, KeyRound, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../../lib/i18n';
@@ -6,6 +6,7 @@ import { useAction, useQuery } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, Field, Select, TextInput, Toggle } from '../../ui/controls';
 import { Loading, Notice, Pill } from '../../ui/feedback';
+import { ClaudeSetup } from './ClaudeSetup';
 
 function CheckRow({ check }: { check: RuntimeHealthCheck }) {
   const t = useT();
@@ -33,7 +34,9 @@ export function RuntimeStatusPanel() {
   if (!status.data) return <Loading label={t('Checking the AI connection')} />;
   const { data } = status;
   const where =
-    data.inferenceLocation === 'none'
+    data.runtime === 'claude'
+      ? t('Text for a task is sent to Claude, run by Anthropic.')
+      : data.inferenceLocation === 'none'
       ? t('No AI provider is contacted.')
       : data.inferenceLocation === 'this-computer'
         ? t('Text for a task is processed on this computer.')
@@ -59,7 +62,7 @@ export function RuntimeStatusPanel() {
   );
 }
 
-/** Connection settings and token enrolment, normally completed by IT. The token is write-only here. */
+/** Connection settings, normally completed by IT. Secrets are write-only here. */
 export function RuntimeSetup() {
   const t = useT();
   const app = useUi((state) => state.app);
@@ -73,12 +76,14 @@ export function RuntimeSetup() {
     <div className="flex flex-col gap-4">
       <Field label={t('Assistant runtime')} hint={t('The demo assistant only understands the sample patterns. A failing AI connection never falls back to it.')}>
         {(id) => (
-          <Select id={id} value={runtime.kind} onChange={(event) => update({ kind: event.target.value as 'demo' | 'openclaw' })}>
+          <Select id={id} value={runtime.kind} onChange={(event) => update({ kind: event.target.value as RuntimeName })}>
+            <option value="claude">{t('Claude, with a company API key')}</option>
             <option value="openclaw">{t('Dedicated OpenClaw gateway')}</option>
             <option value="demo">{t('Built-in demo assistant (offline)')}</option>
           </Select>
         )}
       </Field>
+      {runtime.kind === 'claude' ? <ClaudeSetup /> : null}
       {runtime.kind === 'openclaw' ? (
         <>
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -113,13 +118,6 @@ export function RuntimeSetup() {
               {(id) => <TextInput id={id} type="number" min={0} max={3} defaultValue={runtime.maxRetries} onBlur={(event) => update({ maxRetries: Number(event.target.value) || 0 })} />}
             </Field>
           </div>
-          <label className="flex items-start gap-3">
-            <Toggle checked={runtime.localOnlyRequired} label={t('Require local-only processing')} onChange={(next) => update({ localOnlyRequired: next })} />
-            <span>
-              <span className="font-medium">{t('Require local-only processing')}</span>
-              <span className="block text-sm text-muted">{t('AI steps are refused unless IT declared that the model runs on this computer. Enforcing this on the network is IT’s job.')}</span>
-            </span>
-          </label>
           <div className="rounded-md border border-line p-3">
             <p className="flex items-center gap-2 font-semibold">
               <KeyRound className="size-4" aria-hidden />
@@ -161,6 +159,15 @@ export function RuntimeSetup() {
             </form>
           </div>
         </>
+      ) : null}
+      {runtime.kind !== 'demo' ? (
+        <label className="flex items-start gap-3">
+          <Toggle checked={runtime.localOnlyRequired} label={t('Require local-only processing')} onChange={(next) => update({ localOnlyRequired: next })} />
+          <span>
+            <span className="font-medium">{t('Require local-only processing')}</span>
+            <span className="block text-sm text-muted">{t('AI steps are refused unless IT declared that the model runs on this computer. Enforcing this on the network is IT’s job.')}</span>
+          </span>
+        </label>
       ) : null}
     </div>
   );

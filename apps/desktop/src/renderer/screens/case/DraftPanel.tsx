@@ -1,5 +1,5 @@
-import type { CaseDetail, DraftVersion, DraftWarning } from '@deskfolk/core/contracts';
-import { History, Languages, PenLine, RotateCcw, Scissors, Sparkles } from 'lucide-react';
+import { CLAUDE_MODELS, type CaseDetail, type DraftVersion, type DraftWarning } from '@deskfolk/core/contracts';
+import { BrainCircuit, History, Languages, PenLine, RotateCcw, Scissors, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { diffWords } from '../../lib/diff';
 import { formatDateTime } from '../../lib/format';
@@ -117,7 +117,8 @@ function VersionHistory({ detail, open, onClose }: { detail: CaseDetail; open: b
 export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { detail: CaseDetail; acknowledged: string[]; onToggleAcknowledged: (message: string) => void }) {
   const t = useT();
   const { run, busy } = useAction();
-  const freeForm = useUi((state) => state.app?.runtime === 'openclaw');
+  const freeForm = useUi((state) => state.app !== null && state.app.runtime !== 'demo');
+  const claude = useUi((state) => (state.app?.runtime === 'claude' ? state.app.settings.claude : null));
   const draft = useDraftEdit(detail);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [instruction, setInstruction] = useState('');
@@ -128,6 +129,7 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
 
   if (!draft.current) return null;
   const revise = (instructionInput: Parameters<typeof run<'cases.revise'>>[1]['instruction']) => run('cases.revise', { id: caseId, instruction: instructionInput });
+  const rewrite = (level: 'strong' | 'top') => run('cases.prepareReply', { id: caseId, mode: 'recompose', level });
   const otherLanguage = draft.current.language === 'sq' ? 'en' : 'sq';
 
   return (
@@ -188,6 +190,16 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
               <Button size="sm" icon={<Languages />} disabled={working} onClick={() => revise({ kind: 'translate', language: otherLanguage })}>
                 {otherLanguage === 'sq' ? t('Translate to Albanian') : t('Translate to English')}
               </Button>
+              {claude?.strongerAllowed ? (
+                <Button size="sm" icon={<BrainCircuit />} disabled={working} title={t('Writes the reply again from the facts with {model}. Your current text stays in History.', { model: CLAUDE_MODELS.strong.label })} onClick={() => rewrite('strong')}>
+                  {t('Try a stronger model')}
+                </Button>
+              ) : null}
+              {claude?.topAllowed ? (
+                <Button size="sm" icon={<BrainCircuit />} disabled={working} title={t('Writes the reply again from the facts with {model}. Your current text stays in History.', { model: CLAUDE_MODELS.top.label })} onClick={() => rewrite('top')}>
+                  {t('Try the most capable model')}
+                </Button>
+              ) : null}
             </>
           )}
         </div>

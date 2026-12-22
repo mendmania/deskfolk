@@ -425,6 +425,14 @@ CREATE UNIQUE INDEX mailbox_drafts_approval ON mailbox_drafts (approvalId);
 CREATE INDEX mailbox_drafts_case ON mailbox_drafts (caseId, createdAt);
 `,
   },
+  {
+    version: 3,
+    name: 'model-cost',
+    sql: `
+ALTER TABLE model_usage ADD COLUMN level TEXT;
+ALTER TABLE model_usage ADD COLUMN costNanoUsd INTEGER;
+`,
+  },
 ];
 
 export function currentSchemaVersion(db: Db): number {

@@ -15,6 +15,8 @@ export interface WorkspacePaths {
   staging: string;
   restoreMarker: string;
   tokenFile: string;
+  /** The Claude API key for this workspace (demo and live are separate). */
+  claudeKeyFile: string;
   /** Google sign-in for this workspace (demo and live are separate). */
   googleRefreshFile: string;
   googleClientSecretFile: string;
@@ -56,6 +58,7 @@ export function workspacePaths(mode: Mode): WorkspacePaths {
     staging: join(dir, 'restore-staging'),
     restoreMarker: join(dir, 'restore-pending.json'),
     tokenFile: join(base, 'secure', 'gateway-token.bin'),
+    claudeKeyFile: join(dir, 'secure', 'claude-api-key.bin'),
     googleRefreshFile: join(dir, 'secure', 'google-refresh-token.bin'),
     googleClientSecretFile: join(dir, 'secure', 'google-client-secret.bin'),
     fixtures: app.isPackaged ? join(process.resourcesPath, 'fixtures') : join(app.getAppPath(), '../../fixtures'),

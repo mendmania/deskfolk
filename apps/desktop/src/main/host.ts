@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { type BrowserWindow, app, clipboard, dialog, shell } from 'electron';
 import {
   HOST_API,
+  normalizeClaudeKey,
   parseProfileJson,
   stageRestore,
   type CommandResult,
@@ -21,6 +22,7 @@ export interface HostContext {
   office: Office;
   paths: WorkspacePaths;
   tokens: SecretStore;
+  claudeKey: SecretStore;
   mailbox: MailboxConnection;
   googleClientSecret: SecretStore;
   googleRefreshToken: SecretStore;
@@ -113,6 +115,16 @@ export function createHost(context: HostContext) {
     },
     'host.gatewayTokenStatus': async () => ({ stored: tokens.has(), secureStorageAvailable: await tokens.isProtectionAvailable() }),
 
+    'host.setClaudeKey': async ({ key }) => {
+      await context.claudeKey.set(normalizeClaudeKey(key));
+      return { stored: true };
+    },
+    'host.clearClaudeKey': async () => {
+      context.claudeKey.clear();
+      return { stored: false };
+    },
+    'host.claudeKeyStatus': async () => ({ stored: context.claudeKey.has(), secureStorageAvailable: await context.claudeKey.isProtectionAvailable() }),
+
     'host.createBackup': async ({ passphrase }) => {
       const stamp = office.clock.now().toISOString().slice(0, 10);
       const result = await save({ title: 'Save encrypted backup', defaultPath: `deskfolk-${stamp}.deskfolk-backup`, filters: [{ name: 'Deskfolk backup', extensions: ['deskfolk-backup'] }] });
@@ -142,7 +154,7 @@ export function createHost(context: HostContext) {
         generatedAt: new Date().toISOString(),
         diagnostics: await diagnostics(context),
         mode: office.mode,
-        runtime: { kind: settings.runtime.kind, agentId: settings.runtime.agentId, declaredLocation: settings.runtime.declaredLocation, tokenEnrolled: tokens.has() },
+        runtime: { kind: settings.runtime.kind, agentId: settings.runtime.agentId, declaredLocation: settings.runtime.declaredLocation, tokenEnrolled: tokens.has(), claudeKeyStored: context.claudeKey.has(), claude: settings.claude },
         runtimeStatus: (await office.runtime().checkHealth()).checks.map((c) => ({ id: c.id, status: c.status, basis: c.basis })),
         recentRuns: office.db.all('SELECT kind, assistantId, status, attempt, error, runtimeName, queuedAt, finishedAt FROM runs ORDER BY queuedAt DESC LIMIT 100'),
         automations: office.db.all('SELECT kind, enabled, lastStatus, lastError, lastRunAt FROM automations'),

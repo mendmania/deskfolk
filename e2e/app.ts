@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,10 @@ export const FIXTURES = join(ROOT, 'fixtures');
 const SHOTS = join(ROOT, 'test-results', 'screens');
 
 export function freshDataDir(): string {
-  return mkdtempSync(join(tmpdir(), 'deskfolk-e2e-'));
+  const dir = mkdtempSync(join(tmpdir(), 'deskfolk-e2e-'));
+  // Each office is tens of megabytes of browser cache; without this every run would leave them behind.
+  process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
+  return dir;
 }
 
 export interface Launched {

@@ -49,6 +49,9 @@ const NEEDED_SOURCES: Partial<Record<WorkflowKind, DocumentCategory[]>> = {
  * of work, asking at most a couple of focused questions.
  */
 export class IntakeService {
+  /** The message read most recently. Kept in memory only, so starting work does not read the same text twice. */
+  private lastRead: { text: string; understanding: Understanding } | null = null;
+
   constructor(
     private readonly ctx: OfficeContext,
     private readonly s: Services,
@@ -104,7 +107,8 @@ export class IntakeService {
       return { ...base, kind: 'unknown', suggestedWorkflow: 'document-summary', understood: tr('A document summary. Choose the document to summarise.'), questions: [tr('Which document should I summarise?')] };
     }
 
-    const understanding = await this.s.runs.ask({ purpose: 'understand-message', runId: newId('ask'), message: input });
+    const understanding = this.alreadyRead(input) ?? (await this.s.runs.ask({ purpose: 'understand-message', runId: newId('ask'), message: input }));
+    this.lastRead = { text: input, understanding };
     const match = options.clientId
       ? { client: this.s.clients.get(options.clientId), matchedBy: null as 'email' | 'company-name' | null, similar: [] }
       : this.s.clients.identify({ email: understanding.senderEmail, company: understanding.company });
@@ -131,6 +135,10 @@ export class IntakeService {
       questions: questions.slice(0, 2),
       missingSources: needed.filter((category) => !available.has(category)),
     };
+  }
+
+  private alreadyRead(text: string): Understanding | null {
+    return this.lastRead?.text === text.trim() ? this.lastRead.understanding : null;
   }
 
   /** Opens a case and queues the work. Returns immediately; nothing waits on a model. */
@@ -168,7 +176,10 @@ export class IntakeService {
       if (workflow === 'personal-task' || workflow === 'client-briefing') {
         return this.s.cases.move(summary.id, 'in_progress', text.slice(0, 160), 'employee');
       }
-      this.s.cases.addMessage({ caseId: summary.id, direction: 'inbound', body: text, language: detectLanguage(text) });
+      const message = this.s.cases.addMessage({ caseId: summary.id, direction: 'inbound', body: text, language: detectLanguage(text) });
+      // Work continues from the reading the employee just confirmed, instead of paying for (and perhaps getting) a different one.
+      const understanding = this.alreadyRead(text);
+      if (understanding) this.s.cases.patchContext(summary.id, { understanding, understoodMessageId: message.id });
       this.s.workflows.requestReply(summary.id, 'full');
       return this.s.cases.get(summary.id);
     });

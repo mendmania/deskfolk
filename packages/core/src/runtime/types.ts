@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LocalizedError, type Vars } from '../i18n/index.ts';
-import type { Language, RuntimeStatus } from '../contracts/domain.ts';
+import type { Language, RuntimeName, RuntimeStatus } from '../contracts/domain.ts';
+import type { ModelLevel } from '../contracts/models.ts';
 import type { Tone } from '../contracts/profile.ts';
 
 /**
@@ -125,7 +126,22 @@ export interface RuntimeResponse<P extends Purpose = Purpose> {
   output: OutputByPurpose[P];
   model: string | null;
   usage: { inputTokens: number | null; outputTokens: number | null };
+  /** Estimated from list prices; null when the runtime has no known prices. */
+  costNanoUsd: number | null;
   requestBytes: number;
+}
+
+/** What a failed request still used. Providers bill answers that turn out to be unusable. */
+export interface Billed {
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  costNanoUsd: number | null;
+}
+
+export interface ExecuteOptions {
+  /** Which model level to use. Only runtimes that can choose a model read this. */
+  level?: ModelLevel;
 }
 
 export type RuntimeErrorCode =
@@ -135,6 +151,8 @@ export type RuntimeErrorCode =
   | 'cancelled'
   | 'malformed-output'
   | 'tool-requested'
+  | 'refused'
+  | 'budget'
   | 'rate-limited'
   | 'too-large'
   | 'unsupported'
@@ -147,6 +165,7 @@ export class RuntimeError extends LocalizedError {
     phrase: string,
     readonly retryable = false,
     vars?: Vars,
+    readonly billed: Billed | null = null,
   ) {
     super(phrase, vars);
     this.name = 'RuntimeError';
@@ -154,7 +173,7 @@ export class RuntimeError extends LocalizedError {
 }
 
 export interface RuntimeCapabilities {
-  name: 'demo' | 'openclaw';
+  name: RuntimeName;
   /** Free-form revision instructions need a real model. */
   freeFormInstructions: boolean;
   streaming: boolean;
@@ -165,10 +184,10 @@ export interface RuntimeCapabilities {
 }
 
 export interface AgentRuntime {
-  readonly name: 'demo' | 'openclaw';
+  readonly name: RuntimeName;
   checkHealth(): Promise<RuntimeStatus>;
   getCapabilities(): RuntimeCapabilities;
-  execute<R extends RuntimeRequest>(request: R, signal?: AbortSignal): Promise<RuntimeResponse<R['purpose']>>;
+  execute<R extends RuntimeRequest>(request: R, signal?: AbortSignal, options?: ExecuteOptions): Promise<RuntimeResponse<R['purpose']>>;
   cancel(runId: string): void;
   getStatus(runId: string): 'running' | 'idle';
 }

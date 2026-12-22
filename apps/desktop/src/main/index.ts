@@ -39,6 +39,7 @@ async function start(): Promise<void> {
   if (rollback) console.info('[deskfolk] restored a backup; the previous workspace was kept at', rollback);
 
   const tokens = new SecretStore(paths.tokenFile);
+  const claudeKey = new SecretStore(paths.claudeKeyFile);
   const googleRefreshToken = new SecretStore(paths.googleRefreshFile);
   const googleClientSecret = new SecretStore(paths.googleClientSecretFile);
   const mailbox = new MailboxConnection(() => current, googleRefreshToken, googleClientSecret);
@@ -49,6 +50,8 @@ async function start(): Promise<void> {
     fixturesDir: paths.fixtures,
     initialProfile: mode === 'demo' ? demoProfile(paths.fixtures) : undefined,
     getGatewayToken: () => tokens.get(),
+    getClaudeKey: () => claudeKey.get(),
+    claudeBaseUrl: claudeAddressOverride(),
     mailbox: { getAccessToken: mailbox.getAccessToken, baseUrl: mailbox.endpoints?.gmail },
     onChange: (topics) => mainWindow?.webContents.send(CHANNEL_CHANGED, topics),
     onNotify: (request) => {
@@ -67,6 +70,7 @@ async function start(): Promise<void> {
     office: current,
     paths,
     tokens,
+    claudeKey,
     mailbox,
     googleClientSecret,
     googleRefreshToken,
@@ -104,6 +108,11 @@ async function start(): Promise<void> {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin' && !current.state().settings.background.tray) app.quit();
   });
+}
+
+/** Lets the end-to-end tests use a local fake. Packaged apps always talk to Anthropic. */
+function claudeAddressOverride(): string | undefined {
+  return app.isPackaged ? undefined : process.env.DESKFOLK_CLAUDE_BASE_URL?.trim() || undefined;
 }
 
 /** The demo office opens as the fictional sales employee from the first scenario. */

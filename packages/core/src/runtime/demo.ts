@@ -76,6 +76,7 @@ export class DemoRuntime implements AgentRuntime {
         output,
         model: null,
         usage: { inputTokens: null, outputTokens: null },
+        costNanoUsd: null,
         requestBytes: Buffer.byteLength(JSON.stringify(request)),
       };
     } finally {

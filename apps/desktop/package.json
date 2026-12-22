@@ -21,6 +21,7 @@
     "package:dir": "electron-builder --dir --config electron-builder.config.cjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.24.0",
     "age-encryption": "^0.4.0",
     "fflate": "^0.8.4",
     "pdfjs-dist": "^6.5.438",

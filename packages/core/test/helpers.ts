@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { afterAll } from 'vitest';
 import { DEMO_CLOCK_START, ManualClock, Office, seedDemoWorkspace, type AgentRuntime, type EmployeeProfile, type OfficeOptions } from '../src/index.ts';
 
 export const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../../fixtures');
@@ -28,8 +29,15 @@ export function fixtureBytes(path: string): Uint8Array {
   return readFileSync(join(FIXTURES, path));
 }
 
+const created: string[] = [];
+afterAll(() => {
+  for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 export function tempDir(prefix = 'deskfolk-test-'): string {
-  return mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  created.push(dir);
+  return dir;
 }
 
 export interface TestOffice {

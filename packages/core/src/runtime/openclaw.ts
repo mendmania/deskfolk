@@ -143,6 +143,7 @@ export class OpenClawRuntime implements AgentRuntime {
             output: output.data as RuntimeResponse<R['purpose']>['output'],
             model: this.config.declaredModel,
             usage: usageOf(payload),
+            costNanoUsd: null,
             requestBytes,
           };
         } catch (error) {

@@ -191,7 +191,7 @@ export function Onboarding() {
       body = (
         <Frame title={t('Your AI connection')} lead={t('Deskfolk works without AI for reminders, briefings and looking things up. Writing and reading messages uses the connection below.')} wide>
           <RuntimeStatusPanel />
-          {app.runtime === 'openclaw' ? <p className="mt-3 text-sm text-muted">{t('If something here is red, send a screenshot of this page to IT. You can continue and connect later in Settings.')}</p> : null}
+          {app.runtime !== 'demo' ? <p className="mt-3 text-sm text-muted">{t('If something here is red, send a screenshot of this page to IT. You can continue and connect later in Settings.')}</p> : null}
         </Frame>
       );
       break;

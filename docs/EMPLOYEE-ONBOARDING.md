@@ -32,8 +32,9 @@ contrast on white; the app picks readable text colour automatically.
 ## 4. Install the app
 macOS: see `docs/DEPLOYMENT-MACOS.md`. Windows: see `docs/DEPLOYMENT-WINDOWS.md`. Install as the employee's own user.
 
-## 5. Provision the AI gateway
-Follow `docs/OPENCLAW-SETUP.md` on the employee's computer and account. Keep the gateway token for step 7; never send it
+## 5. Prepare the AI connection
+Claude (default): create this employee's API key as described in `docs/CLAUDE-SETUP.md` and keep it for step 7; never send
+it by e-mail or chat. Only if your company uses a gateway instead: follow `docs/OPENCLAW-SETUP.md` on the employee's computer and account. Keep the gateway token for step 7; never send it
 by e-mail or chat.
 
 ## 6. First launch (with the employee)
@@ -45,7 +46,10 @@ by e-mail or chat.
 6. Notifications and background mode. Recommend *Keep running in the background* so reminders still appear.
 
 ## 7. Connect AI
-*Settings → AI connection → Connection settings*: address `http://127.0.0.1:19789`, agent `deskfolk`, declared model and
+Claude: *Settings → AI connection → Connection settings*, paste the key, *Store key*, and check the monthly budget. The
+connection check should turn green.
+
+Gateway instead: *Settings → AI connection → Connection settings*: address `http://127.0.0.1:19789`, agent `deskfolk`, declared model and
 location, paste the token, **Store token**, **Check again**. Every line verified by the app should be green.
 
 ## 8. Guided example
@@ -68,7 +72,7 @@ on fictional data. Switch back afterwards; demo and real data are separate.
 ## Offboarding
 1. Stop scheduled work: *Automations → Pause all*; quit the app.
 2. Preserve required records: the employee or IT creates an encrypted backup to the company archive, per retention policy.
-3. Revoke AI access: at the provider, revoke the employee's model key; on the computer,
+3. Revoke AI access: switch off the employee's key in the Claude Console. With a gateway, revoke its model key and, on the computer,
    `openclaw --profile deskfolk gateway uninstall`, then remove `~/.openclaw-deskfolk` per policy.
 4. Remove the token: Deskfolk *Settings → AI connection → Remove* (or delete the app data `secure/` folder).
 5. Transfer specific cases only if authorised: today this means exporting the text of those cases and recreating them

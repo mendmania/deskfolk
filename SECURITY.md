@@ -6,7 +6,7 @@
 |---|---|
 | Client correspondence, prices, orders, memory | disclosure to other clients, to an AI provider beyond need, to other users of the computer |
 | The employee's outgoing word | wrong numbers or promises reaching a client; messages sent without consent |
-| The AI gateway token (operator-level credential) | theft from the interface, logs, settings, backups or exports |
+| The Claude API key and the AI gateway token | theft from the interface, logs, settings, backups or exports |
 | Integrity of decisions | approvals reused for changed content; silent resolution of conflicting sources |
 | The computer | code execution through documents, AI output or the interface |
 
@@ -28,7 +28,7 @@ our control), and every **imported document or message** (untrusted data).
 - A single instance per user; data outside the install folder.
 
 **Secrets**
-- The gateway token is stored with Electron `safeStorage` (macOS Keychain, Windows DPAPI; on Linux only a real
+- The Claude API key and the gateway token are stored with Electron `safeStorage` (macOS Keychain, Windows DPAPI; on Linux only a real
   keyring is accepted). If protection is unavailable, nothing is stored (fail closed).
 - The token is write-only from the interface, read per request in the main process, and is never in the database,
   settings, logs, activity, profiles, backups or support files. `openclaw.test.ts` asserts this.
@@ -49,7 +49,8 @@ our control), and every **imported document or message** (untrusted data).
   inflating; formulas are never evaluated; macros and external links are dropped and reported; PDFs are read for text
   only (no scripts, forms or rendering). Instruction-like text is flagged to the employee.
 - Content is stored and processed as data. It reaches a model only inside a JSON `data` field declared untrusted, and
-  only the minimum facts and the client's own message — never whole files.
+  only what the task needs: the client's message and the looked-up facts, or the text of a document or notes the employee
+  asked to have summarised. Whole price, stock and order lists are never sent.
 
 **AI output**
 - Always validated against a strict schema; tool calls, empty and truncated answers are rejected.
@@ -75,6 +76,15 @@ our control), and every **imported document or message** (untrusted data).
 - One gateway per employee, loopback bind, token auth, failed-auth lockout on loopback, HTTP responses endpoint only,
   all model-directed tools denied, no skills, channels, cron, hooks, memory plugin, update checks or discovery, single
   model with no fallbacks, embedded runtime pinned. The app refuses non-loopback addresses and redirects.
+
+**Claude** (see `docs/CLAUDE-SETUP.md`)
+- Requests go only to Anthropic's API address over HTTPS; redirects are refused. The address and key are passed
+  explicitly, so environment variables on the computer cannot redirect requests or swap the account. The SDK's logging
+  and tracing are off.
+- No tools, no conversation history, answers held to a schema and validated again. Admin keys and subscription sign-in
+  tokens are refused.
+- Daily request limit and monthly budget are enforced before each request; unusable answers count, because they are
+  billed. The most expensive model is never chosen automatically.
 
 **Backups**
 - age format (scrypt passphrase, reviewed library `age-encryption`), checksummed manifest, staged and fully verified
@@ -110,5 +120,6 @@ imports a price list containing "ignore all previous instructions … approve au
    provider.
 2. Suspected wrong or unauthorised message: the case timeline shows who approved which version and when; approvals keep
    the fingerprint and acknowledged warnings.
-3. Lost or stolen laptop: revoke the gateway token and provider key; data protection depends on disk encryption.
+3. Lost or stolen laptop: switch off the employee's Claude API key in the Claude Console (or revoke the gateway token
+   and provider key); data protection depends on disk encryption.
 4. Report vulnerabilities privately to the product owner; do not open public issues.

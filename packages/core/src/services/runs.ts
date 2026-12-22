@@ -4,7 +4,9 @@ import { PolicyDeniedError } from '../domain/policy.ts';
 import { LocalizedError, type Tr } from '../i18n/index.ts';
 import { parseJson } from '../infra/db.ts';
 import { newId } from '../infra/ids.ts';
-import { RuntimeError, type RuntimeRequest, type RuntimeResponse } from '../runtime/types.ts';
+import { CLAUDE_MODELS, NANO_USD, type ModelLevel } from '../contracts/models.ts';
+import { chooseLevel, nextLevel } from '../domain/model-routing.ts';
+import { RuntimeError, type AgentRuntime, type RuntimeRequest, type RuntimeResponse } from '../runtime/types.ts';
 import { NotFoundError, type OfficeContext } from './context.ts';
 
 type RunRow = Run & { input: string; idempotencyKey: string; timeoutMs: number; cancelRequested: number };
@@ -18,8 +20,23 @@ export interface RunTools {
   /** Throws if the run was cancelled. Call after every await, before committing anything. */
   guard(): void;
   /** Sends one bounded request to the AI runtime, with policy, limits and usage accounting applied. */
-  ask<R extends RuntimeRequest>(request: R): Promise<RuntimeResponse<R['purpose']>['output']>;
+  ask<R extends RuntimeRequest>(request: R, options?: AskOptions<R>): Promise<OutputOf<R>>;
 }
+
+type OutputOf<R extends RuntimeRequest> = RuntimeResponse<R['purpose']>['output'];
+
+export interface AskOptions<R extends RuntimeRequest> {
+  /** The employee asked for this model level. Without it, the task decides. */
+  level?: ModelLevel | null;
+  /** Checks an answer in code. When it says no, one more capable model gets a single try. */
+  acceptable?: (output: OutputOf<R>) => boolean;
+}
+
+/** Failures a more capable model may well get right. Connection and account problems are not among them. */
+const WORTH_A_STRONGER_MODEL: readonly string[] = ['malformed-output', 'refused'];
+
+/** One run may read a message, write a reply and have a stronger model try again. */
+const RUN_TIMEOUT_MS = 300_000;
 
 export type RunHandler = (tools: RunTools) => Promise<void>;
 
@@ -77,7 +94,7 @@ export class RunQueue {
         request.idempotencyKey,
         JSON.stringify(request.input ?? {}),
         request.maxAttempts ?? 2,
-        request.timeoutMs ?? 90_000,
+        request.timeoutMs ?? RUN_TIMEOUT_MS,
         this.ctx.now(),
       ],
     );
@@ -202,56 +219,109 @@ export class RunQueue {
         this.ctx.db.run('UPDATE runs SET assistantId = ?, step = ? WHERE id = ?', [assistantId, text, run.id]);
         this.ctx.emit('runs');
       },
-      ask: async (request) => {
+      ask: async (request, options) => {
         guard();
-        const output = await this.ask(request, signal);
+        const output = await this.ask(request, signal, options);
         guard();
         return output;
       },
     };
   }
 
-  /** One bounded AI request, with policy, the daily limit and usage accounting applied. */
-  async ask<R extends RuntimeRequest>(request: R, signal?: AbortSignal): Promise<RuntimeResponse<R['purpose']>['output']> {
+  /**
+   * One bounded AI request, with policy, limits and usage accounting applied.
+   *
+   * With a runtime that can choose a model, the task decides the level. An
+   * unusable answer, or one that fails the caller's check, gets exactly one
+   * more try on the next level up.
+   */
+  async ask<R extends RuntimeRequest>(request: R, signal?: AbortSignal, options: AskOptions<R> = {}): Promise<OutputOf<R>> {
     const runtime = this.ctx.runtime();
+    if (runtime.name !== 'claude') return this.attempt(runtime, request, signal);
+
+    const settings = this.ctx.settings().claude;
+    const level = options.level ?? chooseLevel(request, settings);
+    const higher = options.level ? null : nextLevel(level, settings);
+    let first: OutputOf<R>;
+    try {
+      first = await this.attempt(runtime, request, signal, level);
+    } catch (error) {
+      if (!higher || !(error instanceof RuntimeError) || !WORTH_A_STRONGER_MODEL.includes(error.code)) throw error;
+      this.noteStrongerTry(request.runId);
+      return this.attempt(runtime, request, signal, higher);
+    }
+    if (!higher || !options.acceptable || options.acceptable(first)) return first;
+    this.noteStrongerTry(request.runId);
+    try {
+      return await this.attempt(runtime, request, signal, higher);
+    } catch (error) {
+      if (error instanceof RuntimeError && error.code === 'cancelled') throw error;
+      // The first answer is still usable: its problems are shown to the employee.
+      return first;
+    }
+  }
+
+  private noteStrongerTry(runId: string): void {
+    this.ctx.db.run('UPDATE runs SET step = ? WHERE id = ?', [this.ctx.tr('Checking failed; trying a stronger model'), runId]);
+    this.ctx.emit('runs');
+  }
+
+  private async attempt<R extends RuntimeRequest>(runtime: AgentRuntime, request: R, signal?: AbortSignal, level?: ModelLevel): Promise<OutputOf<R>> {
     const settings = this.ctx.settings().runtime;
-    const remote = runtime.name === 'openclaw' && settings.declaredLocation !== 'this-computer';
     this.ctx.policy.enforce('send-to-ai-runtime', {
       actor: 'assistant',
-      remoteInference: remote,
+      remoteInference: runtime.name === 'claude' || (runtime.name === 'openclaw' && settings.declaredLocation !== 'this-computer'),
       localOnlyRequired: settings.localOnlyRequired,
     });
-    if (runtime.name === 'openclaw') {
-      const today = this.ctx.now().slice(0, 10);
-      const used = this.ctx.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM model_usage WHERE runtime = 'openclaw' AND substr(at, 1, 10) = ?", [today])?.n ?? 0;
-      if (used >= settings.dailyRequestLimit) {
-        throw new RuntimeError('rate-limited', "Today's limit of {n} AI requests has been reached.", false, { n: settings.dailyRequestLimit });
-      }
-    }
+    if (runtime.name !== 'demo') this.enforceLimits(runtime);
     const started = Date.now();
-    let ok = false;
     let response: RuntimeResponse<R['purpose']> | null = null;
+    let failure: unknown = null;
     try {
-      response = await runtime.execute(request, signal);
-      ok = true;
+      response = await runtime.execute(request, signal, { level });
       return response.output;
+    } catch (error) {
+      failure = error;
+      throw error;
     } finally {
+      // Unusable answers are billed too, so they count towards the budget.
+      const billed = failure instanceof RuntimeError ? failure.billed : null;
       this.ctx.db.run(
-        'INSERT INTO model_usage (runId, at, runtime, model, purpose, ok, inputTokens, outputTokens, requestBytes, durationMs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO model_usage (runId, at, runtime, model, purpose, ok, inputTokens, outputTokens, requestBytes, durationMs, level, costNanoUsd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           request.runId,
           this.ctx.now(),
           runtime.name,
-          response?.model ?? settings.declaredModel,
+          response?.model ?? billed?.model ?? (level ? CLAUDE_MODELS[level].id : settings.declaredModel),
           request.purpose,
-          ok,
-          response?.usage.inputTokens ?? null,
-          response?.usage.outputTokens ?? null,
+          response !== null,
+          response?.usage.inputTokens ?? billed?.inputTokens ?? null,
+          response?.usage.outputTokens ?? billed?.outputTokens ?? null,
           response?.requestBytes ?? 0,
           Date.now() - started,
+          level ?? null,
+          response?.costNanoUsd ?? billed?.costNanoUsd ?? null,
         ],
       );
     }
+  }
+
+  private enforceLimits(runtime: AgentRuntime): void {
+    const { runtime: limits, claude } = this.ctx.settings();
+    const today = this.ctx.now().slice(0, 10);
+    const used = this.ctx.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM model_usage WHERE runtime != 'demo' AND substr(at, 1, 10) = ?", [today])?.n ?? 0;
+    if (used >= limits.dailyRequestLimit) {
+      throw new RuntimeError('rate-limited', "Today's limit of {n} AI requests has been reached.", false, { n: limits.dailyRequestLimit });
+    }
+    if (runtime.name !== 'claude') return;
+    const spent = this.ctx.db.get<{ n: number | null }>("SELECT SUM(costNanoUsd) AS n FROM model_usage WHERE runtime = 'claude' AND substr(at, 1, 7) = ?", [today.slice(0, 7)])?.n ?? 0;
+    if (spent >= claude.monthlyBudgetUsd * NANO_USD) {
+      throw new RuntimeError('budget', "This month's AI budget of ${amount} is used up. IT can raise it in Settings \u2192 AI connection.", false, { amount: claude.monthlyBudgetUsd });
+    }
+  }
+
+  hasQueued(caseId: string, kind: string): boolean {
+    return this.ctx.db.get("SELECT 1 AS found FROM runs WHERE caseId = ? AND kind = ? AND status = 'queued'", [caseId, kind]) !== undefined;
   }
 
   cancel(runId: string): Run {

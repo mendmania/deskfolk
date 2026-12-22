@@ -25,6 +25,7 @@ import {
   type Reminder,
   type RoomSignal,
   type Run,
+  type RuntimeName,
   type RuntimeStatus,
   type SearchHit,
   type Task,
@@ -60,10 +61,11 @@ const reviseInstruction = z.discriminatedUnion('kind', [
 ]);
 
 const settingsPatch = appSettingsSchema
-  .omit({ runtime: true, notifications: true, background: true, mailbox: true })
+  .omit({ runtime: true, claude: true, notifications: true, background: true, mailbox: true })
   .partial()
   .extend({
     runtime: appSettingsSchema.shape.runtime.partial().optional(),
+    claude: appSettingsSchema.shape.claude.partial().optional(),
     notifications: appSettingsSchema.shape.notifications.partial().optional(),
     background: appSettingsSchema.shape.background.partial().optional(),
     // The connected account is set only by the Google sign-in itself, never through settings.
@@ -101,7 +103,7 @@ export const API = {
   'cases.get': z.strictObject({ id }),
   'cases.update': z.strictObject({ id, patch: z.strictObject({ title: text(200).optional(), objective: text(2000).optional(), priority: z.enum(['low', 'normal', 'high']).optional(), dueAt: z.string().max(40).nullable().optional(), clientId: id.nullable().optional() }) }),
   'cases.setStatus': z.strictObject({ id, status: z.enum(['completed', 'cancelled', 'in_progress']) }),
-  'cases.prepareReply': z.strictObject({ id, mode: z.enum(['full', 'recompose', 'nudge']).optional() }),
+  'cases.prepareReply': z.strictObject({ id, mode: z.enum(['full', 'recompose', 'nudge']).optional(), level: z.enum(['strong', 'top']).optional() }),
   'cases.revise': z.strictObject({ id, instruction: reviseInstruction }),
   'cases.saveDraft': z.strictObject({ id, subject: text(300), body: text(8000) }),
   'cases.restoreDraft': z.strictObject({ versionId: id }),
@@ -187,7 +189,7 @@ export interface AppState {
   clockIsSimulated: boolean;
   timeZone: string;
   policyVersion: string;
-  runtime: 'demo' | 'openclaw';
+  runtime: RuntimeName;
   openclawTestedVersion: string;
   schemaVersion: number;
 }
@@ -309,6 +311,9 @@ export const HOST_API = {
   'host.enrollGatewayToken': z.strictObject({ token: z.string().min(8).max(512) }),
   'host.clearGatewayToken': none,
   'host.gatewayTokenStatus': none,
+  'host.setClaudeKey': z.strictObject({ key: z.string().min(1).max(512) }),
+  'host.clearClaudeKey': none,
+  'host.claudeKeyStatus': none,
   'host.createBackup': z.strictObject({ passphrase: z.string().min(12).max(256) }),
   'host.restoreBackup': z.strictObject({ passphrase: z.string().min(1).max(256) }),
   'host.diagnostics': none,
@@ -351,6 +356,9 @@ export interface HostOutputs {
   'host.enrollGatewayToken': { stored: boolean };
   'host.clearGatewayToken': { stored: boolean };
   'host.gatewayTokenStatus': { stored: boolean; secureStorageAvailable: boolean };
+  'host.setClaudeKey': { stored: boolean };
+  'host.clearClaudeKey': { stored: boolean };
+  'host.claudeKeyStatus': { stored: boolean; secureStorageAvailable: boolean };
   'host.createBackup': { cancelled: boolean; path: string | null; counts: Record<string, number> | null };
   'host.restoreBackup': { cancelled: boolean; staged: boolean; createdAt: string | null; counts: Record<string, number> | null };
   'host.diagnostics': Diagnostics;

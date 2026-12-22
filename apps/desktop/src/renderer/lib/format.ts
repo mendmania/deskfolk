@@ -96,3 +96,9 @@ export function readableOn(hex: string): string {
   const luminance = 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
   return luminance > 0.42 ? '#10201f' : '#ffffff';
 }
+
+/** Nano-dollars as "$1.24". Amounts that would round to zero say so instead of looking free. */
+export function formatUsd(nanoUsd: number): string {
+  if (nanoUsd > 0 && nanoUsd < 10_000_000) return '< $0.01';
+  return `$${(nanoUsd / 1_000_000_000).toFixed(2)}`;
+}
