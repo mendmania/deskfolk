@@ -47,8 +47,8 @@ The expensive part is not typing the reply. It is **assembling trustworthy conte
 | Questions about own work | all | "who is waiting more than five days?", answered without AI |
 
 ## Non-goals for the pilot
-- Sending e-mail, connecting CRMs, changing external records. (Clients' e-mails can be read from Gmail, and approved replies
-  placed there as drafts, if IT allows it.)
+- Sending e-mail, connecting CRMs, changing external records. (Clients' e-mails and chosen Google Chat conversations can be
+  read, and approved replies placed in Gmail as drafts, if IT allows it.)
 - Shared team workspaces or one database for several employees.
 - A visual workflow builder; role templates are declarative data.
 - Gamification: no points, streaks, leaderboards or productivity scores.

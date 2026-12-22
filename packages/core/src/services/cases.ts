@@ -37,6 +37,8 @@ export interface CaseContext {
   notes?: { text: string; meetingDate: string | null; result?: NotesUnderstanding };
   summary?: { title: string; summary: string; keyPoints: string[]; versionId: string | null };
   replyLanguage?: Language;
+  /** The Google Chat conversation the client wrote in last. An answer then belongs there. */
+  chat?: { id: string; name: string | null; url: string | null } | null;
 }
 
 type CaseRow = Omit<CaseSummary, 'clientName'> & { context: string; clientName: string | null; closedAt: string | null };

@@ -46,7 +46,7 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
       busy={busy === 'host.copyApproved'}
       onClick={async () => {
         const copied = await run('host.copyApproved', { caseId });
-        if (copied) toast('ok', t('Copied. Paste it into your email and send it yourself.'));
+        if (copied) toast('ok', detail.chat ? t('Copied. Paste it into Google Chat and send it yourself.') : t('Copied. Paste it into your email and send it yourself.'));
       }}
     >
       {t('Copy approved reply')}
@@ -58,6 +58,22 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
     </Button>
   );
   const hint = (text: string) => <p className="ml-1 min-w-[18rem] flex-1 text-sm text-muted">{text}</p>;
+
+  // The client wrote in Google Chat, so the answer belongs there and not in an e-mail.
+  if (detail.chat && !draft) {
+    return (
+      <>
+        {copyButton('primary')}
+        {detail.chat.canOpen ? (
+          <Button icon={<ExternalLink />} onClick={() => run('host.openChat', { id: detail.chat?.id ?? '' })}>
+            {t('Open in Google Chat')}
+          </Button>
+        ) : null}
+        {sentButton}
+        {followUpToggle}
+      </>
+    );
+  }
 
   if (draft?.status === 'uncertain') {
     return (

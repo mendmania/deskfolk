@@ -55,6 +55,8 @@ export class ApprovalService {
         recipients,
         // The account a reply would leave from is part of what was approved.
         sendingAccount: this.ctx.settings().mailbox.provider === 'none' ? null : this.ctx.settings().mailbox.account,
+        // A chat message goes to everyone in that chat, an e-mail to one contact.
+        chat: this.cases.context(caseId).chat?.id ?? null,
         sources: this.facts.approvedSources(caseId),
         decisions,
         // The same file can say something else once a column's meaning is changed.

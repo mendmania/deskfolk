@@ -73,15 +73,19 @@ function RailItem({ screen, icon, label, badge }: { screen: Screen; icon: ReactN
 function Rail() {
   const t = useT();
   const view = useUi((state) => state.view);
-  const readsInbox = useUi((state) => state.app?.settings.mailbox.provider === 'gmail' && state.app.settings.mailbox.readInbox);
+  const mailbox = useUi((state) => state.app?.settings.mailbox);
+  const readsInbox = mailbox?.provider === 'gmail' && mailbox.readInbox;
+  const readsChat = mailbox?.provider === 'gmail' && mailbox.readChat;
   const inbox = useQuery('inbox.list', {}, ['inbox', 'clients', 'workspace'], { enabled: readsInbox });
+  const chats = useQuery('chat.list', {}, ['inbox', 'clients', 'workspace'], { enabled: readsChat });
+  const unanswered = (readsInbox ? (inbox.data?.items.length ?? 0) : 0) + (readsChat ? (chats.data?.items.filter((item) => !item.answered).length ?? 0) : 0);
   const approvals = useQuery('approvals.list', { pendingOnly: true }, ['approvals']);
   const proposals = useQuery('memory.list', { state: ['proposed'] }, ['memory']);
   return (
     <nav aria-label={t('Main')} className="drag flex w-[84px] shrink-0 flex-col gap-0.5 border-r border-line bg-surface px-1.5 pb-2">
       <div className={isMac ? 'h-11 shrink-0' : 'h-2 shrink-0'} />
       <RailItem screen="home" icon={view === 'office' ? <Building2 /> : <House />} label={view === 'office' ? t('Office') : t('Today')} />
-      {readsInbox ? <RailItem screen="inbox" icon={<InboxIcon />} label={t('Inbox')} badge={inbox.data?.items.length || undefined} /> : null}
+      {readsInbox || readsChat ? <RailItem screen="inbox" icon={<InboxIcon />} label={t('Inbox')} badge={unanswered || undefined} /> : null}
       <RailItem screen="cases" icon={<LayoutList />} label={t('Cases')} />
       <RailItem screen="approvals" icon={<ClipboardCheck />} label={t('Approvals')} badge={approvals.data?.length || undefined} />
       <RailItem screen="clients" icon={<Users />} label={t('Clients')} />

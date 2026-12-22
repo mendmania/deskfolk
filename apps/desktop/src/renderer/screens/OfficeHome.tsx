@@ -57,7 +57,7 @@ function RoomPanel({ room, briefing, assistants, onBack }: { room: RoomId; brief
   const t = useT();
   const go = useUi((state) => state.go);
   const openCapture = useUi((state) => state.openCapture);
-  const readsInbox = useUi((state) => state.app?.settings.mailbox.readInbox ?? false);
+  const readsInbox = useUi((state) => Boolean(state.app?.settings.mailbox.readInbox || state.app?.settings.mailbox.readChat));
   const config = room === 'intake' && readsInbox ? { ...ROOM_SCREEN.intake, screen: 'inbox' as const } : ROOM_SCREEN[room];
   const items = briefing.sections.flatMap((section) => section.items).filter((item) => config.kinds.includes(item.kind));
   const residents = assistants.filter((assistant) => assistant.room === room);

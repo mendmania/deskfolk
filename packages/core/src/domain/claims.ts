@@ -2,6 +2,7 @@ import type { DraftWarning } from '../contracts/domain.ts';
 import { english, phrase, type Tr, type Vars } from '../i18n/index.ts';
 import { extractIdentifiers, normalizeKey } from './matching.ts';
 import { buildIndex, keysIn } from './records.ts';
+import { datesADelivery, datesIn, sameDay, supports } from './statements.ts';
 import { words } from './words.ts';
 
 /**
@@ -33,6 +34,8 @@ export interface ClaimContext {
   openConflictLabels: string[];
   /** With several products, what the evidence says about each one. */
   products?: ProductClaims[];
+  /** What colleagues said and the employee confirmed, word for word. */
+  statements?: string[];
 }
 
 export interface ProductClaims {
@@ -57,9 +60,12 @@ const MONTHS =
   'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|janar|shkurt|mars|prill|maj|qershor|korrik|gusht|shtator|tetor|nëntor|dhjetor';
 const WORD_DATE = new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b|\\b(?:${MONTHS})\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, 'gi');
 
+const DATES = [ISO_DATE, NUMERIC_DATE, WORD_DATE];
+const PATTERNS = { money: MONEY, dates: DATES };
+
 const NEGATION = words(/\b(?:cannot|can't|can not|not|unable|no confirmation|unconfirmed|unknown|nuk|ende nuk|s'kemi|pa konfirmim|nuk kemi)\b/i);
 const DELIVERY_PROMISE = words(
-  /\b(?:will (?:arrive|be delivered|be dispatched|ship|be shipped)|can (?:deliver|ship) (?:all|by|on|the)|we (?:can )?confirm (?:the )?(?:delivery|dispatch)|delivery (?:is |has been )?confirmed|guarantee[ds]?|arrives? (?:by|on)|has (?:been )?(?:shipped|dispatched)|do të (?:arrijë|arrijnë|dorëzohet|dorëzohen|niset|nisen)|konfirmojmë (?:dorëzimin|nisjen)|(?:është|janë) nisur|u nis(?:ën)?\b|dorëzimi (?:është )?(?:i )?konfirmuar)/i,
+  /\b(?:will (?:arrive|be delivered|be dispatched|ship|be shipped)|can (?:deliver|ship) (?:all|by|on|the)|we (?:can )?confirm (?:the )?(?:delivery|dispatch)|delivery (?:is |has been )?confirmed|guarantee[ds]?|arrives? (?:by|on)|has (?:been )?(?:shipped|dispatched)|do të (?:arrijë|arrijnë|mbërrijë|mbërrijnë|dorëzohet|dorëzohen|niset|nisen)|konfirmojmë (?:dorëzimin|nisjen)|(?:është|janë) nisur|u nis(?:ën)?\b|dorëzimi (?:është )?(?:i )?konfirmuar)/i,
 );
 const FULL_AVAILABILITY = words(
   /\b(?:all\s+(?:\d+\s+)?(?:\w+\s+){0,3}(?:are\s+)?(?:available|in stock)|fully in stock|(?:we )?have (?:all|enough)\b.{0,30}\b(?:in stock|available)|të gjitha\b.{0,40}\b(?:në dispozicion|në stok|në gjendje))/i,
@@ -81,13 +87,16 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
     add('unresolved-conflict', 'block', label, phrase('Sources disagree on {what}. Choose which value applies before approving.'), { what: label }, null);
   }
 
+  const statements = context.statements ?? [];
+  const said = statements.join('\n');
   const requested = new Set(context.requestedIdentifiers.map(normalizeKey));
+  const mentioned = new Set(extractIdentifiers(said).map(normalizeKey));
   const foreign = new Set(context.foreignIdentifiers.map(normalizeKey));
   for (const identifier of extractIdentifiers(text)) {
     const key = normalizeKey(identifier);
     if (requested.has(key)) continue;
     if (foreign.has(key)) add('foreign-identifier', 'block', key, phrase('{id} is a different record from the one this case is about.'), { id: identifier }, sentenceAround(text, identifier));
-    else add('foreign-identifier', 'warn', key, phrase("{id} is not part of this case's evidence."), { id: identifier }, sentenceAround(text, identifier));
+    else if (!mentioned.has(key)) add('foreign-identifier', 'warn', key, phrase("{id} is not part of this case's evidence."), { id: identifier }, sentenceAround(text, identifier));
   }
 
   // Identifiers and money are removed before scanning for bare numbers and dates,
@@ -97,7 +106,7 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
     remaining = remaining.replace(new RegExp(identifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' ');
   }
 
-  const allowedAmounts = new Set(context.allowedAmounts);
+  const allowedAmounts = new Set([...context.allowedAmounts, ...amountsIn(said)]);
   remaining = remaining.replace(MONEY, (match, a?: string, b?: string) => {
     const minor = toMinor(a ?? b ?? '');
     // While sources disagree, the amounts are already flagged by the conflict itself.
@@ -118,18 +127,14 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
   }
 
   const allowedDates = new Set(context.allowedDates.map((d) => d.toUpperCase()));
-  const dateHits = [
-    ...(remaining.match(ISO_DATE) ?? []),
-    ...(remaining.match(NUMERIC_DATE) ?? []),
-    ...(remaining.match(WORD_DATE) ?? []),
-  ];
-  for (const hit of dateHits) {
-    if (allowedDates.has(hit.toUpperCase().replace(/\s+/g, ' '))) continue;
+  const datesSaid = datesIn(said, DATES);
+  for (const hit of datesIn(remaining, DATES)) {
+    if (allowedDates.has(hit.toUpperCase().replace(/\s+/g, ' ')) || datesSaid.some((date) => sameDay(date, hit))) continue;
     add('unsupported-date', 'block', hit.toLowerCase(), phrase('The date "{date}" does not come from any source.'), { date: hit.toLowerCase() }, sentenceAround(text, hit));
   }
   remaining = remaining.replace(ISO_DATE, ' ').replace(NUMERIC_DATE, ' ').replace(WORD_DATE, ' ');
 
-  const allowedNumbers = new Set(context.allowedNumbers);
+  const allowedNumbers = new Set([...context.allowedNumbers, ...(said.match(/\d+/g) ?? []).map(Number)]);
   for (const match of remaining.matchAll(/(?<![\d.,])\d{1,9}(?![\d.,]\d)/g)) {
     const value = Number(match[0]);
     if (allowedNumbers.has(value)) continue;
@@ -142,10 +147,12 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
   for (const { sentence, product } of attributed) {
     // A sentence about one product is judged by that product; any other by the case as a whole.
     const { deliveryConfirmed, fullyAvailable } = product ?? context;
-    if (!deliveryConfirmed && DELIVERY_PROMISE.test(sentence) && !NEGATION.test(sentence)) {
+    const several = (context.products?.length ?? 0) > 1;
+    const subject = { identifier: product?.identifier ?? (several || context.requestedIdentifiers.length !== 1 ? null : (context.requestedIdentifiers[0] ?? null)), several };
+    if (!deliveryConfirmed && (DELIVERY_PROMISE.test(sentence) || datesADelivery(sentence, PATTERNS)) && !NEGATION.test(sentence) && !supports(statements, sentence, subject, PATTERNS)) {
       add('unsupported-promise', 'block', `delivery:${sentence}`, phrase('This promises delivery or dispatch, but no source confirms it.'), undefined, sentence);
     }
-    if (!fullyAvailable && FULL_AVAILABILITY.test(sentence) && !NEGATION.test(sentence)) {
+    if (!fullyAvailable && FULL_AVAILABILITY.test(sentence) && !NEGATION.test(sentence) && !supports(statements, sentence, subject, PATTERNS, FULL_AVAILABILITY)) {
       add('unsupported-promise', 'block', `availability:${sentence}`, phrase('This says the full quantity is available, but no stock list confirms it.'), undefined, sentence);
     }
   }
@@ -224,6 +231,10 @@ function checkProductLine({ sentence, product, named, mixed }: AttributedSentenc
     const other = elsewhere(Number(match[0]), (claims) => claims.numbers);
     if (other) add('wrong-product', 'warn', `${product.identifier}:n${match[0]}`, phrase('"{value}" belongs to {other}, not to {product}.'), { value: match[0], other: other.identifier, product: product.identifier }, sentence);
   }
+}
+
+function amountsIn(text: string): number[] {
+  return [...text.matchAll(MONEY)].map((match) => toMinor(match[1] ?? match[2] ?? '')).filter((minor) => minor !== null);
 }
 
 function toMinor(amount: string): number | null {

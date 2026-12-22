@@ -50,6 +50,8 @@ interface UiState {
   clientId: string | null;
   /** The e-mail open in the Inbox. */
   mailId: string | null;
+  /** The Google Chat conversation open in the Inbox. */
+  chatId: string | null;
   room: RoomId | null;
   evidence: EvidenceTarget | null;
   capture: { open: boolean; text: string; clientId: string | null };
@@ -67,6 +69,7 @@ interface UiState {
   openCase(caseId: string | null): void;
   openClient(clientId: string | null): void;
   openMail(mailId: string): void;
+  openChat(chatId: string): void;
   selectRoom(room: RoomId | null): void;
   showEvidence(target: EvidenceTarget | null): void;
   openCapture(text?: string, clientId?: string | null): void;
@@ -90,6 +93,7 @@ export const useUi = create<UiState>((set, get) => ({
   caseDrawer: false,
   clientId: null,
   mailId: null,
+  chatId: null,
   room: null,
   evidence: null,
   capture: { open: false, text: '', clientId: null },
@@ -110,7 +114,8 @@ export const useUi = create<UiState>((set, get) => ({
       return { caseId, screen, caseDrawer: caseId !== null && screen !== 'cases' };
     }),
   openClient: (clientId) => set({ clientId, screen: 'clients', caseDrawer: false }),
-  openMail: (mailId) => set({ mailId, screen: 'inbox', caseDrawer: false }),
+  openMail: (mailId) => set({ mailId, chatId: null, screen: 'inbox', caseDrawer: false }),
+  openChat: (chatId) => set({ chatId, mailId: null, screen: 'inbox', caseDrawer: false }),
   selectRoom: (room) => set({ room }),
   showEvidence: (evidence) => set({ evidence }),
   openCapture: (text, clientId) => set({ capture: { open: true, text: text ?? get().capture.text, clientId: clientId ?? null } }),

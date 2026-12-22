@@ -41,12 +41,15 @@ import { NotFoundError, RuleError, type LogEntry, type NotificationRequest, type
 import { DocumentService } from './documents.ts';
 import { DraftService } from './drafts.ts';
 import { FactStore } from './facts.ts';
+import { ChatService } from './chats.ts';
+import { ColleagueNotes } from './colleague-notes.ts';
 import { InboxService } from './inbox.ts';
 import { IntakeService } from './intake.ts';
 import { MailStore } from './mail-store.ts';
 import { MailboxService } from './mailbox.ts';
 import { MemoryService } from './memory.ts';
 import { GmailMailbox } from '../integrations/gmail.ts';
+import { GoogleChat } from '../integrations/google-chat.ts';
 import { ReminderService } from './reminders.ts';
 import { ResearchService } from './research.ts';
 import { RunQueue } from './runs.ts';
@@ -74,8 +77,8 @@ export interface OfficeOptions {
   runtimeOverride?: AgentRuntime;
   fetch?: FetchLike;
   pdf?: PdfExtractor;
-  /** Access to the employee's mailbox. Provided by the host, which holds the Google sign-in. */
-  mailbox?: { getAccessToken: () => Promise<string>; fetch?: FetchLike; baseUrl?: string };
+  /** Access to the employee's Gmail and Google Chat. Provided by the host, which holds the Google sign-in. */
+  mailbox?: { getAccessToken: () => Promise<string>; fetch?: FetchLike; baseUrl?: string; chatBaseUrl?: string };
   initialProfile?: EmployeeProfile;
   onChange?: (topics: Topic[]) => void;
   onNotify?: (request: NotificationRequest) => void;
@@ -129,6 +132,8 @@ export class Office {
   readonly mail: MailStore;
   readonly mailbox: MailboxService;
   readonly inbox: InboxService;
+  readonly notes: ColleagueNotes;
+  readonly chats: ChatService;
   readonly apiSources: ApiSourceService;
 
   private profileCache!: EmployeeProfile;
@@ -169,7 +174,8 @@ export class Office {
     this.cases = new CaseService(ctx, this.search);
     this.documents = new DocumentService(ctx, this.search, options.pdf ?? extractPdf);
     this.facts = new FactStore(ctx);
-    this.research = new ResearchService(ctx, this.cases, this.documents, this.facts);
+    this.notes = new ColleagueNotes(ctx, this.facts);
+    this.research = new ResearchService(ctx, this.cases, this.documents, this.facts, this.notes);
     this.mail = new MailStore(ctx);
     this.drafts = new DraftService(ctx, this.cases, this.clients, this.facts, this.mail);
     this.approvals = new ApprovalService(ctx, this.cases, this.clients, this.drafts, this.facts);
@@ -197,6 +203,7 @@ export class Office {
       tasks: this.tasks,
       runs: this.runs,
       mail: this.mail,
+      notes: this.notes,
       hasLiveSources: () => this.apiSources.list().some((source) => source.everyMinutes > 0),
       refreshLiveSources: (caseId) => this.apiSources.refreshBeforeReply(caseId),
     });
@@ -215,6 +222,18 @@ export class Office {
       },
       () => (this.settingsCache.mailbox.readInbox && this.settingsCache.mailbox.canRead ? this.gmail() : null),
     );
+    this.chats = new ChatService(
+      ctx,
+      {
+        clients: this.clients,
+        cases: this.cases,
+        workflows: this.workflows,
+        notes: this.notes,
+        readMessage: (text, clientName) => this.intake.readMail(text, clientName),
+        startCase: (request, message) => this.intake.start(request, message),
+      },
+      () => (this.settingsCache.mailbox.readChat && this.settingsCache.mailbox.canReadChat && this.settingsCache.mailbox.userId ? this.googleChat() : null),
+    );
     this.briefing = new BriefingService(ctx, {
       cases: this.cases,
       clients: this.clients,
@@ -224,6 +243,7 @@ export class Office {
       facts: this.facts,
       memory: this.memory,
       inbox: this.inbox,
+      chats: this.chats,
     });
     this.automations = new AutomationService(ctx, {
       briefing: this.briefing,
@@ -266,6 +286,7 @@ export class Office {
     if (behind) void checked.then(() => (this.db.closed ? undefined : this.runScheduled()));
     else this.runScheduled();
     this.runs.pump();
+    this.chats.refreshDue().catch((error: unknown) => console.error('[deskfolk] checking Google Chat failed', error));
     this.apiSources.refreshDue().catch((error: unknown) => console.error('[deskfolk] updating company data failed', error));
   }
 
@@ -372,15 +393,25 @@ export class Office {
     return new GmailMailbox({ getAccessToken: host.getAccessToken, fetch: host.fetch, baseUrl: host.baseUrl });
   }
 
+  private googleChat(): GoogleChat | null {
+    const host = this.options.mailbox;
+    const settings = this.settingsCache.mailbox;
+    if (!host || settings.provider !== 'gmail' || !settings.account) return null;
+    return new GoogleChat({ getAccessToken: host.getAccessToken, fetch: host.fetch, baseUrl: host.chatBaseUrl });
+  }
+
   /**
    * Set only by the host after a successful Google sign-in (or null after
    * disconnecting), with what Google really granted. Re-checks approvals bound
    * to the old account.
    */
-  setMailboxAccount(account: string | null, canRead = false): void {
+  setMailboxAccount(account: string | null, granted: { canRead?: boolean; canReadChat?: boolean; userId?: string | null } = {}): void {
     const before = this.settingsCache.mailbox;
-    this.updateSettings({ mailbox: { ...before, account, canRead: account !== null && canRead } });
+    const canRead = account !== null && granted.canRead === true;
+    const canReadChat = account !== null && granted.canReadChat === true;
+    this.updateSettings({ mailbox: { ...before, account, canRead, canReadChat, userId: account === null ? null : (granted.userId ?? null) } });
     if (account !== before.account || !canRead) this.inbox.clear();
+    if (account !== before.account || !canReadChat) this.chats.clear();
     this.log({
       actor: 'employee',
       kind: account ? 'mailbox.connected' : 'mailbox.disconnected',
@@ -455,6 +486,8 @@ export class Office {
       refusedSources: context.refusedSources ?? [],
       mailboxDraft: this.mailbox.latest(id),
       mails: this.mail.mailsOf(id),
+      chat: context.chat ? { id: context.chat.id, name: context.chat.name, canOpen: context.chat.url !== null } : null,
+      colleagueNotes: this.notes.list(id),
       repliesInConversation: this.replyStaysInConversation(id),
       unreadReply: context.unreadReply?.length ? { count: context.unreadReply.length, unsentDraft: this.workflows.hasUnsentDraft(id) } : null,
       canCopy: this.ctx.db.get("SELECT 1 FROM approvals WHERE caseId = ? AND status = 'approved'", [id]) !== undefined && this.approvals.validApproved(id) !== null,
@@ -491,11 +524,13 @@ export class Office {
         return this.state();
       },
       'settings.update': ({ patch }) => {
-        const reading = this.settingsCache.mailbox.readInbox;
-        const { readInbox } = this.updateSettings(patch).mailbox;
+        const { readInbox: reading, readChat: readingChat } = this.settingsCache.mailbox;
+        const { readInbox, readChat } = this.updateSettings(patch).mailbox;
         // E-mails nobody started on are not kept once reading is switched off.
         if (reading && !readInbox) this.inbox.clear();
         else if (reading !== readInbox) this.emit(['inbox']);
+        if (readingChat && !readChat) this.chats.clear();
+        else if (readingChat !== readChat) this.emit(['inbox']);
         return this.state();
       },
       'policy.describe': () => this.policy.describe().map((row) => ({ ...row, reason: this.tr(row.reason) })),
@@ -582,6 +617,28 @@ export class Office {
         return done;
       },
       'inbox.showHidden': () => this.inbox.showHidden(),
+      'chat.list': () => this.chats.view(),
+      'chat.refresh': () => this.chats.refresh(),
+      'chat.available': () => this.chats.available(),
+      'chat.choose': ({ id, clientId }) => this.chats.choose(id, clientId),
+      'chat.remove': ({ id }) => this.chats.remove(id),
+      'chat.start': ({ id, messageIds, ...options }) => this.chats.start(id, messageIds, options),
+      'chat.addToCase': ({ id, messageIds, caseId }) => this.chats.addToCase(id, messageIds, caseId),
+      'chat.done': ({ id, messageIds }) => {
+        this.chats.done(id, messageIds);
+        return done;
+      },
+      'notes.confirm': ({ id, text, answers }) => {
+        const note = this.notes.confirm(id, text, answers);
+        this.workflows.colleagueNoteDecided(note.caseId, true);
+        return this.notes.get(id);
+      },
+      'notes.reopen': ({ id }) => {
+        const note = this.notes.reopen(id);
+        this.workflows.colleagueNoteDecided(note.caseId, false);
+        return note;
+      },
+      'notes.dismiss': ({ id }) => this.notes.dismiss(id),
       'cases.linkDocument': ({ id, documentId }) => {
         this.documents.link(id, documentId);
         this.workflows.refresh(id, this.tr('A source was added to the case.'));

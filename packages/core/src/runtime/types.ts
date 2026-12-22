@@ -73,12 +73,16 @@ export interface BriefFact {
   /** Language-independent value where one exists, such as "excl" for VAT. */
   value?: string;
   status: 'verified' | 'computed' | 'stated' | 'missing' | 'conflict';
+  /** For something a colleague confirmed: the fact that was missing until then. */
+  answers?: string;
 }
 
 export interface ReplyBrief {
   language: Language;
   tone: Tone;
-  intent: 'quote' | 'order-status' | 'reply-follow-up' | 'follow-up-nudge' | 'general';
+  intent: 'quote' | 'order-status' | 'reply-follow-up' | 'follow-up-nudge' | 'update' | 'general';
+  /** Where the reply will be sent. A chat message has no subject and no signature. */
+  channel: 'email' | 'chat';
   recipientFirstName: string | null;
   senderFirstName: string;
   signature: string;

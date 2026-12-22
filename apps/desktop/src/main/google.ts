@@ -1,10 +1,11 @@
 import { app, shell } from 'electron';
-import { GOOGLE_ENDPOINTS, GoogleAuth, type GoogleEndpoints, type Office } from '@deskfolk/core';
+import { GOOGLE_ENDPOINTS, GoogleAuth, type GoogleEndpoints, type GoogleGrant, type Office } from '@deskfolk/core';
 import { HostError } from './host-error';
 import type { SecretStore } from './secrets';
 
 interface TestEndpoints extends GoogleEndpoints {
   gmail: string;
+  chat?: string;
 }
 
 /**
@@ -58,10 +59,11 @@ export class MailboxConnection {
     return this.auth;
   }
 
-  /** Asks Google to allow reading only when the employee has switched the Inbox on. */
-  async connect(): Promise<{ account: string; canRead: boolean }> {
+  /** Asks Google to allow reading only for what the employee has switched on. */
+  async connect(): Promise<GoogleGrant> {
     if (!(await this.refreshToken.isProtectionAvailable())) throw new HostError('This computer cannot protect secrets right now, so Gmail cannot be connected.');
-    return (await this.current()).connect({ readMail: this.office().state().settings.mailbox.readInbox });
+    const { readInbox, readChat } = this.office().state().settings.mailbox;
+    return (await this.current()).connect({ readMail: readInbox, readChat });
   }
 
   async disconnect(): Promise<void> {

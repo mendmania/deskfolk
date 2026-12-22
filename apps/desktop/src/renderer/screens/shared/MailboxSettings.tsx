@@ -8,7 +8,8 @@ import { Notice, Pill } from '../../ui/feedback';
 
 /**
  * Connects the employee's Gmail so approved replies can be placed there as
- * drafts and, when switched on, clients' e-mails appear in the Inbox. IT enters the company's OAuth client once; the employee signs in
+ * drafts and, when switched on, clients' e-mails and chosen Google Chat
+ * conversations appear in the Inbox. IT enters the company's OAuth client once; the employee signs in
  * with Google in their own browser. Deskfolk never sees the password and never sends.
  */
 export function MailboxSettings() {
@@ -27,9 +28,10 @@ export function MailboxSettings() {
     const state = await run('host.mailboxConnect', {});
     if (state) {
       setApp(state);
-      const refused = state.settings.mailbox.readInbox && !state.settings.mailbox.canRead;
-      toast(refused ? 'error' : 'ok', refused ? t('Gmail is connected, but reading e-mails was not allowed.') : t('Gmail connected'));
-      if (state.settings.mailbox.canRead && state.settings.mailbox.readInbox) void run('inbox.refresh', {});
+      const { readInbox, canRead, readChat, canReadChat } = state.settings.mailbox;
+      const refused = (readInbox && !canRead) || (readChat && !canReadChat);
+      toast(refused ? 'error' : 'ok', refused ? t('Google is connected, but reading was not allowed.') : t('Google connected'));
+      if (canRead && readInbox) void run('inbox.refresh', {});
     }
     status.refetch();
   };
@@ -67,7 +69,21 @@ export function MailboxSettings() {
               </span>
             </span>
           </label>
-          {connected && mailbox.readInbox && !mailbox.canRead ? (
+          <label className="flex items-start gap-3">
+            <Toggle
+              checked={mailbox.readChat}
+              label={t('Show chosen Google Chat conversations in Deskfolk')}
+              onChange={async (next) => {
+                const state = await run('settings.update', { patch: { mailbox: { readChat: next } } });
+                if (state) setApp(state);
+              }}
+            />
+            <span>
+              <span className="font-medium">{t('Show chosen Google Chat conversations in Deskfolk')}</span>
+              <span className="block text-sm text-muted">{t('You choose the chats in the Inbox. Until then none are read. No AI reads a message until you start work on it.')}</span>
+            </span>
+          </label>
+          {connected && ((mailbox.readInbox && !mailbox.canRead) || (mailbox.readChat && !mailbox.canReadChat)) ? (
             <Notice
               tone="attention"
               title={t('Google has not allowed this yet')}
@@ -77,7 +93,7 @@ export function MailboxSettings() {
                 </Button>
               }
             >
-              {t('Sign in once more and tick the permission to view your e-mail. If Google refuses, your Workspace administrator has to allow it first.')}
+              {t('Sign in once more and tick every permission Google shows. If Google refuses, your Workspace administrator has to allow it first.')}
             </Notice>
           ) : null}
 
@@ -93,7 +109,7 @@ export function MailboxSettings() {
                 className="ml-auto"
                 busy={busy === 'host.mailboxDisconnect'}
                 onClick={async () => {
-                  const state = await run('host.mailboxDisconnect', {}, t('Gmail disconnected. Deskfolk no longer has access.'));
+                  const state = await run('host.mailboxDisconnect', {}, t('Google disconnected. Deskfolk no longer has access.'));
                   if (state) setApp(state);
                   status.refetch();
                 }}
@@ -122,11 +138,16 @@ export function MailboxSettings() {
             </div>
           )}
 
-          <Notice tone="info" title={t('What Deskfolk can do in your Gmail')}>
+          <Notice tone="info" title={mailbox.readChat ? t('What Deskfolk can do in your Gmail and Google Chat') : t('What Deskfolk can do in your Gmail')}>
             {t('Google offers no permission that only creates drafts: the permission Deskfolk asks for ("Manage drafts and send emails") also allows sending. Deskfolk only ever creates, replaces and checks drafts. It has no way to send, and its tests check this.')}
             {mailbox.readInbox ? (
               <p className="mt-2">
                 {t('Google’s permission to read covers your whole mailbox. Deskfolk searches it only for your clients’ addresses and the label “Deskfolk”, and keeps nothing about other e-mails.')}
+              </p>
+            ) : null}
+            {mailbox.readChat ? (
+              <p className="mt-2">
+                {t('Google’s permission to read Google Chat covers every chat you are in, private ones too. Deskfolk reads messages only in the chats you choose, and it cannot write in any.')}
               </p>
             ) : null}
           </Notice>

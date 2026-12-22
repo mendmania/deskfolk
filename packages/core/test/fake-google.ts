@@ -32,12 +32,33 @@ export interface Delivery {
   attachments?: string[];
 }
 
+export interface FakeChatPerson {
+  id: string;
+  name: string;
+  email?: string;
+  bot?: boolean;
+}
+
+export interface FakeChat {
+  name: string;
+  spaceType: 'SPACE' | 'GROUP_CHAT' | 'DIRECT_MESSAGE';
+  displayName?: string;
+  externalUserAllowed: boolean;
+  singleUserBotDm?: boolean;
+  members: FakeChatPerson[];
+  messages: { name: string; createTime: string; text: string; thread: string; sender: FakeChatPerson; attachments: string[]; deleted: boolean }[];
+}
+
+/** The employee, as Google Chat knows them: the same number as in the sign-in. */
+export const ME: FakeChatPerson = { id: 'users/123', name: 'Arta Demo', email: 'arta@northline.example' };
+
 /**
- * A stand-in for Google sign-in and the Gmail draft endpoints, on loopback.
+ * A stand-in for Google sign-in, Gmail and Google Chat, on loopback.
  * It implements only what the documentation describes for installed apps
  * (authorization code + PKCE, refresh, revoke), users.drafts
- * create / update / get, and reading messages, threads and labels. Anything
- * under a send path is recorded as a violation.
+ * create / update / get, and reading messages, threads and labels. For Google
+ * Chat it lists spaces, members and messages. Anything under a send path, and
+ * any write to Google Chat, is recorded as a violation.
  */
 export class FakeGoogle {
   account = 'arta@northline.example';
@@ -59,6 +80,13 @@ export class FakeGoogle {
   /** Next read: answer with this status and body. */
   nextRead: { status: number; body: unknown } | null = null;
   pageSize = 500;
+  /** Every chat the employee is in, private ones included. */
+  readonly chats = new Map<string, FakeChat>();
+  chatAllowed = true;
+  /** Next Google Chat answer for a path containing this text. */
+  nextChat: { path: string; status: number; body: unknown } | null = null;
+  /** Runs before Google Chat answers, to change things while a check is under way. */
+  beforeChatAnswer: ((path: string) => void | Promise<void>) | null = null;
   private codes = new Map<string, { challenge: string; redirectUri: string; scope: string }>();
   private accessTokens = new Set<string>();
   private counter = 0;
@@ -69,7 +97,7 @@ export class FakeGoogle {
   }
 
   get endpoints() {
-    return { authorize: `${this.url}/o/oauth2/v2/auth`, token: `${this.url}/token`, revoke: `${this.url}/revoke`, gmail: this.url };
+    return { authorize: `${this.url}/o/oauth2/v2/auth`, token: `${this.url}/token`, revoke: `${this.url}/revoke`, gmail: this.url, chat: this.url };
   }
 
   async start(): Promise<this> {
@@ -81,6 +109,30 @@ export class FakeGoogle {
   async stop(): Promise<void> {
     this.server?.closeAllConnections();
     await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
+  }
+
+  addChat(chat: { displayName?: string; type?: FakeChat['spaceType']; external?: boolean; members?: FakeChatPerson[]; botDm?: boolean }): FakeChat {
+    const stored: FakeChat = {
+      name: `spaces/${this.next('chat-')}`,
+      spaceType: chat.type ?? (chat.displayName ? 'SPACE' : 'DIRECT_MESSAGE'),
+      displayName: chat.displayName,
+      externalUserAllowed: chat.external ?? false,
+      singleUserBotDm: chat.botDm,
+      members: [ME, ...(chat.members ?? [])],
+      messages: [],
+    };
+    this.chats.set(stored.name, stored);
+    return stored;
+  }
+
+  /** Somebody writes in a chat. */
+  say(chat: FakeChat, sender: FakeChatPerson, text: string, options: { minutesAgo?: number; thread?: string; attachments?: string[] } = {}): FakeChat['messages'][number] {
+    const id = this.next('msg-');
+    // Google gives more digits than a millisecond, and leaves out zeros at the end.
+    const time = new Date(Date.now() - (options.minutesAgo ?? 5) * 60_000).toISOString().replace('Z', `${String(this.counter).padStart(3, '0')}Z`);
+    const message = { name: `${chat.name}/messages/${id}`, createTime: time, text, thread: `${chat.name}/threads/${options.thread ?? id}`, sender, attachments: options.attachments ?? [], deleted: false };
+    chat.messages.push(message);
+    return message;
   }
 
   /** The employee deletes a draft in Gmail. */
@@ -184,7 +236,7 @@ export class FakeGoogle {
         const access = this.next('access-');
         this.accessTokens.add(access);
         const claims = Buffer.from(JSON.stringify({ email: this.account, email_verified: true, sub: '123' })).toString('base64url');
-        return json(200, { access_token: access, refresh_token: this.next('refresh-'), id_token: `x.${claims}.y`, expires_in: 3599, scope: issued.scope.split(' ').filter((scope) => this.readingAllowed || !scope.endsWith('gmail.readonly')).join(' ') });
+        return json(200, { access_token: access, refresh_token: this.next('refresh-'), id_token: `x.${claims}.y`, expires_in: 3599, scope: issued.scope.split(' ').filter((scope) => (this.readingAllowed || !scope.endsWith('gmail.readonly')) && (this.chatAllowed || !scope.includes('/auth/chat.'))).join(' ') });
       }
       if (params.get('grant_type') === 'refresh_token') {
         if (this.revoked.has(params.get('refresh_token') ?? '')) return json(400, { error: 'invalid_grant' });
@@ -201,8 +253,16 @@ export class FakeGoogle {
     }
 
     const token = request.headers.authorization?.replace(/^Bearer /, '') ?? '';
-    if (url.pathname.startsWith('/gmail/v1/users/me/') && !this.accessTokens.has(token) && token !== 'static-token') {
+    if (/^\/(?:gmail\/v1\/users\/me|v1\/spaces)/.test(url.pathname) && !this.accessTokens.has(token) && token !== 'static-token') {
       return json(401, { error: { code: 401, message: 'Invalid Credentials' } });
+    }
+
+    if (url.pathname.startsWith('/v1/spaces')) {
+      if (request.method !== 'GET') {
+        this.sendAttempts.push(`${request.method} ${url.pathname}`);
+        return json(500, { error: 'writing is not allowed in this test' });
+      }
+      return this.readChat(url, json);
     }
 
     if (request.method === 'GET' && !url.pathname.includes('/drafts')) return this.read(url, json);
@@ -245,6 +305,51 @@ export class FakeGoogle {
       }
     }
     return json(404, { error: { code: 404, message: 'Not found' } });
+  }
+
+  private async readChat(url: URL, json: (status: number, payload: unknown) => void): Promise<void> {
+    await this.beforeChatAnswer?.(url.pathname);
+    if (this.nextChat && url.pathname.includes(this.nextChat.path)) {
+      const plan = this.nextChat;
+      this.nextChat = null;
+      return json(plan.status, plan.body);
+    }
+    if (!this.chatAllowed) return json(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.', status: 'PERMISSION_DENIED', details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } });
+    const page = <T>(field: string, all: T[], present: (entry: T) => unknown) => {
+      const size = Number(url.searchParams.get('pageSize') ?? 100);
+      const offset = Number(url.searchParams.get('pageToken') ?? 0);
+      const part = all.slice(offset, offset + size);
+      return json(200, { ...(part.length > 0 ? { [field]: part.map(present) } : {}), nextPageToken: offset + size < all.length ? String(offset + size) : '' });
+    };
+    const user = ({ id, name, email, bot }: FakeChatPerson) => ({ name: id, type: bot ? 'BOT' : 'HUMAN', displayName: name, ...(email ? { email } : {}) });
+    if (url.pathname === '/v1/spaces') {
+      return page('spaces', [...this.chats.values()], (chat) => ({
+        name: chat.name,
+        spaceType: chat.spaceType,
+        ...(chat.displayName ? { displayName: chat.displayName } : {}),
+        ...(chat.externalUserAllowed ? { externalUserAllowed: true } : {}),
+        ...(chat.singleUserBotDm ? { singleUserBotDm: true } : {}),
+        ...(chat.messages.length > 0 ? { lastActiveTime: chat.messages.map((message) => message.createTime).sort().at(-1) } : {}),
+        spaceUri: `https://chat.google.com/room/${chat.name.split('/')[1]}?cls=11`,
+      }));
+    }
+    const [, id = '', field] = /^\/v1\/(spaces\/[^/]+)\/(members|messages)$/.exec(url.pathname) ?? [];
+    const chat = this.chats.get(id);
+    if (!chat) return json(404, { error: { code: 404, message: 'Requested entity was not found.', status: 'NOT_FOUND' } });
+    if (field === 'members') return page('memberships', chat.members.filter((member) => !member.bot), (member) => ({ name: `${chat.name}/members/${member.id.split('/')[1]}`, state: 'JOINED', member: user(member) }));
+    const after = /createTime > "([^"]+)"/.exec(url.searchParams.get('filter') ?? '')?.[1];
+    if (!after) return json(400, { error: { code: 400, message: 'A filter was expected.' } });
+    const full = (time: string) => time.replace('Z', '').padEnd(29, '0');
+    const wanted = chat.messages.filter((message) => !message.deleted && full(message.createTime) > full(after)).sort((a, b) => full(a.createTime).localeCompare(full(b.createTime)));
+    return page('messages', wanted, (message) => ({
+      name: message.name,
+      createTime: message.createTime,
+      sender: user(message.sender),
+      ...(message.text ? { text: message.text } : {}),
+      thread: { name: message.thread },
+      space: { name: chat.name },
+      ...(message.attachments.length > 0 ? { attachment: message.attachments.map((contentName) => ({ name: `${message.name}/attachments/1`, contentName })) } : {}),
+    }));
   }
 
   private read(url: URL, json: (status: number, payload: unknown) => void): void {

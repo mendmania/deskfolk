@@ -59,9 +59,10 @@ export function buildPrompt(request: RuntimeRequest): BuiltPrompt {
     case 'compose-reply':
     case 'revise-draft': {
       const { brief } = request;
+      const chat = brief.channel === 'chat';
       const task =
         request.purpose === 'compose-reply'
-          ? 'Task: write a reply email using only data.facts.'
+          ? `Task: write ${chat ? 'a reply for a chat conversation' : 'a reply email'} using only data.facts.`
           : `Task: revise data.currentDraft. Instruction: ${describeInstruction(request.instruction)}. Keep every fact identical to data.facts.`;
       return {
         instructions: [
@@ -71,7 +72,11 @@ export function buildPrompt(request: RuntimeRequest): BuiltPrompt {
           'Use only facts whose status is "verified", "computed" or "stated". For "missing" or "conflict" facts say they are not yet confirmed.',
           'Write amounts exactly as given in data.facts. Do not calculate or round.',
           'Follow every line of data.guidance.',
-          'Output shape: { "subject": string, "body": string }. The body is plain text with blank lines between paragraphs, ending with a closing and the sender name.',
+          `Output shape: { "subject": string, "body": string }. ${
+            chat
+              ? 'The body is a short plain-text chat message with a brief greeting and no closing or signature. The subject is a short title for our own records.'
+              : 'The body is plain text with blank lines between paragraphs, ending with a closing and the sender name.'
+          }`,
         ].join('\n\n'),
         input: JSON.stringify({
           data: {

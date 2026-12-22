@@ -45,7 +45,7 @@ async function inboxOffice(options: { reading?: boolean; client?: boolean; dbPat
   const ctx = createTestOffice({ runtime, dbPath: options.dbPath ?? ':memory:', mailbox: { getAccessToken: async () => 'static-token', baseUrl: google.url } });
   offices.push(ctx.office);
   await run(ctx.office, 'settings.update', { patch: { mailbox: { provider: 'gmail', clientId: 'test-client', readInbox: options.reading ?? true } } });
-  ctx.office.setMailboxAccount('arta@northline.example', options.reading ?? true);
+  ctx.office.setMailboxAccount('arta@northline.example', { canRead: options.reading ?? true });
   for (const name of ['prices.csv', 'stock.csv']) await run(ctx.office, 'demo.importSample', { name });
   const lisi = (await run(ctx.office, 'clients.list')).find((client) => client.name === 'Lisi Studio');
   if (!lisi) throw new Error('The demo workspace has no Lisi Studio.');
@@ -229,7 +229,7 @@ describe('which e-mails Deskfolk looks at', () => {
 
     await run(office, 'settings.update', { patch: { mailbox: { readInbox: true } } });
     await run(office, 'inbox.refresh');
-    office.setMailboxAccount('other@northline.example', true);
+    office.setMailboxAccount('other@northline.example', { canRead: true });
     expect(office.db.all('SELECT * FROM mail_messages')).toEqual([]);
   });
 });
@@ -304,7 +304,7 @@ describe('starting work on an e-mail', () => {
     const ctx = createTestOffice({ runtime: broken, mailbox: { getAccessToken: async () => 'static-token', baseUrl: google.url } });
     offices.push(ctx.office);
     await run(ctx.office, 'settings.update', { patch: { mailbox: { provider: 'gmail', clientId: 'c', readInbox: true } } });
-    ctx.office.setMailboxAccount('arta@northline.example', true);
+    ctx.office.setMailboxAccount('arta@northline.example', { canRead: true });
     google.deliver({ from: MIRA, subject: 'Stands', body: INQUIRY });
     const view = await run(ctx.office, 'inbox.refresh');
     const before = (await run(ctx.office, 'cases.list', {})).length;

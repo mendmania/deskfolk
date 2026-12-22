@@ -53,7 +53,7 @@ async function start(): Promise<void> {
     getClaudeKey: () => claudeKey.get(),
     claudeBaseUrl: claudeAddressOverride(),
     getSourceKey: (id) => new SecretStore(paths.sourceKeyFile(id)).get(),
-    mailbox: { getAccessToken: mailbox.getAccessToken, baseUrl: mailbox.endpoints?.gmail },
+    mailbox: { getAccessToken: mailbox.getAccessToken, baseUrl: mailbox.endpoints?.gmail, chatBaseUrl: mailbox.endpoints?.chat },
     onChange: (topics) => mainWindow?.webContents.send(CHANNEL_CHANGED, topics),
     onNotify: (request) => {
       const state = current.state();

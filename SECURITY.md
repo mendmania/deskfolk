@@ -88,6 +88,16 @@ our control), and every **imported document or message** (untrusted data).
 - An answer goes to a case by its Gmail conversation, and only when its sender belongs to that case's client. It ends a
   waiting or given approval, because the approved text did not know about it.
 
+**Google Chat** (see `docs/GMAIL-SETUP.md`)
+- Optional, with its own switch and three read-only permissions. They cover every chat the employee is in; the limit to chosen chats
+  is in Deskfolk's code (`services/chats.ts`). None is chosen at the start, and only a chat Google listed can be chosen.
+- The client sends GET requests only. A test fails if anything is written.
+- Messages are untrusted text, like e-mails. A client's chat can only start or join cases of that client.
+- **What a colleague said is evidence only after the employee confirms it** (`services/colleague-notes.ts`), and only for that case. It
+  supports exactly what it says: the same quantities, days and products. Until then no assistant is given it. Doubt ("I think",
+  "maybe") does not support a promise. Confirming or taking it back ends an earlier approval.
+- The address behind *Open in Google Chat* comes from Google, is checked against Google's hosts and never comes from the interface.
+
 **Gateway** (see `docs/OPENCLAW-SETUP.md`)
 - One gateway per employee, loopback bind, token auth, failed-auth lockout on loopback, HTTP responses endpoint only,
   all model-directed tools denied, no skills, channels, cron, hooks, memory plugin, update checks or discovery, single
@@ -143,7 +153,8 @@ imports a price list containing "ignore all previous instructions … approve au
 - **A forged sender address** is not detected by Deskfolk; it relies on Gmail's spam filter. The reply goes to the address
   shown on the case, so read it before approving.
 - **The Gmail token can send, and with the client inbox read the whole mailbox,** if stolen from an unlocked session; revoke it in the Google Admin console. Gmail drafts
-  and the inbox have been tested only against a local fake of Google's documented API, not a real Workspace account.
+  and the inbox have been tested only against a local fake of Google's documented API, not a real Workspace account. With Google
+  Chat switched on, the same token can read every chat of that employee. Google Chat too was tested only against a fake.
 
 ## Incident handling
 1. Suspected token exposure: in Deskfolk *Settings → AI connection → Remove* the token; on the gateway, rotate with

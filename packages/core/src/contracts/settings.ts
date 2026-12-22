@@ -58,6 +58,12 @@ export const appSettingsSchema = z.strictObject({
     readInbox: z.boolean(),
     /** Whether Google granted reading at the last sign-in; set by the sign-in, not typed. */
     canRead: z.boolean(),
+    /** Shows the Google Chat conversations the employee has chosen in the Inbox. Off until someone switches it on. */
+    readChat: z.boolean(),
+    /** Whether Google granted reading Google Chat at the last sign-in; set by the sign-in, not typed. */
+    canReadChat: z.boolean(),
+    /** Google's number for the account, which tells the employee's own chat messages apart; set by the sign-in. */
+    userId: z.string().max(100).nullable(),
   }),
 });
 
@@ -86,5 +92,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   demoPacingMs: 0,
   background: { tray: false, startAtLogin: false },
   approvalExpiryDays: 7,
-  mailbox: { provider: 'none', clientId: '', account: null, readInbox: false, canRead: false },
+  mailbox: { provider: 'none', clientId: '', account: null, readInbox: false, canRead: false, readChat: false, canReadChat: false, userId: null },
 };

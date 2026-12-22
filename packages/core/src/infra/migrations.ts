@@ -498,6 +498,57 @@ ALTER TABLE mailbox_drafts ADD COLUMN inConversation INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX mailbox_drafts_thread ON mailbox_drafts (threadId);
 `,
   },
+  {
+    version: 7,
+    name: 'chats',
+    sql: `
+CREATE TABLE chat_spaces (
+  id TEXT PRIMARY KEY,
+  name TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('direct','group','space')),
+  external INTEGER NOT NULL DEFAULT 0,
+  who TEXT NOT NULL CHECK (who IN ('client','colleagues')),
+  clientId TEXT REFERENCES clients(id) ON DELETE CASCADE,
+  url TEXT,
+  handledUntil TEXT NOT NULL,
+  more INTEGER NOT NULL DEFAULT 0,
+  lastError TEXT,
+  chosenAt TEXT NOT NULL,
+  CHECK ((who = 'client') = (clientId IS NOT NULL))
+);
+CREATE TABLE chat_messages (
+  id TEXT PRIMARY KEY,
+  spaceId TEXT NOT NULL REFERENCES chat_spaces(id) ON DELETE CASCADE,
+  googleId TEXT NOT NULL UNIQUE,
+  threadId TEXT,
+  senderName TEXT,
+  senderEmail TEXT,
+  own INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  truncated INTEGER NOT NULL DEFAULT 0,
+  attachments TEXT NOT NULL DEFAULT '[]',
+  sentAt TEXT NOT NULL,
+  handled INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX chat_messages_space ON chat_messages (spaceId, sentAt);
+CREATE TABLE colleague_notes (
+  id TEXT PRIMARY KEY,
+  caseId TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  author TEXT NOT NULL,
+  chatName TEXT,
+  saidAt TEXT NOT NULL,
+  question TEXT,
+  original TEXT NOT NULL,
+  text TEXT NOT NULL,
+  answers TEXT,
+  status TEXT NOT NULL CHECK (status IN ('unconfirmed','confirmed','dismissed')),
+  createdAt TEXT NOT NULL,
+  decidedAt TEXT,
+  usedIn TEXT REFERENCES messages(id) ON DELETE SET NULL
+);
+CREATE INDEX colleague_notes_case ON colleague_notes (caseId, createdAt);
+`,
+  },
 ];
 
 export function currentSchemaVersion(db: Db): number {

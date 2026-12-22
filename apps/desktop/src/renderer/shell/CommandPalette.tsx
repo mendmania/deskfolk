@@ -54,7 +54,7 @@ export function CommandPalette() {
       { id: 'new', label: t('New work'), hint: t('Paste a message or say what you need'), run: () => ui.openCapture() },
       { id: 'office', label: t('Switch to Office view'), hint: '', run: () => { ui.setView('office'); ui.go('home'); } },
       { id: 'queue', label: t('Switch to Queue view'), hint: '', run: () => { ui.setView('queue'); ui.go('home'); } },
-      ...(ui.app?.settings.mailbox.readInbox ? [{ id: 'inbox', label: t('Go to Inbox'), hint: '', run: go('inbox') }] : []),
+      ...(ui.app?.settings.mailbox.readInbox || ui.app?.settings.mailbox.readChat ? [{ id: 'inbox', label: t('Go to Inbox'), hint: '', run: go('inbox') }] : []),
       { id: 'cases', label: t('Go to Cases'), hint: '', run: go('cases') },
       { id: 'approvals', label: t('Go to Approvals'), hint: '', run: go('approvals') },
       { id: 'clients', label: t('Go to Clients'), hint: '', run: go('clients') },

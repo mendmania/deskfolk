@@ -151,7 +151,8 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
             {t('Your assistant prepared version {n} while you were editing. Your text was kept; open History to compare.', { n: sideVersion.versionNo })}
           </p>
         ) : null}
-        <TextInput value={draft.subject} onChange={(event) => draft.change({ subject: event.target.value })} aria-label={t('Subject')} className="font-semibold" />
+        {/* A chat message is copied and sent without a subject. */}
+        {detail.chat ? null : <TextInput value={draft.subject} onChange={(event) => draft.change({ subject: event.target.value })} aria-label={t('Subject')} className="font-semibold" />}
         <TextArea value={draft.body} onChange={(event) => draft.change({ body: event.target.value })} aria-label={t('Message')} rows={12} className="min-h-[220px] text-[0.9375rem]" />
         <div className="flex flex-wrap items-center gap-1.5">
           {draft.dirty ? (

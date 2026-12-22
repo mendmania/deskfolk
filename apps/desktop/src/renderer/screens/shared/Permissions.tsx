@@ -28,6 +28,8 @@ function capabilityName(t: Translate, capability: string): string {
     'access-external-connector': t('Connect to outside systems'),
     'create-external-draft': t('Create drafts in your mailbox'),
     'read-client-email': t('Read e-mails from your clients in Gmail'),
+    'read-chosen-chats': t('Read the Google Chat conversations you chose'),
+    'use-colleague-answer': t('Use what a colleague said in a reply'),
     'send-external-message': t('Send e-mail or messages'),
     'update-external-record': t('Change records in other systems'),
     'delete-files-automatically': t('Delete files automatically'),

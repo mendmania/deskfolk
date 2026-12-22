@@ -89,7 +89,7 @@ test('a client e-mail is read from Gmail, answered in its conversation, and its 
   // The client answers.
   google.deliver({ from: MIRA, subject: 'Re: 50 ST-14 stands for our new office', body: `${fixture('sales/reply.txt')}\n\nOn Mon, Arta <arta@northline.example> wrote:\n> At EUR 18.40 per unit`, threadId: inquiry.threadId, minutesAgo: 1 });
   await page.keyboard.press('Escape');
-  await main.getByRole('button', { name: 'Check Gmail now' }).click();
+  await main.getByRole('button', { name: 'Check now' }).click();
   await rail(page, /^Office/).click();
   await page.getByRole('button', { name: /Mira.*replied|Lisi Studio replied/ }).first().click();
   await expect(workspace.getByText('We can consider a partial shipment.')).toBeInViewport();

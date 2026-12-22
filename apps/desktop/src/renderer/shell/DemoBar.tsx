@@ -17,7 +17,8 @@ export function DemoBar() {
   const sources = useQuery('sources.list', {}, ['documents']);
   const gmail = useUi((state) => state.app?.settings.mailbox.provider === 'gmail' && Boolean(state.app.settings.mailbox.account));
   const readsInbox = useUi((state) => Boolean(state.app?.settings.mailbox.readInbox && state.app.settings.mailbox.canRead));
-  const hosts = [...new Set([...(sources.data ?? []).map((source) => source.host), ...(gmail && readsInbox ? ['Gmail'] : [])])].join(', ');
+  const readsChat = useUi((state) => Boolean(state.app?.settings.mailbox.readChat && state.app.settings.mailbox.canReadChat));
+  const hosts = [...new Set([...(sources.data ?? []).map((source) => source.host), ...(gmail && readsInbox ? ['Gmail'] : []), ...(gmail && readsChat ? ['Google Chat'] : [])])].join(', ');
   const data = hosts ? t('With live data from {hosts}.', { hosts }) : t('Fictional data.');
   const sent = runtime === 'claude' ? t('Text for tasks goes to Claude.') : runtime === 'openclaw' ? t('Text for tasks goes to your AI gateway.') : hosts || gmail ? '' : t('Nothing is sent anywhere.');
   const drafts = gmail ? t('Approved replies go to your Gmail as drafts.') : '';

@@ -1,10 +1,11 @@
 import type { CaseSummary, DraftVersion, Language, Message, Reminder } from '../contracts/domain.ts';
 import { followUpAfter, fromLocal, localString, parseTime, resolveRelativeDate } from '../domain/time.ts';
 import type { ModelLevel } from '../contracts/models.ts';
-import { byProduct, splitFactKey, type QuoteItem } from '../contracts/quote.ts';
+import { byProduct, productKey, splitFactKey, type QuoteItem } from '../contracts/quote.ts';
 import { canMoveCase } from '../domain/case-state.ts';
 import { lookalikes, normalizeKey } from '../domain/matching.ts';
 import { hasBlockingWarnings } from '../domain/claims.ts';
+import { fingerprint } from '../domain/fingerprint.ts';
 import type { BriefFact, Composed, ReplyBrief, ReviseInstruction, Understanding } from '../runtime/types.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
 import { replySubject, sameWording } from '../integrations/mail-message.ts';
@@ -12,6 +13,7 @@ import { newId } from '../infra/ids.ts';
 import type { ApprovalService } from './approvals.ts';
 import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
+import { COLLEAGUE_FACT, type ColleagueNotes } from './colleague-notes.ts';
 import { RuleError, type OfficeContext } from './context.ts';
 import type { DocumentService } from './documents.ts';
 import type { DraftService } from './drafts.ts';
@@ -37,6 +39,7 @@ interface Services {
   tasks: TaskService;
   runs: RunQueue;
   mail: MailStore;
+  notes: ColleagueNotes;
   hasLiveSources: () => boolean;
   refreshLiveSources: (caseId: string) => Promise<void>;
 }
@@ -77,7 +80,7 @@ export class WorkflowService {
       kind: 'prepare-reply',
       assistantId: 'chief-of-staff',
       input: { mode, baseVersionId: base?.id ?? null, level },
-      idempotencyKey: `prepare-reply:${caseId}:${mode}${level ? `:${level}` : ''}:${base?.id ?? 'none'}:${this.s.facts.sourceVersions(caseId).map((v) => v.versionId).join(',')}:${this.s.cases.messages(caseId).length}`,
+      idempotencyKey: `prepare-reply:${caseId}:${mode}${level ? `:${level}` : ''}:${base?.id ?? 'none'}:${this.s.facts.sourceVersions(caseId).map((v) => v.versionId).join(',')}:${this.s.cases.messages(caseId).length}${mode === 'recompose' ? `:${fingerprint(amountsOf(this.s.facts.list(caseId)))}` : ''}`,
     });
     const summary = this.s.cases.get(caseId);
     if (summary.status === 'new') this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a reply'));
@@ -180,10 +183,32 @@ export class WorkflowService {
     this.settle(caseId);
   }
 
+  /**
+   * What a colleague said was confirmed, or taken back. When the client is
+   * still waiting for news, or the case for this one answer, a new message is
+   * prepared.
+   */
+  colleagueNoteDecided(caseId: string, confirmed: boolean): void {
+    const { status } = this.s.cases.get(caseId);
+    this.refresh(caseId, confirmed ? this.ctx.tr('You confirmed what a colleague said.') : this.ctx.tr('What a colleague said is no longer used.'));
+    if (!confirmed || this.unread(caseId).length > 0 || this.s.facts.openConflicts(caseId).length > 0) return;
+    const waitsForClient = status === 'waiting_for_customer' || status === 'follow_up_due';
+    const wasMissing = status === 'waiting_for_information' && !this.s.facts.list(caseId).some((fact) => fact.key === 'shipping_cost' && fact.status === 'missing');
+    if (!waitsForClient && !wasMissing) return;
+    if (waitsForClient) this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('You are writing to the client again.'));
+    this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a reply'), 'employee');
+    this.requestReply(caseId, 'recompose');
+  }
+
   approve(approvalId: string, acknowledged: string[], note: string | null): void {
     const approval = this.s.approvals.approve(approvalId, { acknowledged, note });
-    const contact = this.contactName(approval.caseId);
-    this.s.cases.move(approval.caseId, 'approved_for_copy', contact ? this.ctx.tr('Copy the approved reply into your email to {name}, then confirm you sent it', { name: contact }) : this.ctx.tr('Copy the approved reply into your email, then confirm you sent it'), 'employee');
+    this.s.cases.move(approval.caseId, 'approved_for_copy', this.howToSend(approval.caseId), 'employee');
+  }
+
+  private howToSend(caseId: string): string {
+    const name = this.contactName(caseId);
+    if (this.s.cases.context(caseId).chat) return name ? this.ctx.tr('Copy the approved reply into your chat with {name}, then confirm you sent it', { name }) : this.ctx.tr('Copy the approved reply into Google Chat, then confirm you sent it');
+    return name ? this.ctx.tr('Copy the approved reply into your email to {name}, then confirm you sent it', { name }) : this.ctx.tr('Copy the approved reply into your email, then confirm you sent it');
   }
 
   reject(approvalId: string, note: string | null): void {
@@ -195,7 +220,7 @@ export class WorkflowService {
   }
 
   /** Returns the approved text for copying. Copying is recorded, and is not sending. */
-  copyApproved(caseId: string): { subject: string; body: string } {
+  copyApproved(caseId: string): { subject: string | null; body: string } {
     this.ctx.policy.enforce('copy-approved-draft', { actor: 'employee' });
     const approval = this.s.approvals.validApproved(caseId);
     if (!approval) {
@@ -205,7 +230,8 @@ export class WorkflowService {
     const draft = this.s.drafts.get(approval.draftVersionId);
     this.ctx.log({ caseId, actor: 'employee', kind: 'draft.copied', summary: this.ctx.tr('Copied approved version {n} (not yet confirmed as sent)', { n: draft.versionNo }) });
     this.ctx.emit('activity');
-    return { subject: draft.subject, body: draft.body };
+    // A chat message has no subject.
+    return { subject: this.s.cases.context(caseId).chat ? null : draft.subject, body: draft.body };
   }
 
   /**
@@ -227,16 +253,17 @@ export class WorkflowService {
 
     this.ctx.db.tx(() => {
       if (!already) {
-        this.s.cases.addMessage({
+        const message = this.s.cases.addMessage({
           caseId,
           direction: 'outbound',
-          subject: draft.subject,
+          subject: this.s.cases.context(caseId).chat ? null : draft.subject,
           body: draft.body,
           language: draft.language,
           senderName: this.ctx.profile().employee.displayName,
           sentConfirmedAt: this.ctx.now(),
           draftVersionId: draft.id,
         });
+        this.s.notes.markUsed(caseId, message.id);
         this.ctx.log({ caseId, clientId: summary.clientId, actor: 'employee', kind: 'sent.confirmed', summary: this.ctx.tr('You confirmed sending version {n}', { n: draft.versionNo }) });
       }
       if (options.scheduleFollowUp) reminder = this.scheduleFollowUp(caseId, draft.id, this.ctx.clock.now());
@@ -268,6 +295,7 @@ export class WorkflowService {
         draftVersionId: version?.id ?? null,
         at,
       });
+      this.s.notes.markUsed(caseId, message.id);
       this.ctx.log({
         caseId,
         clientId: summary.clientId,
@@ -320,32 +348,33 @@ export class WorkflowService {
   }
 
   /**
-   * A client's answer arrived by e-mail. It is filed at once, and a reply that
+   * A client's answer arrived by e-mail or chat. It is filed at once, and a reply that
    * was about to be sent is held back, because it was written before this
    * answer. No assistant reads it until the employee asks (answerReply).
    */
-  receiveClientReply(caseId: string, mail: { subject: string; body: string; senderName: string | null; senderEmail: string | null; receivedAt: string; actor: 'employee' | 'system' }): Message {
+  receiveClientReply(caseId: string, mail: { via?: 'email' | 'chat'; subject: string | null; body: string; senderName: string | null; senderEmail: string | null; receivedAt: string; actor: 'employee' | 'system' }): Message {
     const summary = this.s.cases.get(caseId);
     const before = replyContact(this.s.cases, this.s.clients, caseId);
+    const chat = mail.via === 'chat';
     return this.ctx.db.tx(() => {
       const message = this.s.cases.addMessage({
         caseId,
         direction: 'inbound',
         subject: mail.subject,
-        body: mail.body || this.ctx.tr('(This e-mail has no text.)'),
+        body: mail.body || (chat ? this.ctx.tr('(This message has no text.)') : this.ctx.tr('(This e-mail has no text.)')),
         senderName: mail.senderName ?? this.contactName(caseId),
         senderEmail: mail.senderEmail,
         at: this.realTime(caseId, mail.receivedAt),
       });
       const writer = replyContact(this.s.cases, this.s.clients, caseId);
       const name = writer?.id === before?.id ? this.contactName(caseId) : (firstName(mail.senderName) ?? firstName(writer?.name));
-      this.s.cases.patchContext(caseId, { unreadReply: [...this.unread(caseId), message.id], recipientFirstName: name });
+      this.s.cases.patchContext(caseId, { unreadReply: [...this.unread(caseId), message.id], recipientFirstName: name, ...(chat ? {} : { chat: null }) });
       this.ctx.log({
         caseId,
         clientId: summary.clientId,
         actor: mail.actor,
         kind: 'reply.recorded',
-        summary: mail.actor === 'employee' ? this.ctx.tr('Added an e-mail from the client to this case') : this.ctx.tr('The client replied by e-mail'),
+        summary: chat ? this.ctx.tr('Added a Google Chat message from the client to this case') : mail.actor === 'employee' ? this.ctx.tr('Added an e-mail from the client to this case') : this.ctx.tr('The client replied by e-mail'),
       });
       this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('The client replied.'));
       this.s.approvals.withdraw(caseId, this.ctx.tr('The client wrote again.'));
@@ -791,11 +820,12 @@ export class WorkflowService {
     if (conflicts.length > 0) {
       return this.s.cases.move(caseId, 'blocked', this.ctx.tr('Decide {what}: two sources disagree', { what: conflicts[0]?.label ?? this.ctx.tr('which value applies') }));
     }
-    if (!draft) return summary;
+    // A reply that was already sent is not reviewed again.
+    if (!draft || !this.hasUnsentDraft(caseId)) return summary;
     if (this.s.approvals.validApproved(caseId)) {
       return summary.status === 'approved_for_copy'
         ? summary
-        : this.s.cases.move(caseId, 'approved_for_copy', contact ? this.ctx.tr('Copy the approved reply into your email to {name}, then confirm you sent it', { name: contact }) : this.ctx.tr('Copy the approved reply into your email, then confirm you sent it'));
+        : this.s.cases.move(caseId, 'approved_for_copy', this.howToSend(caseId));
     }
     this.s.approvals.request(caseId);
     const needsCheck = hasBlockingWarnings(draft.warnings);
@@ -820,10 +850,16 @@ export class WorkflowService {
     const facts = this.s.facts.list(caseId);
     const request = this.s.cases.messages(caseId).find((m) => m.direction === 'inbound');
     const memories = this.s.memory.retrieveForCase(caseId, summary.clientId, this.ctx.tr('Preparing a reply'));
+    const answers = this.s.notes.factsFor(caseId).answers;
+    const fresh = this.s.notes.fresh(caseId);
+    // The client was answered already and has not written since: this is news, not another answer.
+    const isUpdate = fresh.size > 0 && this.s.cases.messages(caseId).at(-1)?.direction === 'outbound';
 
     const intent: ReplyBrief['intent'] =
       intentOverride ??
-      (context.latestReply
+      (isUpdate
+        ? 'update'
+        : context.latestReply
         ? 'reply-follow-up'
         : summary.workflow === 'quote-reply'
           ? 'quote'
@@ -831,7 +867,10 @@ export class WorkflowService {
             ? 'order-status'
             : 'general');
 
-    const briefFacts: BriefFact[] = facts.map((f) => ({ key: f.key, label: f.label, display: f.display, ...(splitFactKey(f.key).key === 'tax_basis' && f.raw ? { value: f.raw } : {}), status: f.status }));
+    const confirmedByColleague = (key: string) => key.startsWith(COLLEAGUE_FACT);
+    const told = facts.filter((f) => !isUpdate || !confirmedByColleague(f.key) || fresh.has(f.key));
+    // Who said it stays in the office.
+    const briefFacts: BriefFact[] = told.map((f) => ({ key: f.key, label: confirmedByColleague(f.key) ? 'Confirmed by our team' : f.label, ...(answers.has(f.key) ? { answers: answers.get(f.key) } : {}), display: f.display, ...(splitFactKey(f.key).key === 'tax_basis' && f.raw ? { value: f.raw } : {}), status: f.status }));
     const guidance: string[] = [];
     for (const fact of facts) {
       if (fact.status === 'missing' && !['tax_basis', 'changed_items'].includes(splitFactKey(fact.key).key)) guidance.push(`Do not state or imply a value for "${fact.label}". Say it is not yet confirmed.`);
@@ -842,11 +881,22 @@ export class WorkflowService {
       guidance.push('Write one line per product: quantity, product code, unit price and line total. Keep every price, stock figure and date on the line of the product it belongs to, and never put two products in one sentence.');
       guidance.push('If a total is given in data.facts, state it exactly. Otherwise do not state one.');
     }
-    if (has('shortage', (f) => f.raw !== null && f.raw !== '0')) {
-      guidance.push(several ? 'For products with a shortage, do not say the full quantity is available. Offer to check partial delivery and earliest availability for the remainder.' : 'Do not say the full quantity is available. Offer to check partial delivery and earliest availability for the remainder.');
+    const short = facts.filter((f) => splitFactKey(f.key).key === 'shortage' && f.raw !== null && f.raw !== '0');
+    if (short.length > 0) {
+      const dated = new Set(answers.values());
+      const open = short.filter((f) => !dated.has(productKey('confirmed_delivery', splitFactKey(f.key).product)));
+      const offer = 'Offer to check partial delivery and earliest availability for the remainder.';
+      const told = 'Our team has said when the remainder comes, so do not offer to check that.';
+      const next = open.length === short.length ? offer : open.length === 0 ? told : `${offer} Leave out products whose delivery a fact labelled "Confirmed by our team" already answers.`;
+      guidance.push(`${several ? 'For products with a shortage, do' : 'Do'} not say the full quantity is available. ${next}`);
     }
+    if (facts.some((f) => confirmedByColleague(f.key))) {
+      guidance.push('Facts labelled "Confirmed by our team" may be passed on. Give each its own sentence with the same quantities, days and products, no more and no less, and do not mention who confirmed it.');
+    }
+    if (intent === 'update') guidance.push('The client already has an answer to their message. Write a short update with only the facts labelled "Confirmed by our team" and do not repeat the rest.');
     if (has('confirmed_delivery', (f) => f.status === 'missing')) {
-      guidance.push(several && has('confirmed_delivery', (f) => f.status === 'verified') ? 'Give a delivery date only for products whose confirmed delivery date is in data.facts.' : 'Do not give or promise any delivery or dispatch date.');
+      if (facts.some((f) => confirmedByColleague(f.key))) guidance.push('Do not give or promise any delivery or dispatch date other than those in the facts labelled "Confirmed by our team".');
+      else guidance.push(several && has('confirmed_delivery', (f) => f.status === 'verified') ? 'Give a delivery date only for products whose confirmed delivery date is in data.facts.' : 'Do not give or promise any delivery or dispatch date.');
     }
     if (has('tax_basis', (f) => f.status === 'missing')) {
       guidance.push('Do not say whether prices include or exclude VAT.');
@@ -865,11 +915,12 @@ export class WorkflowService {
       recipientFirstName: context.recipientFirstName ?? null,
       senderFirstName: profile.employee.displayName.trim().split(/\s+/)[0] ?? profile.employee.displayName,
       signature: profile.employee.signature,
-      subjectHint: intent === 'follow-up-nudge' ? (request?.subject ?? summary.title) : null,
+      subjectHint: intent === 'follow-up-nudge' || intent === 'update' ? (request?.subject ?? summary.title) : null,
       facts: briefFacts,
       guidance,
       inboundMessage: this.unanswered(caseId),
       memory: memories.map((m) => `${m.category}: ${m.value}`),
+      channel: context.chat ? 'chat' : 'email',
     };
   }
 
@@ -904,7 +955,7 @@ function statusOf(facts: { key: string; status: string }[]): string {
 
 function amountsOf(facts: { key: string; unit: string; raw: string | null; status: string }[]): string {
   return facts
-    .filter((f) => f.unit === 'money' || f.unit === 'count' || f.key.startsWith('record:') || ['item', 'tax_basis'].includes(splitFactKey(f.key).key))
+    .filter((f) => f.unit === 'money' || f.unit === 'count' || f.key.startsWith('record:') || f.key.startsWith(COLLEAGUE_FACT) || ['item', 'tax_basis'].includes(splitFactKey(f.key).key))
     .map((f) => `${f.status}:${f.raw ?? ''}`)
     .join('|');
 }

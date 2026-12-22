@@ -172,7 +172,7 @@ packages/core/           everything that is not presentation or host
   src/services/          use cases: cases, documents, research, drafts, approvals, reminders, memory, …
   src/runtime/           AgentRuntime: ClaudeRuntime, OpenClawRuntime, DemoRuntime
   src/documents/         CSV, XLSX, JSON, PDF and text readers
-  src/integrations/      Gmail drafts and client inbox, read-only company systems
+  src/integrations/      Gmail drafts and client inbox, Google Chat, read-only company systems
   src/infra/             SQLite wrapper, migrations, clock, ids
   src/tools/             administrator CLIs (launched from tools/)
   test/                  unit and integration tests; fake Claude, OpenClaw, Google and dashboard servers
@@ -196,7 +196,7 @@ docs/                    product, architecture, deployment, security and employe
 
 [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) ·
 [Decisions](docs/DECISIONS.md) · [Status](STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
-[Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail setup](docs/GMAIL-SETUP.md) · [Connecting a company system](docs/API-SOURCES.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
+[Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail and Google Chat setup](docs/GMAIL-SETUP.md) · [Connecting a company system](docs/API-SOURCES.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
 [Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
 [Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
 [VPS migration](docs/VPS-MIGRATION.md)

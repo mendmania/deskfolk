@@ -26,6 +26,27 @@ export const GMAIL_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth
  */
 export const GMAIL_READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 
+/**
+ * Asked for only when Google Chat is switched on: the messages, the list of
+ * chats, and who is in a direct chat (it has no name of its own). They cover
+ * every chat the employee is in, so reading only the chosen ones is enforced
+ * by Deskfolk's code (see ChatService).
+ */
+export const CHAT_READ_SCOPES = [
+  'https://www.googleapis.com/auth/chat.messages.readonly',
+  'https://www.googleapis.com/auth/chat.spaces.readonly',
+  'https://www.googleapis.com/auth/chat.memberships.readonly',
+];
+
+/** Who signed in, and what Google really granted. The employee or an administrator may refuse a part. */
+export interface GoogleGrant {
+  account: string;
+  /** Google's number for this person, which is also how Google Chat names them. */
+  userId: string | null;
+  canRead: boolean;
+  canReadChat: boolean;
+}
+
 export interface GoogleAuthConfig {
   clientId: string;
   /** Desktop clients' secrets are not confidential per Google, but are still kept out of files. */
@@ -45,9 +66,9 @@ export interface GoogleAuthDependencies {
 
 const CALLBACK_PAGE = (ok: boolean) => `<!doctype html><meta charset="utf-8"><title>Deskfolk</title>
 <body style="font:16px system-ui;margin:15vh auto;max-width:34em;color:#1c2a2b">
-<h1 style="font-size:20px">${ok ? 'Deskfolk is connected to Gmail.' : 'Deskfolk was not connected.'}</h1>
+<h1 style="font-size:20px">${ok ? 'Deskfolk is connected to Google.' : 'Deskfolk was not connected.'}</h1>
 <p>${ok ? 'You can close this tab and return to Deskfolk.' : 'You can close this tab and try again from Deskfolk.'}</p>
-<p lang="sq" style="color:#56655f">${ok ? 'Deskfolk u lidh me Gmail. Mund ta mbyllni këtë skedë.' : 'Deskfolk nuk u lidh. Mbyllni këtë skedë dhe provoni sërish.'}</p></body>`;
+<p lang="sq" style="color:#56655f">${ok ? 'Deskfolk u lidh me Google. Mund ta mbyllni këtë skedë.' : 'Deskfolk nuk u lidh. Mbyllni këtë skedë dhe provoni sërish.'}</p></body>`;
 
 /**
  * Google sign-in for a desktop app: system browser, loopback redirect to
@@ -68,8 +89,8 @@ export class GoogleAuth {
     this.endpoints = config.endpoints ?? GOOGLE_ENDPOINTS;
   }
 
-  /** Runs the sign-in. `canRead` says whether Google really granted reading, which the employee or an administrator may refuse. */
-  async connect(options: { readMail?: boolean } = {}): Promise<{ account: string; canRead: boolean }> {
+  /** Runs the sign-in, asking only for what is switched on. */
+  async connect(options: { readMail?: boolean; readChat?: boolean } = {}): Promise<GoogleGrant> {
     if (!this.config.clientId) throw new RuntimeError('misconfigured', 'Ask IT to enter the Google OAuth client ID in Settings first.');
     const verifier = randomBytes(48).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -81,7 +102,7 @@ export class GoogleAuth {
         client_id: this.config.clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: [...GMAIL_SCOPES, ...(options.readMail ? [GMAIL_READ_SCOPE] : [])].join(' '),
+        scope: [...GMAIL_SCOPES, ...(options.readMail ? [GMAIL_READ_SCOPE] : []), ...(options.readChat ? CHAT_READ_SCOPES : [])].join(' '),
         code_challenge: challenge,
         code_challenge_method: 'S256',
         state,
@@ -97,11 +118,18 @@ export class GoogleAuth {
         redirect_uri: redirectUri,
       });
       if (!tokens.refresh_token) throw new RuntimeError('failed', 'Google did not grant lasting access. Try connecting again.');
-      const account = emailFromIdToken(tokens.id_token);
+      const { account, userId } = identityFrom(tokens.id_token);
       if (!account) throw new RuntimeError('failed', 'Google did not say which account signed in. Try connecting again.');
       await this.deps.saveRefreshToken(tokens.refresh_token);
       this.remember(tokens);
-      return { account, canRead: Boolean(options.readMail) && (tokens.scope ?? '').split(' ').includes(GMAIL_READ_SCOPE) };
+      const granted = (tokens.scope ?? '').split(' ');
+      return {
+        account,
+        userId,
+        canRead: Boolean(options.readMail) && granted.includes(GMAIL_READ_SCOPE),
+        // Without the employee's own number their messages could not be told apart from other people's.
+        canReadChat: Boolean(options.readChat) && userId !== null && CHAT_READ_SCOPES.every((scope) => granted.includes(scope)),
+      };
     } finally {
       server.close();
     }
@@ -202,14 +230,16 @@ export class GoogleAuth {
   }
 }
 
-/** The `email` claim of an ID token received directly from Google's token endpoint over TLS. */
-function emailFromIdToken(idToken: string | undefined): string | null {
+/** Who signed in, from an ID token received directly from Google's token endpoint over TLS. */
+function identityFrom(idToken: string | undefined): { account: string | null; userId: string | null } {
+  const nobody = { account: null, userId: null };
   const payload = idToken?.split('.')[1];
-  if (!payload) return null;
+  if (!payload) return nobody;
   try {
-    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { email?: unknown; email_verified?: unknown };
-    return typeof claims.email === 'string' && claims.email_verified !== false ? claims.email : null;
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { email?: unknown; email_verified?: unknown; sub?: unknown };
+    if (typeof claims.email !== 'string' || claims.email_verified === false) return nobody;
+    return { account: claims.email, userId: typeof claims.sub === 'string' && claims.sub !== '' ? claims.sub : null };
   } catch {
-    return null;
+    return nobody;
   }
 }

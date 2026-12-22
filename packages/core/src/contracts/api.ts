@@ -10,6 +10,7 @@ import {
   type ActivityEvent,
   type Approval,
   type AssistantView,
+  type AvailableChat,
   type Automation,
   type Briefing,
   type CaptureAnalysis,
@@ -17,6 +18,8 @@ import {
   type CaseSummary,
   type Client,
   type ClientBriefing,
+  type ChatView,
+  type ColleagueNote,
   type Contact,
   type DocumentContent,
   type DocumentSummary,
@@ -50,6 +53,9 @@ import { appSettingsSchema, type AppSettings } from './settings.ts';
 const id = z.string().min(1).max(64);
 const text = (max: number) => z.string().max(max);
 const none = z.strictObject({});
+/** Google's name for a chat. */
+const chatId = z.string().regex(/^spaces\/[A-Za-z0-9_-]{1,120}$/);
+const chatMessages = z.array(id).min(1).max(300);
 const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const language = z.enum(['en', 'sq']);
@@ -73,7 +79,7 @@ const settingsPatch = appSettingsSchema
     notifications: appSettingsSchema.shape.notifications.partial().optional(),
     background: appSettingsSchema.shape.background.partial().optional(),
     // The connected account is set only by the Google sign-in itself, never through settings.
-    mailbox: appSettingsSchema.shape.mailbox.omit({ account: true, canRead: true }).partial().optional(),
+    mailbox: appSettingsSchema.shape.mailbox.omit({ account: true, canRead: true, canReadChat: true, userId: true }).partial().optional(),
   })
   .strict();
 
@@ -128,6 +134,17 @@ export const API = {
   'inbox.addToCase': z.strictObject({ id, caseId: id }),
   'inbox.hide': z.strictObject({ id }),
   'inbox.showHidden': none,
+  'chat.list': none,
+  'chat.refresh': none,
+  'chat.available': none,
+  'chat.choose': z.strictObject({ id: chatId, clientId: id.nullable() }),
+  'chat.remove': z.strictObject({ id: chatId }),
+  'chat.start': z.strictObject({ id: chatId, messageIds: chatMessages, workflow: z.enum(['quote-reply', 'order-status-reply', 'general-reply']).optional() }),
+  'chat.addToCase': z.strictObject({ id: chatId, messageIds: chatMessages, caseId: id }),
+  'chat.done': z.strictObject({ id: chatId, messageIds: chatMessages }),
+  'notes.confirm': z.strictObject({ id, text: text(2000).min(1), answers: text(200).nullable() }),
+  'notes.reopen': z.strictObject({ id }),
+  'notes.dismiss': z.strictObject({ id }),
   'cases.linkDocument': z.strictObject({ id, documentId: id }),
   'cases.unlinkDocument': z.strictObject({ id, documentId: id }),
   'mailbox.placeDraft': z.strictObject({ caseId: id }),
@@ -262,7 +279,7 @@ export interface ApiOutputs {
   'cases.saveDraft': DraftVersion;
   'cases.restoreDraft': DraftVersion;
   'cases.resolveConflict': null;
-  'cases.copyApproved': { subject: string; body: string };
+  'cases.copyApproved': { subject: string | null; body: string };
   'cases.confirmSent': { reminder: Reminder | null };
   'cases.recordReply': null;
   'cases.answerReply': null;
@@ -272,6 +289,17 @@ export interface ApiOutputs {
   'inbox.addToCase': CaseSummary;
   'inbox.hide': null;
   'inbox.showHidden': InboxView;
+  'chat.list': ChatView;
+  'chat.refresh': ChatView;
+  'chat.available': { chats: AvailableChat[]; complete: boolean };
+  'chat.choose': ChatView;
+  'chat.remove': ChatView;
+  'chat.start': CaseSummary;
+  'chat.addToCase': CaseSummary;
+  'chat.done': null;
+  'notes.confirm': ColleagueNote;
+  'notes.reopen': ColleagueNote;
+  'notes.dismiss': ColleagueNote;
   'cases.linkDocument': null;
   'cases.unlinkDocument': null;
   'mailbox.placeDraft': MailboxDraft;
@@ -364,6 +392,7 @@ export const HOST_API = {
   'host.mailboxStatus': none,
   'host.mailboxSetClientSecret': z.strictObject({ secret: z.string().max(200) }),
   'host.openMailbox': z.strictObject({ messageId: z.string().max(260).optional() }),
+  'host.openChat': z.strictObject({ id: chatId }),
 } as const;
 
 export type HostName = keyof typeof HOST_API;
@@ -389,7 +418,7 @@ export interface HostOutputs {
   'host.importDocuments': { imported: DocumentSummary[]; rejected: { filename: string; reason: string }[]; cancelled: boolean };
   'host.importProfile': { cancelled: true } | { cancelled: false; ok: true; profile: EmployeeProfile } | { cancelled: false; ok: false; issues: ProfileIssue[] };
   'host.exportProfile': { cancelled: boolean; path: string | null };
-  'host.copyApproved': { subject: string; body: string };
+  'host.copyApproved': { subject: string | null; body: string };
   'host.enrollGatewayToken': { stored: boolean };
   'host.clearGatewayToken': { stored: boolean };
   'host.gatewayTokenStatus': { stored: boolean; secureStorageAvailable: boolean };
@@ -413,6 +442,7 @@ export interface HostOutputs {
   'host.mailboxStatus': { connected: boolean; account: string | null; clientSecretStored: boolean; secureStorageAvailable: boolean };
   'host.mailboxSetClientSecret': { stored: boolean };
   'host.openMailbox': null;
+  'host.openChat': null;
 }
 
 export type HostOutput<K extends HostName> = HostOutputs[K];

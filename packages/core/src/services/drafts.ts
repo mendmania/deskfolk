@@ -6,6 +6,7 @@ import { newId } from '../infra/ids.ts';
 import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import { NotFoundError, RuleError, type OfficeContext } from './context.ts';
+import { COLLEAGUE_FACT } from './colleague-notes.ts';
 import type { FactStore } from './facts.ts';
 import type { MailStore } from './mail-store.ts';
 
@@ -125,12 +126,13 @@ taxBasis: taxBasisOf(facts),
       products: products.length > 1 ? products.map(claimsOf) : undefined,
       allowedDates: supported.filter((f) => f.unit === 'date' && f.raw !== null).flatMap((f) => dateRenderings(f.raw ?? '')),
       openConflictLabels: this.facts.openConflicts(caseId).map((c) => c.label),
+      statements: facts.filter((f) => f.key.startsWith(COLLEAGUE_FACT)).map((f) => f.display),
     };
   }
 
   check(caseId: string, draft: { subject: string; body: string }): DraftWarning[] {
-    // "Re: 50 stands by Friday" repeats the client's own words; it is not a promise.
-    const subject = this.mail.conversationFor(caseId, draft.subject) ? '' : draft.subject;
+    // "Re: 50 stands by Friday" repeats the client's own words; it is not a promise. A chat message is sent without a subject.
+    const subject = this.cases.context(caseId).chat || this.mail.conversationFor(caseId, draft.subject) ? '' : draft.subject;
     return checkDraft({ subject, body: draft.body }, this.claimContext(caseId), this.ctx.tr);
   }
 

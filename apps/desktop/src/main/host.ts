@@ -103,7 +103,8 @@ export function createHost(context: HostContext) {
     'host.copyApproved': async ({ caseId }) => {
       const copied = await office.execute('cases.copyApproved', { id: caseId });
       if (!copied.ok) throw new HostError(copied.error.message, true);
-      clipboard.writeText(`${copied.value.subject}\n\n${copied.value.body}`);
+      const { subject, body } = copied.value;
+      clipboard.writeText(subject === null ? body : `${subject}\n\n${body}`);
       return copied.value;
     },
 
@@ -205,8 +206,8 @@ export function createHost(context: HostContext) {
     },
 
     'host.mailboxConnect': async () => {
-      const { account, canRead } = await context.mailbox.connect();
-      office.setMailboxAccount(account, canRead);
+      const { account, ...granted } = await context.mailbox.connect();
+      office.setMailboxAccount(account, granted);
       return office.state();
     },
     'host.mailboxDisconnect': async () => {
@@ -231,6 +232,14 @@ export function createHost(context: HostContext) {
       // One message, or the drafts folder, of the connected account in the employee's browser.
       const place = messageId ? `search/${encodeURIComponent(`rfc822msgid:${messageId.replace(/^<|>$/g, '')}`)}` : 'drafts';
       await shell.openExternal(`https://mail.google.com/mail/?authuser=${encodeURIComponent(account ?? '')}#${place}`);
+      return null;
+    },
+
+    'host.openChat': async ({ id }) => {
+      // The address comes from Google and was checked when it was stored, not from the interface.
+      const address = office.chats.addressOf(id);
+      if (!address) throw new HostError('Open Google Chat yourself: Deskfolk has no address for this chat.');
+      await shell.openExternal(address);
       return null;
     },
 

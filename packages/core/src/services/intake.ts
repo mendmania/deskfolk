@@ -47,7 +47,8 @@ export interface ReceivedMail {
   understanding: Understanding;
   senderName: string | null;
   senderEmail: string | null;
-  subject: string;
+  /** Chat messages have none. */
+  subject: string | null;
   receivedAt: string;
 }
 

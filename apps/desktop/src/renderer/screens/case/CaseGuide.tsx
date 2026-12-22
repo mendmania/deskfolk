@@ -24,7 +24,18 @@ export function stageOf(detail: CaseDetail): Stage | null {
   return status === 'waiting_for_information' ? 'missing' : 'preparing';
 }
 
-function explain(t: Translate, stage: Stage, detail: CaseDetail, gmail: 'none' | 'drafts' | 'inbox'): string {
+/** What colleagues said that the employee has not decided on. */
+export function waitingNotes(detail: CaseDetail): number {
+  return detail.colleagueNotes.filter((note) => note.status === 'unconfirmed').length;
+}
+
+interface Channels {
+  gmail: 'none' | 'drafts' | 'inbox';
+  /** New messages of this client's chat appear in the Inbox. */
+  readsChat: boolean;
+}
+
+function explain(t: Translate, stage: Stage, detail: CaseDetail, { gmail, readsChat }: Channels): string {
   switch (stage) {
     case 'preparing':
       return detail.runs.some((run) => run.status === 'running' || run.status === 'queued')
@@ -41,10 +52,12 @@ function explain(t: Translate, stage: Stage, detail: CaseDetail, gmail: 'none' |
         ? t('The reply below has points marked “Check”. Look them up yourself, tick them, then click “Approve this version”.')
         : t('Your assistants wrote the reply below. Read it and change what you like, then click “Approve this version”. That does not send it.');
     case 'send':
+      if (detail.chat) return t('Deskfolk cannot send messages. Copy the reply, paste it into Google Chat and send it there, then come back and click “I sent it”.');
       return gmail === 'none'
         ? t('Deskfolk cannot send e-mails. Copy the reply, send it from your own e-mail, then come back and click “I sent it”.')
         : t('Deskfolk cannot send e-mails. Put the reply in Gmail as a draft and press Send there.');
     case 'wait':
+      if (detail.chat && readsChat) return t('Nothing to do now. When the client writes in Google Chat, the message appears in your Inbox. You will be reminded if none comes.');
       return gmail === 'inbox'
         ? t('Nothing to do now. The client’s answer will appear here, and you will be reminded if none comes.')
         : t('Nothing to do now. When the client answers, click “Record client reply” and paste the answer.');
@@ -59,6 +72,8 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
   const mailbox = useUi((state) => state.app?.settings.mailbox);
   const connected = mailbox?.provider === 'gmail' && Boolean(mailbox.account);
   const gmail = !connected ? 'none' : mailbox?.readInbox && mailbox.canRead ? 'inbox' : 'drafts';
+  const readsChat = Boolean(connected && mailbox?.readChat && mailbox.canReadChat);
+  const notes = stage === 'preparing' ? 0 : waitingNotes(detail);
   const steps = [t('Assistants write'), t('You check'), t('You send'), t('Client answers')];
   const current = STEP_OF[stage];
   return (
@@ -83,7 +98,8 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
           <span>{detail.summary.nextAction}</span>
         </p>
       ) : null}
-      <p className={`max-w-[72ch] text-muted ${showAction && detail.summary.nextAction ? 'mt-0.5 pl-6' : 'mt-2'}`}>{explain(t, stage, detail, gmail)}</p>
+      <p className={`max-w-[72ch] text-muted ${showAction && detail.summary.nextAction ? 'mt-0.5 pl-6' : 'mt-2'}`}>{explain(t, stage, detail, { gmail, readsChat })}</p>
+      {notes > 0 ? <p className="mt-1.5 pl-6 font-medium text-attention">{t('A colleague’s answer waits for you below. It is not in the reply until you say so.')}</p> : null}
     </div>
   );
 }

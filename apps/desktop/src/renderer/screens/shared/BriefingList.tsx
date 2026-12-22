@@ -23,10 +23,12 @@ const ICONS: Record<BriefingItem['kind'], ReactNode> = {
 export function BriefingRow({ item }: { item: BriefingItem }) {
   const openCase = useUi((state) => state.openCase);
   const openMail = useUi((state) => state.openMail);
+  const openChat = useUi((state) => state.openChat);
   const go = useUi((state) => state.go);
   const open = () => {
     if (item.caseId) openCase(item.caseId);
     else if (item.mailId) openMail(item.mailId);
+    else if (item.chatId) openChat(item.chatId);
     else go('calendar');
   };
   return (
@@ -57,7 +59,7 @@ export function BriefingSections({ briefing, only }: { briefing: Briefing; only?
           </h3>
           <ul>
             {section.items.map((item, index) => (
-              <BriefingRow key={`${item.kind}-${item.caseId ?? item.reminderId ?? item.taskId ?? item.mailId ?? index}-${index}`} item={item} />
+              <BriefingRow key={`${item.kind}-${item.caseId ?? item.reminderId ?? item.taskId ?? item.mailId ?? item.chatId ?? index}-${index}`} item={item} />
             ))}
           </ul>
         </section>

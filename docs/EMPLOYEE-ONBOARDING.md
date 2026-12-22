@@ -45,6 +45,8 @@ by e-mail or chat.
 5. Permissions: read through "who decides what" together.
    If the client inbox will be used (`docs/GMAIL-SETUP.md`), say clearly that Google's permission covers the whole mailbox, while
    Deskfolk looks only for clients' addresses and the label "Deskfolk". It is the employee's choice to switch it on.
+   The same goes for Google Chat: the permission covers every chat they are in, private ones too, while Deskfolk reads only the chats
+   they choose. Choose the first chats together.
 6. Notifications and background mode. Recommend *Keep running in the background* so reminders still appear.
 
 ## 7. Connect AI

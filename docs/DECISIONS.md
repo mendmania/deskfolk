@@ -201,3 +201,21 @@ reply was below the fold, and approving changed almost nothing on screen. Now:
   list and notifications.
 - **A question about Deskfolk is not a case.** "Can you send e-mails for me?" and "help" are answered by fixed text, without
   AI (`domain/app-help.ts`). Wording that sounds like a client is left alone, and one click still turns it into a reply.
+
+### D32 — Google Chat: chosen chats only, and a colleague's word counts once the employee confirms it
+Much of what a reply needs is said in chat, by clients and above all by colleagues ("the other 18 arrive on 4 January"). Google's
+permission covers every chat, so the employee picks them one by one, and says for each whether it is a client's or the team's.
+- **No guessing who a chat belongs to.** Names in chats are free text. The employee's choice decides which cases a message can join.
+- **A colleague's message is not evidence by itself.** It may be a guess, about another order, or meant for the team only. The employee
+  sees it word for word, corrects it, says what it answers, and only then it becomes a fact of that one case.
+- **It supports exactly what it says** (`domain/statements.ts`): same quantities, days and products. "The other 18 arrive on 4
+  January" does not allow "all 50 arrive on 4 January". Words such as "tomorrow" are pointed out, because the client reads them later.
+- **After the client was answered, a new fact becomes a short update,** not the whole quote again.
+- **Copy, not send.** Writing in Google Chat would need another permission and has no draft step, so there would be nothing for the
+  employee to check in place. The reply is copied without a subject, and *I sent it* stays the only proof of sending.
+- **No desktop notification for a chat message.** Google Chat already sends one.
+
+### D33 — Any dated arrival is a delivery promise
+The draft check knew "delivery on Friday" but not "50 copë do të mbërrijnë më 4 janar", "Malli vjen të premten" or "They will reach
+you on Monday". Now a sentence that says goods arrive, come, leave or ship on a day needs evidence for that day, in English and
+Albanian. An "if" or "when" elsewhere in the sentence no longer excuses it.

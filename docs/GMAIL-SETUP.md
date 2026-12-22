@@ -1,12 +1,14 @@
-# Gmail: drafts and client inbox — setup for IT
+# Google: Gmail and Google Chat — setup for IT
 
-Two features, switched on separately in *Settings → Email*. Deskfolk never sends. This guide is for the Google Workspace
+Three features, switched on separately in *Settings → Email*. Deskfolk never sends. This guide is for the Google Workspace
 administrator.
 - **Drafts:** an **approved** reply is put into the employee's own Gmail as a draft. The employee checks it and presses Send
   there.
 - **Client inbox** (optional, needs one more permission): clients' e-mails appear in Deskfolk, so nobody has to paste them.
+- **Google Chat** (optional, needs three more permissions): new messages from chats the employee chooses appear in the same Inbox.
 
-Verified against Google's documentation in December 2026 (notes in `docs/research/google-gmail-notes.md`). Not yet
+Verified against Google's documentation in December 2026 (notes in `docs/research/google-gmail-notes.md` and
+`docs/research/google-chat-notes.md`). Not yet
 tried with a real Workspace account: do the test at the end before handing it to employees.
 
 ## What the employee gets
@@ -24,12 +26,23 @@ With *Show my clients' e-mails in Deskfolk* switched on as well:
 7. When the employee has sent the reply from Gmail, Deskfolk records the text that was really sent and sets the reminder. *I
    sent it* is only needed for replies sent another way.
 
+With *Show chosen Google Chat conversations in Deskfolk* switched on:
+8. **Inbox → Choose chats** lists the names of the employee's chats. None is read until the employee shows it, either as the chat
+   of one client or as a chat with colleagues. A newly chosen chat starts with its last three days.
+9. **A client's messages:** *Start* opens a case, or *Add to this case* adds them to one that is open. The approved reply is copied
+   and pasted into Google Chat by the employee, who then clicks *I sent it*.
+10. **A colleague's message** can only be added to a case. There the employee reads it, corrects it if needed, and clicks *Use in the
+    reply* or *Do not use*. Until then it is not in the reply and no AI has read it.
+
 ## What access Deskfolk asks for, and why it is more than it needs
 | Scope | Why |
 |---|---|
 | `openid`, `email` | To show which account is connected and bind approvals to it. |
 | `https://www.googleapis.com/auth/gmail.compose` | Creating and updating drafts. |
 | `https://www.googleapis.com/auth/gmail.readonly` | Only if the client inbox is switched on: finding and reading clients' e-mails. |
+| `https://www.googleapis.com/auth/chat.spaces.readonly` | Only if Google Chat is switched on: listing the employee's chats to choose from. |
+| `https://www.googleapis.com/auth/chat.memberships.readonly` | Only if Google Chat is switched on: naming direct messages, which have no name of their own. |
+| `https://www.googleapis.com/auth/chat.messages.readonly` | Only if Google Chat is switched on: reading messages in the chosen chats. |
 
 Google has **no draft-only permission**. Creating a draft requires `gmail.compose`, `gmail.modify` or full
 `mail.google.com`; Deskfolk asks for the smallest, `gmail.compose`, which Google describes as *"Manage drafts and send
@@ -55,18 +68,32 @@ employee. The limits below are in Deskfolk's code and tests, not at Google. Tell
 - Nothing changes in Gmail: e-mails are not marked as read, moved, labelled or deleted.
 - Switching the inbox off deletes the e-mails that were waiting in it. The Google permission itself ends with *Disconnect*.
 
-Gmail is checked about every three minutes, only while Deskfolk is running, and not while automations are paused.
+### Google Chat: the permission covers every chat
+Google has **no permission for "only these chats"**. The token **could** read every chat the employee is in, private ones too. Tell
+employees this before they switch it on. The limits below are in Deskfolk's code and tests:
+- Messages are requested only from chats the employee chose, at most 20. For all other chats Deskfolk sees the name, the kind and
+  the members' names, to show the list. It does not store them.
+- Messages by apps are ignored. The employee's own messages are kept only as context beside an answer.
+- Attachments are named but never downloaded, and links are not opened.
+- Waiting messages are stored in the workspace on this computer. They follow edits and deletions in Google Chat until they are
+  used. *Do not show* deletes the ones still waiting; what is already in a case stays there.
+- **Deskfolk cannot write in Google Chat:** the scopes are read-only, and the client has no write operation.
+- A colleague's name is not sent to the AI, and the reply does not mention who confirmed something.
 
-Both Gmail scopes are **restricted** scopes. For an **Internal** app (only your Workspace users) Google does not require
+Gmail and Google Chat are checked about every three minutes, only while Deskfolk is running, and not while automations are paused.
+
+Both Gmail scopes and `chat.messages.readonly` are **restricted** scopes; the other two Chat scopes are *sensitive*. For an **Internal** app (only your Workspace users) Google does not require
 app verification or a security assessment, but your Workspace policy may block restricted scopes until you allow the app.
 
 ## One-time setup (administrator)
 1. **Google Cloud project.** In the Google Cloud console create a project for Deskfolk owned by the company account,
    not a person.
-2. **Enable the Gmail API** for that project (*APIs & Services → Library → Gmail API → Enable*).
+2. **Enable the Gmail API** for that project (*APIs & Services → Library → Gmail API → Enable*). For Google Chat, also enable the
+   **Google Chat API**. Google's guide says that reading with the employee's own sign-in needs nothing more; a Chat app does not
+   have to be configured. It needs a Business or Enterprise edition of Workspace.
 3. **Consent screen** (*Google Auth Platform*, formerly *OAuth consent screen*): user type **Internal**; app name
    "Deskfolk"; support e-mail of IT. Under data access add the scopes above. Leave out
-   `gmail.readonly` if nobody will use the client inbox.
+   `gmail.readonly` if nobody will use the client inbox, and the three `chat.` scopes if nobody will use Google Chat.
 4. **OAuth client**: *Clients → Create client → Application type: Desktop app*. Note the **client ID** and **client
    secret**. For a desktop app the secret is not truly secret (it ships to every computer), which is why sign-in also uses
    PKCE; still, keep it out of tickets and chat.
@@ -101,6 +128,8 @@ Do not put the client ID or secret into employee profiles: profiles are not allo
 | *Gmail no longer accepts this connection…* | Token revoked or expired: connect again. |
 | *Gmail did not confirm the draft… Look in your Gmail drafts* | The network failed after the request left. Deskfolk does not retry by itself (it could create a duplicate); the employee says whether the draft is there. |
 | *Google has not allowed this yet* | The employee did not tick the permission to view e-mail, or connected before the inbox was switched on: *Sign in again*. If Google refuses, step 5 above. |
+| *The Google Chat API is not switched on…* | Step 2 above. |
+| *Google Chat reported an error (HTTP 404)* when choosing chats | Not expected for read-only use, but some of Google's pages ask for it: on the Google Chat API's *Configuration* page fill in app name, avatar URL and description, and leave *Enable interactive features* off. |
 | *The draft is no longer in Gmail: it was sent or deleted* | Deskfolk cannot tell which; the employee says. Only *I sent it* moves the case to waiting for the client. |
 
 ## Acceptance test before the pilot
@@ -121,4 +150,15 @@ If the client inbox will be used, also:
 10. Send it from Gmail. Within a few minutes the case says it was sent and a reminder is set, without *I sent it*.
 11. Answer from the client's address: the answer appears in the case and the reminder is gone.
 12. Check in Gmail that Deskfolk marked nothing as read. Try one long HTML e-mail and one with an attachment.
+
+If Google Chat will be used, also:
+13. Switch on *Show chosen Google Chat conversations in Deskfolk* and sign in again. Google's page must name the permissions to view
+    chats, members and messages, and no permission to write.
+14. *Inbox → Choose chats*: every name must be right, direct messages too. Show one chat with a second test user as *colleagues*, and
+    a space with an outside address as a client. Leave a third chat on *Do not show* and write in it: it must never appear.
+15. Write in the client's chat, *Start*, approve, *Copy approved reply*, paste it into Google Chat: no subject line, and Albanian
+    characters intact.
+16. As the colleague, answer a question about that case, and add the answer to it. The reply must not change before *Use in the reply*.
+17. Edit and delete a waiting message in Google Chat; after the next check the Inbox must show the same.
+
 Record the results in `STATUS.md`.

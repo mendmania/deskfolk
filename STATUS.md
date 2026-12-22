@@ -44,9 +44,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
 - Queue view with Today briefing; both views share selection, filters and unsaved draft text.
 - Onboarding (9 steps), profile import, administrator profile editor with live preview, four example profiles.
-- Interface in English and Albanian (965 entries); Albanian dates formatted explicitly.
+- Interface in English and Albanian (1040 entries); Albanian dates formatted explicitly.
 - Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
-  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 726 phrases, Albanian
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 791 phrases, Albanian
   complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
 - Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
   as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
@@ -54,6 +54,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Client inbox from Gmail (read-only, optional): e-mails from saved clients or with the label "Deskfolk", *Start* to open a
   case, answers filed in their case with the reminder cancelled and approvals ended, drafts as replies in the client's
   conversation, sent replies noticed with the text really sent, Gmail checked before due reminders after a break.
+- Google Chat (read-only, optional): the employee chooses chats as a client's or as colleagues'; clients' messages start or join a
+  case; colleagues' answers join a case and enter the reply only after *Use in the reply*, checked against exactly what was said;
+  the approved reply is copied without a subject. Deskfolk cannot write in Google Chat.
 - Encrypted backup and staged, verified restore with rollback copy.
 - CLI: `create-profile`, `prepare-gateway` (with schema check), `db`, `measure`, `i18n-extract`.
 - Packaging configuration for macOS (DMG/ZIP, hardened runtime, notarisation hook) and Windows (NSIS per user).
@@ -64,8 +67,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **335 passed**, 6 skipped (opt-in live gateway and live Claude) across 22 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **16 passed**: a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **425 passed**, 6 skipped (opt-in live gateway and live Claude) across 24 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **18 passed**: a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -105,11 +108,14 @@ OpenClaw gateway and model resources are not included and have not been measured
   local fake following Google's documentation; the acceptance test in `docs/GMAIL-SETUP.md` is still to be run. This
   includes the client inbox: no real e-mail has been read, so unusual formatting (newsletters, Outlook replies, forwarded
   chains) may need adjustments.
+- **Google Chat with a real account**: not performed, like Gmail. No real chat has been listed or read.
 
 ## Known issues and limitations
 - Client inbox: checks only while Deskfolk runs and automations are not paused; attachments are named, not opened; Gmail only
   (no Outlook).
-- Replies approved before the inbox update need approving again (the approval rules changed).
+- Google Chat: up to 20 chosen chats; checked only while Deskfolk runs and automations are not paused; it cannot see that a copied
+  reply was sent, so *I sent it* is needed; people's names appear as Google gives them.
+- Replies approved before the Google Chat update need approving again (the approval rules changed).
 - Company systems whose certificate comes from the company's own authority are refused, with a message that says so.
 - Connections are entered on each computer; they are not part of employee profiles.
 - Quotes have no discounts, tiered prices or delivery cost lines yet; add them to the draft yourself.

@@ -92,7 +92,7 @@ export function EvidencePanel({ detail, missingFirst = false }: { detail: CaseDe
                 </td>
                 <td className="w-[38%] py-1.5">
                   <div className="flex flex-col items-start gap-0.5">
-                    <Pill tone={FACT_TONE[fact.status]}>{statusText[fact.status]}</Pill>
+                    <Pill tone={FACT_TONE[fact.status]}>{fact.key.startsWith('colleague:') ? t('Confirmed by you') : statusText[fact.status]}</Pill>
                     {fact.evidence.map((evidence) => (
                       <SourceLink key={evidence.id} evidence={evidence} caseId={detail.summary.id} />
                     ))}

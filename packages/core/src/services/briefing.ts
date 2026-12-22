@@ -8,6 +8,7 @@ import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import type { OfficeContext } from './context.ts';
 import type { FactStore } from './facts.ts';
+import type { ChatService } from './chats.ts';
 import type { InboxService } from './inbox.ts';
 import type { MemoryService } from './memory.ts';
 import type { ReminderService } from './reminders.ts';
@@ -22,6 +23,7 @@ interface Services {
   facts: FactStore;
   memory: MemoryService;
   inbox: InboxService;
+  chats: ChatService;
 }
 
 /**
@@ -62,6 +64,9 @@ export class BriefingService {
     for (const waitingMail of this.s.inbox.items()) {
       const from = waitingMail.client?.name ?? waitingMail.senderName ?? waitingMail.senderEmail;
       mail.push(item({ kind: 'mail', title: waitingMail.subject, detail: this.ctx.tr('New e-mail from {name}', { name: from }), mailId: waitingMail.id }));
+    }
+    for (const { chat, answered } of this.s.chats.items()) {
+      if (chat.client && !answered) mail.push(item({ kind: 'mail', title: chat.name ?? chat.client.name, detail: this.ctx.tr('New chat message from {name}', { name: chat.client.name }), chatId: chat.id }));
     }
     for (const c of open) {
       if (this.s.cases.context(c.id).unreadReply?.length) mail.push(item({ kind: 'reply', title: c.title, detail: this.ctx.tr('{name} replied', { name: c.clientName ?? this.ctx.tr('Client') }), caseId: c.id }));
@@ -123,7 +128,7 @@ export class BriefingService {
     const tr = this.ctx.tr;
     const count = (n: number, one: string, many: string) => (n === 1 ? tr(one) : tr(many, { n }));
     const headline: string[] = [];
-    if (mail.length > 0) headline.push(count(mail.length, phrase('1 client e-mail needs an answer.'), phrase('{n} client e-mails need an answer.')));
+    if (mail.length > 0) headline.push(count(mail.length, phrase('1 client message needs an answer.'), phrase('{n} client messages need an answer.')));
     const toCheck = review.filter((i) => i.kind === 'review').length;
     if (toCheck > 0) headline.push(count(toCheck, phrase('You have 1 reply ready for review.'), phrase('You have {n} replies ready for review.')));
     const toSend = review.length - toCheck;

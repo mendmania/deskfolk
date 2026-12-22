@@ -2,6 +2,7 @@ import { RuntimeError } from '../runtime/types.ts';
 import type { FetchLike } from '../runtime/openclaw.ts';
 import { readContent, readHeaders, type MailContent, type MailHeaders } from './mail-message.ts';
 import { buildRawMessage, type PlainMessage } from './mime.ts';
+import { readBody } from './read-body.ts';
 
 export const GMAIL_API = 'https://gmail.googleapis.com';
 
@@ -146,21 +147,15 @@ export class GmailMailbox implements MailboxProvider, MailboxReader {
   /** Reading is always a GET, and never keeps an answer larger than a message can reasonably be. */
   private async read(path: string): Promise<unknown> {
     const response = await this.call('GET', path, undefined, undefined, false, 'read');
-    const decoder = new TextDecoder();
-    let received = 0;
-    let text = '';
+    let text: string | null;
     try {
-      for await (const chunk of (response.body ?? []) as AsyncIterable<Uint8Array>) {
-        received += chunk.byteLength;
-        if (received > MAX_ANSWER_BYTES) break;
-        text += decoder.decode(chunk, { stream: true });
-      }
+      text = await readBody(response, MAX_ANSWER_BYTES);
     } catch {
       throw new RuntimeError('unavailable', 'Gmail could not be reached. Check the internet connection and try again.', true);
     }
-    if (received > MAX_ANSWER_BYTES) throw new RuntimeError('failed', 'An e-mail is too large to read.');
+    if (text === null) throw new RuntimeError('failed', 'An e-mail is too large to read.');
     try {
-      return JSON.parse(text + decoder.decode()) as unknown;
+      return JSON.parse(text) as unknown;
     } catch {
       throw new RuntimeError('failed', 'Gmail sent an answer Deskfolk could not read.');
     }

@@ -9,6 +9,7 @@ import { formatMoney, multiply, type Money } from '../domain/money.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
 import type { Understanding } from '../runtime/types.ts';
 import type { CaseService } from './cases.ts';
+import type { ColleagueNotes } from './colleague-notes.ts';
 import type { OfficeContext } from './context.ts';
 import type { DocumentService, ScopedSource } from './documents.ts';
 import type { FactStore, NewEvidence, NewFact } from './facts.ts';
@@ -54,6 +55,7 @@ export class ResearchService {
     private readonly cases: CaseService,
     private readonly documents: DocumentService,
     private readonly facts: FactStore,
+    private readonly notes: ColleagueNotes,
   ) {}
 
   /** Recomputes the facts of a case from its current sources and stores them. */
@@ -80,6 +82,14 @@ export class ResearchService {
     for (const filename of refused) {
       outcome.findings.push(this.ctx.tr('Skipped {file}: it belongs to a different client.', { file: filename }));
     }
+
+    const fromColleagues = this.notes.factsFor(caseId);
+    const answered = new Set(fromColleagues.answers.values());
+    if (answered.size > 0) {
+      outcome.facts = outcome.facts.filter((fact) => fact.status !== 'missing' || !answered.has(fact.key));
+      outcome.missing = outcome.facts.filter((fact) => fact.status === 'missing').map((fact) => fact.label);
+    }
+    outcome.facts.push(...fromColleagues.facts);
 
     this.ctx.db.tx(() => {
       this.facts.replace(caseId, outcome.facts);

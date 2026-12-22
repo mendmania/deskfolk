@@ -443,6 +443,8 @@ export interface BriefingItem {
   taskId: string | null;
   /** The Inbox conversation to open, for e-mails nobody has started on. */
   mailId?: string;
+  /** The Google Chat conversation to open in the Inbox. */
+  chatId?: string;
 }
 
 export interface Briefing {
@@ -597,6 +599,94 @@ export interface InboxView {
   items: InboxItem[];
 }
 
+export type ChatKind = 'direct' | 'group' | 'space';
+
+/** A Google Chat conversation the employee is in. Listed by name only, so they can choose which ones Deskfolk may read. */
+export interface AvailableChat {
+  id: string;
+  name: string | null;
+  kind: ChatKind;
+  /** People outside the company may take part. */
+  external: boolean;
+  lastActiveAt: string | null;
+}
+
+export interface ChosenChat {
+  id: string;
+  name: string | null;
+  kind: ChatKind;
+  external: boolean;
+  /** A chat with a client is answered in a case; what colleagues say can be added to one. */
+  who: 'client' | 'colleagues';
+  client: { id: string; name: string } | null;
+  /** Why this one chat could not be read, in the employee's language. */
+  error: string | null;
+}
+
+export interface ChatLine {
+  id: string;
+  senderName: string | null;
+  own: boolean;
+  /** Can be started on, added to a case or marked as done. The others are shown as context. */
+  waiting: boolean;
+  text: string;
+  truncated: boolean;
+  /** Names only. Deskfolk does not open attachments. */
+  attachments: string[];
+  sentAt: string;
+}
+
+/** A chosen chat with messages nobody has dealt with in Deskfolk. */
+export interface ChatItem {
+  chat: ChosenChat;
+  /** Whether there is a page to open in Google Chat. */
+  canOpen: boolean;
+  /** Oldest first. */
+  lines: ChatLine[];
+  newestAt: string;
+  /** The employee, or for a client a colleague, wrote in Google Chat afterwards. */
+  answered: boolean;
+  /** The chat holds more messages than one check reads. */
+  more: boolean;
+  /** Cases the messages may belong to, best match first. */
+  cases: { id: string; title: string; likely: boolean }[];
+}
+
+export interface ChatView {
+  state: 'off' | 'not-connected' | 'no-permission' | 'ready';
+  checkedAt: string | null;
+  checking: boolean;
+  /** Why the last check failed, in the employee's language. */
+  error: string | null;
+  chosen: ChosenChat[];
+  items: ChatItem[];
+}
+
+/** Something a colleague wrote in Google Chat. It is used in a reply only after the employee confirms it. */
+export interface ColleagueNote {
+  id: string;
+  caseId: string;
+  author: string;
+  chatName: string | null;
+  saidAt: string;
+  /** What the employee had written just before, when it is known. */
+  question: string | null;
+  /** The message as it was written. */
+  original: string;
+  /** The wording the employee confirmed; the original until then. */
+  text: string;
+  /** The missing fact this answers. */
+  answers: string | null;
+  answersLabel: string | null;
+  status: 'unconfirmed' | 'confirmed' | 'dismissed';
+  /** The best guess at the missing fact, for a note that is not confirmed yet. */
+  suggestedAnswer: string | null;
+  /** Says "today" or "tomorrow", which means another day once time has passed. */
+  relativeDay: boolean;
+  /** A reply that could contain it has been sent. */
+  used: boolean;
+}
+
 /** What is known about the e-mail behind a message in a case. */
 export interface CaseMail {
   caseMessageId: string;
@@ -631,6 +721,10 @@ export interface CaseDetail {
   mailboxDraft: MailboxDraft | null;
   /** The e-mails behind this case's messages, when they came from Gmail. */
   mails: CaseMail[];
+  /** The Google Chat conversation the client wrote in last. The reply is then a chat message. */
+  chat: { id: string; name: string | null; canOpen: boolean } | null;
+  /** What colleagues said in Google Chat about this case. */
+  colleagueNotes: ColleagueNote[];
   /** Whether a Gmail draft of the current text would answer inside the client's conversation. Null when there is none. */
   repliesInConversation: boolean | null;
   /** Answers from the client nobody has dealt with yet. No assistant reads them until the employee asks. */

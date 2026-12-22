@@ -1,6 +1,6 @@
 import type { Language } from '../contracts/domain.ts';
 import type { Tone } from '../contracts/profile.ts';
-import { byProduct, splitFactKey } from '../contracts/quote.ts';
+import { byProduct, productKey, splitFactKey } from '../contracts/quote.ts';
 import { orderStatus } from '../domain/columns.ts';
 import type { BriefFact, Composed, ReplyBrief, ReviseInstruction } from './types.ts';
 
@@ -37,19 +37,43 @@ function composeSeveral(brief: ReplyBrief): Composed {
     return `${name}: ${f.available_units.display} units available${short ? `, ${short} short` : ''}`;
   });
   const dates = productLines(brief, (f, name) => (known(f.confirmed_delivery) ? `${name}: ${sq ? 'data e konfirmuar e dorëzimit është' : 'the confirmed delivery date is'} ${f.confirmed_delivery.display}` : null));
-  const someShort = byProduct(brief.facts).some((f) => known(f.shortage) && f.shortage.display !== '0');
-  const undated = byProduct(brief.facts).some((f) => !known(f.confirmed_delivery));
+  const products = byProduct(brief.facts);
+  const undated = products.filter((f) => !known(f.confirmed_delivery) && !deliveryAnswered(brief, f));
+  const someAnswered = products.some((f) => deliveryAnswered(brief, f));
+  const someShort = products.some((f) => known(f.shortage) && f.shortage.display !== '0' && !deliveryAnswered(brief, f));
+  // "The rest" is only clear when the dates given are in this list.
+  const rest = undated.map((f) => f.item?.display).filter(Boolean).join(', ');
   return assemble(brief, brief.subjectHint ?? (sq ? `Ofertë për ${count} produkte` : `Quotation for ${count} products`), [
     `${prices}${known(total) ? `\n${sq ? 'Gjithsej' : 'Total'}: ${total.display}${vat(brief)}` : ''}`,
     stock || null,
     dates || null,
-    undated ? (sq ? `${dates ? 'Për pjesën tjetër nuk' : 'Nuk'} mund ta konfirmoj ende dorëzimin.` : `I cannot currently confirm ${day ? `${day} ` : ''}delivery${dates ? ' for the rest' : ''}.`) : null,
+    undated.length === 0
+      ? null
+      : someAnswered
+        ? sq ? `Nuk mund ta konfirmoj ende dorëzimin për ${rest}.` : `I cannot currently confirm ${day ? `${day} ` : ''}delivery for ${rest}.`
+        : sq ? `${dates ? 'Për pjesën tjetër nuk' : 'Nuk'} mund ta konfirmoj ende dorëzimin.` : `I cannot currently confirm ${day ? `${day} ` : ''}delivery${dates ? ' for the rest' : ''}.`,
     someShort ? (sq ? 'A dëshironi të kontrolloj dorëzimin e pjesshëm për sasitë që mungojnë?' : 'Would you like me to check partial delivery and the earliest availability for the missing quantities?') : null,
   ]);
 }
 
 function byKey(brief: ReplyBrief): Facts {
   return Object.fromEntries(brief.facts.map((fact) => [fact.key, fact]));
+}
+
+/** What colleagues confirmed is passed on word for word. */
+function confirmed(brief: ReplyBrief): string[] {
+  return brief.facts.filter((fact) => fact.key.startsWith('colleague:')).map((fact) => fact.display);
+}
+
+/** Whether something that was missing has been answered by a colleague, so the reply must not call it open. */
+function answered(brief: ReplyBrief, ...keys: string[]): boolean {
+  return brief.facts.some((fact) => fact.answers !== undefined && keys.includes(splitFactKey(fact.answers).key));
+}
+
+/** The same for the delivery of one product among several. */
+function deliveryAnswered(brief: ReplyBrief, facts: Facts): boolean {
+  const key = productKey('confirmed_delivery', splitFactKey(facts.item?.key ?? 'item').product);
+  return brief.facts.some((fact) => fact.answers === key);
 }
 
 const known = (fact: BriefFact | undefined): fact is BriefFact =>
@@ -90,7 +114,10 @@ function assemble(brief: ReplyBrief, subject: string, paragraphs: (string | null
         ? 'Faleminderit për mesazhin.'
         : 'Thank you for getting in touch.'
       : null;
-  const body = [greeting(brief), warm, ...paragraphs, closing(brief)].filter((p): p is string => Boolean(p)).join('\n\n');
+  const text = paragraphs.filter((paragraph) => paragraph !== null);
+  // A question to the client comes last, after everything they are told.
+  const question = text.at(-1)?.endsWith('?') ? text.pop() : null;
+  const body = [greeting(brief), warm, ...text, ...confirmed(brief), question, brief.channel === 'chat' ? null : closing(brief)].filter((p): p is string => Boolean(p)).join('\n\n');
   return { subject, body };
 }
 
@@ -120,8 +147,10 @@ function composeQuote(brief: ReplyBrief): Composed {
       known(f.available_units) ? `Lista jonë e fundit e stokut tregon ${f.available_units?.display} njësi në dispozicion.` : null,
       known(f.confirmed_delivery)
         ? `Data e konfirmuar e dorëzimit është ${f.confirmed_delivery?.display}.`
-        : `Për momentin nuk mund ta konfirmoj dorëzimin${day ? '' : ''} për të gjitha ${units} njësitë.`,
-      known(f.shortage) && f.shortage?.display !== '0'
+        : answered(brief, 'confirmed_delivery')
+          ? null
+          : `Për momentin nuk mund ta konfirmoj dorëzimin për të gjitha ${units} njësitë.`,
+      known(f.shortage) && f.shortage?.display !== '0' && !answered(brief, 'confirmed_delivery')
         ? `A dëshironi të kontrolloj mundësinë e dorëzimit të pjesshëm dhe disponueshmërinë më të hershme për ${f.shortage?.display} njësitë e mbetura?`
         : null,
     ]);
@@ -136,8 +165,10 @@ function composeQuote(brief: ReplyBrief): Composed {
     known(f.available_units) ? `Our latest stock list shows ${f.available_units?.display} units available.` : null,
     known(f.confirmed_delivery)
       ? `The confirmed delivery date is ${f.confirmed_delivery?.display}.`
-      : `I cannot currently confirm ${day ? `${day} ` : ''}delivery for all ${units} units.`,
-    known(f.shortage) && f.shortage?.display !== '0'
+      : answered(brief, 'confirmed_delivery')
+        ? null
+        : `I cannot currently confirm ${day ? `${day} ` : ''}delivery for all ${units} units.`,
+    known(f.shortage) && f.shortage?.display !== '0' && !answered(brief, 'confirmed_delivery')
       ? `Would you like me to check partial delivery options and the earliest possible availability for the remaining ${f.shortage?.display} units?`
       : null,
   ]);
@@ -159,27 +190,31 @@ function composeOrderStatus(brief: ReplyBrief): Composed {
   const status = orderStatus(written) ?? written;
   const boxed = /box|kuti/i.test(f.boxes?.label ?? 'boxes');
   const tomorrowMorning = /nesër|tomorrow/i.test(f.deadline?.display ?? '');
-  const confirmed = known(f.confirmed_delivery);
+  const settled = known(f.confirmed_delivery) || answered(brief, 'confirmed_delivery', 'dispatch');
 
   if (brief.language === 'sq') {
     return assemble(brief, brief.subjectHint ?? `Porosia ${order}`, [
       known(f.order_status)
         ? `Të ${boxes} ${boxed ? 'kutitë' : 'njësitë'} e porosisë ${order} ${STATUS_SQ[status] ?? `kanë statusin "${written}"`}.`
         : `Nuk e gjeta ende statusin e porosisë ${order}.`,
-      confirmed
-        ? `Dorëzimi është konfirmuar për ${f.confirmed_delivery?.display}.`
+      settled
+        ? known(f.confirmed_delivery)
+          ? `Dorëzimi është konfirmuar për ${f.confirmed_delivery.display}.`
+          : null
         : `Ende nuk kemi konfirmim për nisjen ose dorëzimin${tomorrowMorning ? '\nnesër në mëngjes' : ''}.`,
-      confirmed ? null : 'Do ta verifikoj me ekipin e dërgesave.',
+      settled ? null : 'Do ta verifikoj me ekipin e dërgesave.',
     ]);
   }
   return assemble(brief, brief.subjectHint ?? `Order ${order}`, [
     known(f.order_status)
       ? `All ${boxes} ${boxed ? 'boxes' : 'units'} of order ${order} are ${status}.`
       : `I could not yet find the status of order ${order}.`,
-    confirmed
-      ? `Delivery is confirmed for ${f.confirmed_delivery?.display}.`
+    settled
+      ? known(f.confirmed_delivery)
+        ? `Delivery is confirmed for ${f.confirmed_delivery.display}.`
+        : null
       : `We do not yet have confirmation of dispatch or delivery${tomorrowMorning ? ' for tomorrow morning' : ''}.`,
-    confirmed ? null : 'I will verify this with the dispatch team.',
+    settled ? null : 'I will verify this with the dispatch team.',
   ]);
 }
 
@@ -196,7 +231,9 @@ function composeReplyFollowUp(brief: ReplyBrief): Composed {
         : null,
       known(f.shipping_cost)
         ? `Kostoja e transportit është ${f.shipping_cost?.display}.`
-        : 'Po e konfirmoj koston e transportit dhe do t\'ju dërgoj totalin sapo ta kem.',
+        : answered(brief, 'shipping_cost')
+          ? null
+          : 'Po e konfirmoj koston e transportit dhe do t\'ju dërgoj totalin sapo ta kem.',
     ]);
   }
   return assemble(brief, subject, [
@@ -205,7 +242,9 @@ function composeReplyFollowUp(brief: ReplyBrief): Composed {
       : null,
     known(f.shipping_cost)
       ? `Shipping would be ${f.shipping_cost?.display}.`
-      : 'I am confirming the shipping cost and will send you the total as soon as I have it.',
+      : answered(brief, 'shipping_cost')
+        ? null
+        : 'I am confirming the shipping cost and will send you the total as soon as I have it.',
   ]);
 }
 
@@ -218,6 +257,8 @@ function composeSeveralFollowUp(brief: ReplyBrief): Composed {
     lines ? `${sq ? 'Dërgesa e parë do të përmbante:' : 'A first shipment would contain:'}\n${lines}${known(total) ? `\n${sq ? 'Gjithsej' : 'Total'}: ${total.display}${vat(brief)}` : ''}` : null,
     known(shipping)
       ? sq ? `Kostoja e transportit është ${shipping.display}.` : `Shipping would be ${shipping.display}.`
+      : answered(brief, 'shipping_cost')
+        ? null
       : sq ? "Po e konfirmoj koston e transportit dhe do t'ju dërgoj totalin sapo ta kem." : 'I am confirming the shipping cost and will send you the total as soon as I have it.',
   ]);
 }
@@ -236,20 +277,26 @@ function composeNudge(brief: ReplyBrief): Composed {
   ]);
 }
 
+function composeUpdate(brief: ReplyBrief): Composed {
+  const topic = brief.subjectHint?.replace(/^(re:\s*)+/i, '') ?? '';
+  const sq = brief.language === 'sq';
+  return assemble(brief, topic ? `Re: ${topic}` : sq ? 'Përditësim' : 'Update', [sq ? 'Kam një përditësim për ju:' : 'I have an update for you:']);
+}
+
 function composeGeneral(brief: ReplyBrief): Composed {
-  const facts = brief.facts.filter(known).map((fact) => `${fact.label}: ${fact.display}`);
+  const facts = brief.facts.filter((fact) => known(fact) && !fact.key.startsWith('colleague:')).map((fact) => `${fact.label}: ${fact.display}`);
   const missing = brief.facts.filter((fact) => fact.status === 'missing').map((fact) => fact.label.toLowerCase());
   if (brief.language === 'sq') {
     return assemble(brief, brief.subjectHint ? `Re: ${brief.subjectHint}` : 'Përgjigje', [
       'E mora mesazhin tuaj.',
       facts.length > 0 ? facts.join('\n') : null,
-      missing.length > 0 ? `Po verifikoj ende: ${missing.join(', ')}.` : 'Do t\'ju kthej përgjigje së shpejti.',
+      missing.length > 0 ? `Po verifikoj ende: ${missing.join(', ')}.` : confirmed(brief).length > 0 ? null : 'Do t\'ju kthej përgjigje së shpejti.',
     ]);
   }
   return assemble(brief, brief.subjectHint ? `Re: ${brief.subjectHint}` : 'Reply', [
     'I have received your message.',
     facts.length > 0 ? facts.join('\n') : null,
-    missing.length > 0 ? `I am still checking: ${missing.join(', ')}.` : 'I will come back to you shortly.',
+    missing.length > 0 ? `I am still checking: ${missing.join(', ')}.` : confirmed(brief).length > 0 ? null : 'I will come back to you shortly.',
   ]);
 }
 
@@ -263,6 +310,8 @@ export function composeReply(brief: ReplyBrief): Composed {
       return composeReplyFollowUp(brief);
     case 'follow-up-nudge':
       return composeNudge(brief);
+    case 'update':
+      return composeUpdate(brief);
     case 'general':
       return composeGeneral(brief);
   }

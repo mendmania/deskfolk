@@ -8,7 +8,8 @@ import { useAction, useQuery } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button } from '../../ui/controls';
 import { ErrorNote, Loading, Notice, Pill, Section } from '../../ui/feedback';
-import { CaseGuide, stageOf, type Stage } from './CaseGuide';
+import { CaseGuide, stageOf, waitingNotes, type Stage } from './CaseGuide';
+import { ColleagueNotes } from './ColleagueNotes';
 import { DecisionBar } from './DecisionBar';
 import { DraftPanel } from './DraftPanel';
 import { useDraftEdit } from './useDraftEdit';
@@ -200,10 +201,14 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
     evidence: <EvidencePanel key="evidence" detail={detail} missingFirst={stage === 'missing'} />,
     draft: <DraftPanel key="draft" detail={detail} acknowledged={acknowledged} onToggleAcknowledged={toggle} />,
   };
+  const notes = <ColleagueNotes key="notes" detail={detail} />;
+  const noteWaits = waitingNotes(detail) > 0;
   const main = (
     <>
       <NotesOrSummary detail={detail} />
+      {noteWaits ? notes : null}
       {panelOrder(stage).map((panel) => panels[panel])}
+      {noteWaits ? null : notes}
     </>
   );
   const side = (

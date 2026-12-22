@@ -21,6 +21,11 @@ click *Start*. Until then no AI reads it. For someone who is not a client yet, g
 then choose who it is from. *Hide* removes an e-mail from Deskfolk, not from Gmail. Attachments stay in Gmail: if the reply
 needs one, save it and add it to the case.
 
+**Google Chat.** If IT set it up, open *Inbox → Choose chats* and pick the chats Deskfolk may show: for each, say which client it
+belongs to, or that it is with colleagues. The others are never read. A client's messages: *Start*, or *Add to this case*. A
+colleague's answer: *Add to this case*, read it there, correct it if needed and click *Use in the reply*. Write real dates instead of
+"tomorrow". Until you click, it is not in the reply.
+
 **Add a document.** *Library → Add files*, or *Add files* on a case. Price lists, stock lists and order exports work best
 as CSV or Excel. Only files you choose are read.
 
@@ -64,6 +69,7 @@ Approving or copying is not sending.
 If IT set up Gmail: *Put in Gmail as a draft*, then *Open Gmail*, check the draft, press Send in Gmail, and click
 *I sent it* in Deskfolk. Deskfolk never sends by itself.
 If you use the *Inbox*, Deskfolk notices within a few minutes that you sent the draft, and you can skip *I sent it*.
+If the client wrote in Google Chat: *Copy approved reply*, *Open in Google Chat*, paste it, send it, then click *I sent it*.
 
 **Follow up.** After *I sent it*, a reminder is set (two working days by default). When the client answers, open the
 case and *Record client reply*: the reminder is cancelled and your assistants read the answer.
@@ -99,6 +105,11 @@ takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 1
 nevojë t'i ngjitni. Lexojeni një dhe klikoni *Nis*. Deri atëherë nuk e lexon asnjë IA. Për dikë që ende nuk është klient,
 vendosini e-mailit etiketën *Deskfolk* në Gmail, pastaj zgjidhni nga kush është. *Fshih* e heq e-mailin nga Deskfolk, jo nga
 Gmail. Bashkëngjitjet mbeten në Gmail: nëse përgjigjja ka nevojë për ndonjërën, ruajeni dhe shtojeni te rasti.
+
+**Google Chat.** Nëse IT e ka konfiguruar, hapni *Posta → Zgjidhni bisedat* dhe zgjidhni bisedat që mund t'i shfaqë Deskfolk: për
+secilën tregoni cilit klient i përket, ose që është me kolegë. Të tjerat nuk lexohen kurrë. Mesazhet e një klienti: *Nis*, ose *Shto
+te ky rast*. Përgjigjja e një kolegu: *Shto te ky rast*, lexojeni atje, korrigjojeni nëse duhet dhe klikoni *Përdore në përgjigje*.
+Shkruani data të sakta në vend të "nesër". Derisa të klikoni, ajo nuk është në përgjigje.
 
 **Shtoni një dokument.** *Biblioteka → Shto skedarë*, ose *Shto skedarë* te rasti. Listat e çmimeve, të stokut dhe të
 porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që zgjidhni ju.
@@ -144,6 +155,7 @@ klikoni *E dërgova*. Miratimi ose kopjimi nuk janë dërgim.
 Nëse IT e ka konfiguruar Gmail: *Vendose në Gmail si draft*, pastaj *Hap Gmail*, kontrolloni draftin, shtypni Dërgo në
 Gmail dhe klikoni *E dërgova* në Deskfolk. Deskfolk nuk dërgon kurrë vetë.
 Nëse përdorni *Postën*, Deskfolk e vëren brenda pak minutash që e keni dërguar draftin dhe nuk keni nevojë për *E dërgova*.
+Nëse klienti shkroi në Google Chat: *Kopjo përgjigjen e miratuar*, *Hape në Google Chat*, ngjiteni, dërgojeni, pastaj klikoni *E dërgova*.
 
 **Përcjellja.** Pas *E dërgova* vendoset një kujtesë (zakonisht pas dy ditësh pune). Kur klienti përgjigjet, hapni
 rastin dhe *Regjistro përgjigjen e klientit*: kujtesa anulohet dhe asistentët e lexojnë përgjigjen.

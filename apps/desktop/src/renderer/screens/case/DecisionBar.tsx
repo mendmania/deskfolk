@@ -9,7 +9,7 @@ import { Button, TextArea, TextInput } from '../../ui/controls';
 import { Dialog } from '../../ui/overlay';
 import { ApprovedActions } from './ApprovedActions';
 
-function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: boolean; onClose: () => void }) {
+function RecordReplyDialog({ caseId, inChat, open, onClose }: { caseId: string; inChat: boolean; open: boolean; onClose: () => void }) {
   const t = useT();
   const { run, busy } = useAction();
   const [text, setText] = useState('');
@@ -17,6 +17,7 @@ function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: bo
   const samples = useQuery('demo.samples', {}, [], { enabled: Boolean(demo) && open });
   const sample = samples.data?.find((entry) => entry.kind === 'reply')?.text;
   const readsInbox = useUi((state) => Boolean(state.app?.settings.mailbox.readInbox && state.app.settings.mailbox.canRead));
+  const viaChat = useUi((state) => inChat && Boolean(state.app?.settings.mailbox.readChat && state.app.settings.mailbox.canReadChat));
   return (
     <Dialog
       open={open}
@@ -44,7 +45,7 @@ function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: bo
         </>
       }
     >
-      <p className="mb-2 text-muted">{readsInbox ? t('Answers to your Gmail conversation arrive here by themselves. Paste one only if it came another way.') : t('Deskfolk does not read your mailbox, so it cannot see replies. Paste what the client wrote.')}</p>
+      <p className="mb-2 text-muted">{viaChat ? t('Messages from the client’s chat appear in your Inbox, and you add them to this case there. Paste one only if it came another way.') : readsInbox ? t('Answers to your Gmail conversation arrive here by themselves. Paste one only if it came another way.') : t('Deskfolk does not read your mailbox, so it cannot see replies. Paste what the client wrote.')}</p>
       <TextArea data-autofocus value={text} onChange={(event) => setText(event.target.value)} rows={10} aria-label={t('Client reply')} placeholder={t('Paste the reply here')} />
       {sample && !text ? (
         <Button size="sm" className="mt-2" icon={<FlaskConical />} onClick={() => setText(sample)}>
@@ -193,7 +194,7 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
     <div className="flex min-h-[56px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-line-strong bg-surface px-5 py-2.5">
       {content}
       {hint ? <p className="ml-1 min-w-[18rem] flex-1 text-sm text-muted">{hint}</p> : null}
-      <RecordReplyDialog caseId={caseId} open={replyOpen} onClose={() => setReplyOpen(false)} />
+      <RecordReplyDialog inChat={detail.chat !== null} caseId={caseId} open={replyOpen} onClose={() => setReplyOpen(false)} />
     </div>
   );
 }
