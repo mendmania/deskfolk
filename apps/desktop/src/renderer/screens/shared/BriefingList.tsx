@@ -1,5 +1,5 @@
 import type { Briefing, BriefingItem } from '@deskfolk/core/contracts';
-import { AlarmClock, CircleAlert, ClipboardCheck, Hourglass, ListChecks, Scale } from 'lucide-react';
+import { AlarmClock, CircleAlert, ClipboardCheck, Hourglass, ListChecks, Mail, Reply, Scale } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { sectionTitle } from '../../lib/briefing-text';
 import { useT } from '../../lib/i18n';
@@ -14,14 +14,18 @@ const ICONS: Record<BriefingItem['kind'], ReactNode> = {
   waiting: <Hourglass className="text-faint" />,
   'follow-up': <AlarmClock className="text-attention" />,
   task: <ListChecks className="text-accent" />,
+  mail: <Mail className="text-accent" />,
+  reply: <Reply className="text-attention" />,
   unfinished: <ListChecks className="text-faint" />,
 };
 
 export function BriefingRow({ item }: { item: BriefingItem }) {
   const openCase = useUi((state) => state.openCase);
+  const openMail = useUi((state) => state.openMail);
   const go = useUi((state) => state.go);
   const open = () => {
     if (item.caseId) openCase(item.caseId);
+    else if (item.mailId) openMail(item.mailId);
     else go('calendar');
   };
   return (
@@ -52,7 +56,7 @@ export function BriefingSections({ briefing, only }: { briefing: Briefing; only?
           </h3>
           <ul>
             {section.items.map((item, index) => (
-              <BriefingRow key={`${item.kind}-${item.caseId ?? item.reminderId ?? item.taskId ?? index}-${index}`} item={item} />
+              <BriefingRow key={`${item.kind}-${item.caseId ?? item.reminderId ?? item.taskId ?? item.mailId ?? index}-${index}`} item={item} />
             ))}
           </ul>
         </section>

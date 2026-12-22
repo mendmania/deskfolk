@@ -16,6 +16,11 @@ you. *Queue* shows the same as a list. Switch with the control at the top right.
 notes, or type something like "Remind me to call Lisi Studio on Thursday at 10". Check what was understood, then
 *Start*.
 
+**Your clients' e-mails.** If IT set it up, *Inbox* shows new e-mails from your clients, so you do not paste them. Read one and
+click *Start*. Until then no AI reads it. For someone who is not a client yet, give the e-mail the label *Deskfolk* in Gmail,
+then choose who it is from. *Hide* removes an e-mail from Deskfolk, not from Gmail. Attachments stay in Gmail: if the reply
+needs one, save it and add it to the case.
+
 **Add a document.** *Library → Add files*, or *Add files* on a case. Price lists, stock lists and order exports work best
 as CSV or Excel. Only files you choose are read.
 
@@ -54,9 +59,12 @@ again. Red *Check* notes must be ticked by you after you checked them yourself.
 Approving or copying is not sending.
 If IT set up Gmail: *Put in Gmail as a draft*, then *Open Gmail*, check the draft, press Send in Gmail, and click
 *I sent it* in Deskfolk. Deskfolk never sends by itself.
+If you use the *Inbox*, Deskfolk notices within a few minutes that you sent the draft, and you can skip *I sent it*.
 
 **Follow up.** After *I sent it*, a reminder is set (two working days by default). When the client answers, open the
 case and *Record client reply*: the reminder is cancelled and your assistants read the answer.
+With the *Inbox*, the answer appears in the case by itself and the reminder is cancelled. Read it, then click *Prepare the
+answer* or *No answer needed now*.
 
 **Reminders.** Type "Remind me to …" in the box, or use *Calendar*. If your computer was off when a reminder came due,
 it appears once when you are back.
@@ -82,6 +90,11 @@ vëmendjen tuaj. *Radha* tregon të njëjtat gjëra si listë. Ndërroni pamjen 
 **Krijoni një detyrë.** Klikoni *Ngjitni një mesazh ose thoni çfarë ju duhet* lart (ose shtypni ⌘N / Ctrl+N). Ngjitni emailin e klientit, shënimet e
 takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 10". Kontrolloni çfarë u kuptua, pastaj
 *Nis*.
+
+**E-mailet e klientëve tuaj.** Nëse IT e ka konfiguruar, *Posta* tregon e-mailet e reja nga klientët tuaj, kështu që nuk keni
+nevojë t'i ngjitni. Lexojeni një dhe klikoni *Nis*. Deri atëherë nuk e lexon asnjë IA. Për dikë që ende nuk është klient,
+vendosini e-mailit etiketën *Deskfolk* në Gmail, pastaj zgjidhni nga kush është. *Fshih* e heq e-mailin nga Deskfolk, jo nga
+Gmail. Bashkëngjitjet mbeten në Gmail: nëse përgjigjja ka nevojë për ndonjërën, ruajeni dhe shtojeni te rasti.
 
 **Shtoni një dokument.** *Biblioteka → Shto skedarë*, ose *Shto skedarë* te rasti. Listat e çmimeve, të stokut dhe të
 porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që zgjidhni ju.
@@ -122,9 +135,12 @@ vonë, duhet ta miratoni sërish. Shënimet e kuqe *Kontrollo* duhet t'i shënon
 klikoni *E dërgova*. Miratimi ose kopjimi nuk janë dërgim.
 Nëse IT e ka konfiguruar Gmail: *Vendose në Gmail si draft*, pastaj *Hap Gmail*, kontrolloni draftin, shtypni Dërgo në
 Gmail dhe klikoni *E dërgova* në Deskfolk. Deskfolk nuk dërgon kurrë vetë.
+Nëse përdorni *Postën*, Deskfolk e vëren brenda pak minutash që e keni dërguar draftin dhe nuk keni nevojë për *E dërgova*.
 
 **Përcjellja.** Pas *E dërgova* vendoset një kujtesë (zakonisht pas dy ditësh pune). Kur klienti përgjigjet, hapni
 rastin dhe *Regjistro përgjigjen e klientit*: kujtesa anulohet dhe asistentët e lexojnë përgjigjen.
+Me *Postën*, përgjigjja shfaqet vetë te rasti dhe kujtesa anulohet. Lexojeni, pastaj klikoni *Përgatit përgjigjen* ose
+*Nuk duhet përgjigje tani*.
 
 **Kujtesat.** Shkruani "Më kujto të …" në kutinë lart, ose përdorni *Kalendarin*. Nëse kompjuteri ishte i fikur kur
 kujtesa u bë e afatshme, ajo shfaqet një herë kur ktheheni.

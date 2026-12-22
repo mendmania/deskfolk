@@ -19,6 +19,13 @@ export type GoogleEndpoints = typeof GOOGLE_ENDPOINTS;
  */
 export const GMAIL_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.compose'];
 
+/**
+ * Asked for only when the Inbox is switched on. Google has no narrower
+ * permission for reading: it covers the whole mailbox, so showing only client
+ * e-mails is enforced by Deskfolk's code (see InboxService).
+ */
+export const GMAIL_READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+
 export interface GoogleAuthConfig {
   clientId: string;
   /** Desktop clients' secrets are not confidential per Google, but are still kept out of files. */
@@ -61,8 +68,8 @@ export class GoogleAuth {
     this.endpoints = config.endpoints ?? GOOGLE_ENDPOINTS;
   }
 
-  /** Runs the sign-in and returns the Google account's e-mail address. */
-  async connect(): Promise<{ account: string }> {
+  /** Runs the sign-in. `canRead` says whether Google really granted reading, which the employee or an administrator may refuse. */
+  async connect(options: { readMail?: boolean } = {}): Promise<{ account: string; canRead: boolean }> {
     if (!this.config.clientId) throw new RuntimeError('misconfigured', 'Ask IT to enter the Google OAuth client ID in Settings first.');
     const verifier = randomBytes(48).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -74,7 +81,7 @@ export class GoogleAuth {
         client_id: this.config.clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: GMAIL_SCOPES.join(' '),
+        scope: [...GMAIL_SCOPES, ...(options.readMail ? [GMAIL_READ_SCOPE] : [])].join(' '),
         code_challenge: challenge,
         code_challenge_method: 'S256',
         state,
@@ -94,7 +101,7 @@ export class GoogleAuth {
       if (!account) throw new RuntimeError('failed', 'Google did not say which account signed in. Try connecting again.');
       await this.deps.saveRefreshToken(tokens.refresh_token);
       this.remember(tokens);
-      return { account };
+      return { account, canRead: Boolean(options.readMail) && (tokens.scope ?? '').split(' ').includes(GMAIL_READ_SCOPE) };
     } finally {
       server.close();
     }
@@ -141,7 +148,7 @@ export class GoogleAuth {
     this.accessToken = { value: tokens.access_token, expiresAt: Date.now() + (tokens.expires_in ?? 3000) * 1000 };
   }
 
-  private async tokenRequest(params: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; id_token?: string; expires_in?: number }> {
+  private async tokenRequest(params: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; id_token?: string; expires_in?: number; scope?: string }> {
     const body = new URLSearchParams({ client_id: this.config.clientId, ...params });
     if (this.config.clientSecret) body.set('client_secret', this.config.clientSecret);
     let response: Response;
@@ -163,7 +170,7 @@ export class GoogleAuth {
       }
       throw new RuntimeError('failed', 'Google refused the sign-in (HTTP {status}).', false, { status: response.status });
     }
-    return payload as { access_token: string; refresh_token?: string; id_token?: string; expires_in?: number };
+    return payload as { access_token: string; refresh_token?: string; id_token?: string; expires_in?: number; scope?: string };
   }
 
   /** A one-time listener on 127.0.0.1 that receives Google's redirect and checks `state`. */

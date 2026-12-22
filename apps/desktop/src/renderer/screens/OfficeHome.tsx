@@ -17,7 +17,7 @@ import { BriefingRow, BriefingSections } from './shared/BriefingList';
 
 const ROOM_ORDER: RoomId[] = ['intake', 'research', 'writing', 'review', 'followup', 'operations'];
 const ROOM_SCREEN: Record<RoomId, { screen: Screen; kinds: string[] }> = {
-  intake: { screen: 'cases', kinds: ['due-today', 'unfinished'] },
+  intake: { screen: 'cases', kinds: ['mail', 'reply', 'due-today', 'unfinished'] },
   research: { screen: 'library', kinds: ['conflict'] },
   writing: { screen: 'cases', kinds: [] },
   review: { screen: 'approvals', kinds: ['review'] },
@@ -69,10 +69,11 @@ function RoomPanel({ room, briefing, assistants, onBack }: { room: RoomId; brief
   const t = useT();
   const go = useUi((state) => state.go);
   const openCapture = useUi((state) => state.openCapture);
-  const config = ROOM_SCREEN[room];
+  const readsInbox = useUi((state) => state.app?.settings.mailbox.readInbox ?? false);
+  const config = room === 'intake' && readsInbox ? { ...ROOM_SCREEN.intake, screen: 'inbox' as const } : ROOM_SCREEN[room];
   const items = briefing.sections.flatMap((section) => section.items).filter((item) => config.kinds.includes(item.kind));
   const residents = assistants.filter((assistant) => assistant.room === room);
-  const screenName: Record<string, string> = { approvals: t('Open Approvals'), calendar: t('Open Calendar'), library: t('Open Library'), cases: t('Open Cases') };
+  const screenName: Record<string, string> = { approvals: t('Open Approvals'), calendar: t('Open Calendar'), library: t('Open Library'), cases: t('Open Cases'), inbox: t('Open Inbox') };
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
@@ -118,8 +119,8 @@ export function OfficeHome() {
   const selectRoom = useUi((state) => state.selectRoom);
   const go = useUi((state) => state.go);
   const reducedMotion = useReducedMotion();
-  const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks']);
-  const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace']);
+  const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks', 'inbox']);
+  const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace', 'inbox']);
   const finished = useJustFinished(snapshot.data?.assistants);
 
   const scene = useMemo<OfficeSceneState | null>(() => {

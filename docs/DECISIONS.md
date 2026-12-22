@@ -169,3 +169,23 @@ be minutes old, so the age is shown and a stale list is fetched again before a r
 - **A case whose reply was sent keeps its evidence** until the client answers. This now applies to replaced files too.
 - **Keys, not passwords.** There is no field for an employee's sign-in, and no reading of pages meant for people. A stored key
   is sent only to the server it was entered for.
+
+### D29 — Client inbox: read-only, clients only, and nothing happens before a click
+Workers pasted every message. Gmail can now bring them in. Google has no permission for "only these senders", so
+`gmail.readonly` is asked for separately and the limit to clients' addresses and one label is kept in code, in one place, with
+tests, and stated plainly to IT and employees. Alternatives: forwarding rules to a special address (nothing to grant, but
+loses the conversation and needs a server), or an add-on inside Gmail (needs a hosted service).
+- **No drafts before a click.** It would save more time, but it costs money for every e-mail and sends client text to the AI
+  without anyone choosing to. To be reconsidered when employees trust the replies.
+- **An answer is filed at once, but not read by AI.** Filing by conversation is exact; the reminder must stop and an approval
+  must end as soon as the client has written. What to do about the answer is the employee's decision.
+- **Seeing the sent message replaces *I sent it*.** Gmail showing it in the SENT label is the "verified delivery event" the
+  brief asks for. The text that was really sent is stored; if it differs from the approved one, the case says so.
+- **Look first, then remind.** After sleep or a closed app, Gmail is checked before due reminders fire, because the client may
+  have answered. If Gmail cannot be reached, the reminder comes anyway.
+- **Polling, not push.** Push needs a public server. A check about every three minutes is enough for this work.
+
+### D30 — Word rules must know "ë" and "ç"
+JavaScript's `\b` treats only a to z as letters, so patterns such as `\bështë` or `përfshirë\b` never matched. "Porosia është
+nisur" (the order has shipped) therefore passed the draft check without evidence. Patterns with Albanian words go through
+`words()` in `domain/words.ts`.

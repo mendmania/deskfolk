@@ -22,6 +22,7 @@ import {
   type DocumentSummary,
   type DocumentVersion,
   type DraftVersion,
+  type InboxView,
   type MailboxDraft,
   type MemoryFact,
   type MemoryUse,
@@ -72,7 +73,7 @@ const settingsPatch = appSettingsSchema
     notifications: appSettingsSchema.shape.notifications.partial().optional(),
     background: appSettingsSchema.shape.background.partial().optional(),
     // The connected account is set only by the Google sign-in itself, never through settings.
-    mailbox: appSettingsSchema.shape.mailbox.omit({ account: true }).partial().optional(),
+    mailbox: appSettingsSchema.shape.mailbox.omit({ account: true, canRead: true }).partial().optional(),
   })
   .strict();
 
@@ -115,6 +116,18 @@ export const API = {
   'cases.copyApproved': z.strictObject({ id }),
   'cases.confirmSent': z.strictObject({ id, scheduleFollowUp: z.boolean() }),
   'cases.recordReply': z.strictObject({ id, text: text(20_000).min(1) }),
+  'cases.answerReply': z.strictObject({ id, choice: z.enum(['prepare', 'keep-draft', 'keep-waiting']) }),
+  'inbox.list': none,
+  'inbox.refresh': none,
+  'inbox.start': z.strictObject({
+    id,
+    workflow: z.enum(['quote-reply', 'order-status-reply', 'general-reply']).optional(),
+    clientId: id.nullable().optional(),
+    newClientName: text(160).min(1).nullable().optional(),
+  }),
+  'inbox.addToCase': z.strictObject({ id, caseId: id }),
+  'inbox.hide': z.strictObject({ id }),
+  'inbox.showHidden': none,
   'cases.linkDocument': z.strictObject({ id, documentId: id }),
   'cases.unlinkDocument': z.strictObject({ id, documentId: id }),
   'mailbox.placeDraft': z.strictObject({ caseId: id }),
@@ -252,6 +265,13 @@ export interface ApiOutputs {
   'cases.copyApproved': { subject: string; body: string };
   'cases.confirmSent': { reminder: Reminder | null };
   'cases.recordReply': null;
+  'cases.answerReply': null;
+  'inbox.list': InboxView;
+  'inbox.refresh': InboxView;
+  'inbox.start': CaseSummary;
+  'inbox.addToCase': CaseSummary;
+  'inbox.hide': null;
+  'inbox.showHidden': InboxView;
   'cases.linkDocument': null;
   'cases.unlinkDocument': null;
   'mailbox.placeDraft': MailboxDraft;
@@ -343,7 +363,7 @@ export const HOST_API = {
   'host.mailboxDisconnect': none,
   'host.mailboxStatus': none,
   'host.mailboxSetClientSecret': z.strictObject({ secret: z.string().max(200) }),
-  'host.openMailbox': none,
+  'host.openMailbox': z.strictObject({ messageId: z.string().max(260).optional() }),
 } as const;
 
 export type HostName = keyof typeof HOST_API;

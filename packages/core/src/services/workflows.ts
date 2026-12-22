@@ -1,11 +1,14 @@
-import type { CaseSummary, DraftVersion, Language, Reminder } from '../contracts/domain.ts';
+import type { CaseSummary, DraftVersion, Language, Message, Reminder } from '../contracts/domain.ts';
 import { followUpAfter, fromLocal, localString, parseTime, resolveRelativeDate } from '../domain/time.ts';
 import type { ModelLevel } from '../contracts/models.ts';
 import { byProduct, splitFactKey, type QuoteItem } from '../contracts/quote.ts';
+import { canMoveCase } from '../domain/case-state.ts';
 import { lookalikes, normalizeKey } from '../domain/matching.ts';
 import { hasBlockingWarnings } from '../domain/claims.ts';
 import type { BriefFact, Composed, ReplyBrief, ReviseInstruction, Understanding } from '../runtime/types.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
+import { replySubject, sameWording } from '../integrations/mail-message.ts';
+import { newId } from '../infra/ids.ts';
 import type { ApprovalService } from './approvals.ts';
 import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
@@ -13,7 +16,9 @@ import { RuleError, type OfficeContext } from './context.ts';
 import type { DocumentService } from './documents.ts';
 import type { DraftService } from './drafts.ts';
 import type { FactStore } from './facts.ts';
+import type { MailStore } from './mail-store.ts';
 import type { MemoryService } from './memory.ts';
+import { firstName, replyContact } from './recipient.ts';
 import type { ReminderService } from './reminders.ts';
 import type { ResearchOutcome, ResearchService } from './research.ts';
 import type { RunQueue, RunTools } from './runs.ts';
@@ -31,6 +36,7 @@ interface Services {
   memory: MemoryService;
   tasks: TaskService;
   runs: RunQueue;
+  mail: MailStore;
   hasLiveSources: () => boolean;
   refreshLiveSources: (caseId: string) => Promise<void>;
 }
@@ -161,7 +167,7 @@ export class WorkflowService {
     this.proposeTasks(caseId);
     const draft = this.s.drafts.revalidateCurrent(caseId);
     this.s.approvals.revalidate(caseId, reason);
-    if (CLOSED_OR_SENT.includes(summary.status)) return;
+    if (CLOSED_OR_SENT.includes(summary.status) || this.unread(caseId).length > 0) return;
 
     const amountsChanged = previousAmounts !== amountsOf(this.s.facts.list(caseId));
     const stillHolds = previousStatus === statusOf(this.s.facts.list(caseId)) && (draft?.warnings ?? []).every((warning) => previousWarnings.has(warning.key));
@@ -204,7 +210,8 @@ export class WorkflowService {
 
   /**
    * The employee states that they sent the approved message themselves.
-   * This is the only path into "waiting for customer". Idempotent.
+   * Idempotent. The only other path into "waiting for customer" is a sent
+   * message found in the employee's own mailbox (recordSentInMailbox).
    */
   confirmSent(caseId: string, options: { scheduleFollowUp: boolean }): { reminder: Reminder | null } {
     this.ctx.policy.enforce('confirm-sent-manually', { actor: 'employee' });
@@ -232,29 +239,163 @@ export class WorkflowService {
         });
         this.ctx.log({ caseId, clientId: summary.clientId, actor: 'employee', kind: 'sent.confirmed', summary: this.ctx.tr('You confirmed sending version {n}', { n: draft.versionNo }) });
       }
-      if (options.scheduleFollowUp) {
-        const days = this.ctx.profile().preferences.followUpBusinessDays;
-        const due = followUpAfter(this.ctx.clock.now(), days, this.ctx.calendar());
-        const contact = this.contactName(caseId);
-        reminder = this.s.reminders.schedule({
-          caseId,
-          clientId: summary.clientId,
-          kind: 'follow-up',
-          title: this.ctx.tr('Follow up with {name}: {title}', { name: contact ?? summary.clientName ?? this.ctx.tr('the client'), title: summary.title }),
-          local: localString(due.local),
-          rule: days === 1 ? this.ctx.tr('1 business day after sending') : this.ctx.tr('{n} business days after sending', { n: days }),
-          dedupeKey: `follow-up:${caseId}:${draft.id}`,
-        }).reminder;
-      }
-      const when = reminder ? ` ${this.ctx.tr('Follow-up on {date} at {time}.', { date: reminder.localIntent.local.slice(0, 10), time: reminder.localIntent.local.slice(11) })}` : '';
-      if (summary.status !== 'waiting_for_customer') {
-        this.s.cases.move(caseId, 'waiting_for_customer', this.ctx.tr('Waiting for {name} to reply.', { name: this.contactName(caseId) ?? this.ctx.tr('the client') }) + when, 'employee');
-      }
+      if (options.scheduleFollowUp) reminder = this.scheduleFollowUp(caseId, draft.id, this.ctx.clock.now());
+      if (summary.status !== 'waiting_for_customer') this.waitForClient(caseId, reminder, 'employee');
     });
     return { reminder: reminder ?? this.openFollowUp(caseId) };
   }
 
-  /** The employee pastes the client's reply. There is no mailbox connection, so this is always manual. */
+  /**
+   * Gmail shows a message the employee sent to the client. What is recorded is
+   * the text that was really sent, not the one that was prepared: it may have
+   * been changed in Gmail.
+   */
+  recordSentInMailbox(caseId: string, sent: { version: DraftVersion | null; subject: string; body: string; sentAt: string; key: string; answeredLater: string[] }): Message {
+    const summary = this.s.cases.get(caseId);
+    const { version } = sent;
+    const unchanged = version !== null && sameWording(version.body, sent.body);
+    return this.ctx.db.tx(() => {
+      const at = this.realTime(caseId, sent.sentAt);
+      const message = this.s.cases.addMessage({
+        caseId,
+        direction: 'outbound',
+        subject: sent.subject,
+        body: unchanged ? version.body : sent.body || this.ctx.tr('(This e-mail has no text.)'),
+        language: version?.language ?? null,
+        senderName: this.ctx.profile().employee.displayName,
+        sentConfirmedAt: this.ctx.now(),
+        // The draft it started from, even when the text was changed.
+        draftVersionId: version?.id ?? null,
+        at,
+      });
+      this.ctx.log({
+        caseId,
+        clientId: summary.clientId,
+        actor: 'system',
+        kind: 'sent.detected',
+        summary: unchanged
+          ? this.ctx.tr('Gmail shows that you sent version {n}', { n: version.versionNo })
+          : version
+            ? this.ctx.tr('Gmail shows that you sent the reply with changes. The text you sent was recorded.')
+            : this.ctx.tr('Gmail shows that you wrote to the client yourself. The text you sent was recorded.'),
+      });
+      const approved = unchanged ? this.s.approvals.validApproved(caseId) : null;
+      if (!approved || approved.draftVersionId !== version?.id) this.s.approvals.withdraw(caseId, this.ctx.tr('You already answered the client in Gmail.'));
+      // A message that arrived after this one was sent still needs an answer.
+      this.s.cases.patchContext(caseId, { unreadReply: this.unread(caseId).filter((id) => sent.answeredLater.includes(id)) });
+      if (this.unread(caseId).length > 0) return message;
+      this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('You wrote to the client again.'));
+      this.waitForClient(caseId, this.scheduleFollowUp(caseId, unchanged ? version.id : sent.key, new Date(at)), 'system');
+      return message;
+    });
+  }
+
+  private scheduleFollowUp(caseId: string, key: string, from: Date): Reminder {
+    const summary = this.s.cases.get(caseId);
+    const days = this.ctx.profile().preferences.followUpBusinessDays;
+    return this.s.reminders.schedule({
+      caseId,
+      clientId: summary.clientId,
+      kind: 'follow-up',
+      title: this.ctx.tr('Follow up with {name}: {title}', { name: this.contactName(caseId) ?? summary.clientName ?? this.ctx.tr('the client'), title: summary.title }),
+      local: localString(followUpAfter(from, days, this.ctx.calendar()).local),
+      rule: days === 1 ? this.ctx.tr('1 business day after sending') : this.ctx.tr('{n} business days after sending', { n: days }),
+      dedupeKey: `follow-up:${caseId}:${key}`,
+    }).reminder;
+  }
+
+  private waitForClient(caseId: string, followUp: Reminder | null, actor: 'employee' | 'system'): void {
+    const { status } = this.s.cases.get(caseId);
+    const when = followUp ? ` ${this.ctx.tr('Follow-up on {date} at {time}.', { date: followUp.localIntent.local.slice(0, 10), time: followUp.localIntent.local.slice(11) })}` : '';
+    if (!canMoveCase(status, 'waiting_for_customer')) this.s.cases.move(caseId, 'in_progress', '', actor);
+    this.s.cases.move(caseId, 'waiting_for_customer', this.ctx.tr('Waiting for {name} to reply.', { name: this.contactName(caseId) ?? this.ctx.tr('the client') }) + when, actor);
+  }
+
+  /** A real time from Gmail, kept in order with what the case already holds and never in the future. */
+  private realTime(caseId: string, at: string): string {
+    const now = this.ctx.now();
+    const last = this.s.cases.messages(caseId).at(-1)?.at ?? '';
+    const ordered = at > last ? at : last;
+    return ordered < now ? ordered : now;
+  }
+
+  /**
+   * A client's answer arrived by e-mail. It is filed at once, and a reply that
+   * was about to be sent is held back, because it was written before this
+   * answer. No assistant reads it until the employee asks (answerReply).
+   */
+  receiveClientReply(caseId: string, mail: { subject: string; body: string; senderName: string | null; senderEmail: string | null; receivedAt: string; actor: 'employee' | 'system' }): Message {
+    const summary = this.s.cases.get(caseId);
+    const before = replyContact(this.s.cases, this.s.clients, caseId);
+    return this.ctx.db.tx(() => {
+      const message = this.s.cases.addMessage({
+        caseId,
+        direction: 'inbound',
+        subject: mail.subject,
+        body: mail.body || this.ctx.tr('(This e-mail has no text.)'),
+        senderName: mail.senderName ?? this.contactName(caseId),
+        senderEmail: mail.senderEmail,
+        at: this.realTime(caseId, mail.receivedAt),
+      });
+      const writer = replyContact(this.s.cases, this.s.clients, caseId);
+      const name = writer?.id === before?.id ? this.contactName(caseId) : (firstName(mail.senderName) ?? firstName(writer?.name));
+      this.s.cases.patchContext(caseId, { unreadReply: [...this.unread(caseId), message.id], recipientFirstName: name });
+      this.ctx.log({
+        caseId,
+        clientId: summary.clientId,
+        actor: mail.actor,
+        kind: 'reply.recorded',
+        summary: mail.actor === 'employee' ? this.ctx.tr('Added an e-mail from the client to this case') : this.ctx.tr('The client replied by e-mail'),
+      });
+      this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('The client replied.'));
+      this.s.approvals.withdraw(caseId, this.ctx.tr('The client wrote again.'));
+      this.s.cases.move(caseId, 'in_progress', this.readReply(name), mail.actor);
+      return message;
+    });
+  }
+
+  /** What the employee decides after reading the client's answer. */
+  answerReply(caseId: string, choice: 'prepare' | 'keep-draft' | 'keep-waiting'): void {
+    const unread = this.unread(caseId);
+    const reading = this.s.runs.list({ caseId, active: true }).some((run) => run.kind === 'process-reply');
+    if (unread.length === 0 || reading) return;
+    if (choice === 'prepare') {
+      this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are reading the reply'), 'employee');
+      this.s.runs.enqueue({ caseId, kind: 'process-reply', assistantId: 'chief-of-staff', input: { messageIds: unread }, idempotencyKey: `process-reply:${newId('ask')}` });
+      return;
+    }
+    const sent = this.s.cases.messages(caseId).filter((message) => message.direction === 'outbound');
+    if (choice === 'keep-draft' && !this.hasUnsentDraft(caseId)) throw new RuleError('There is no unsent reply to keep.');
+    if (choice === 'keep-waiting' && sent.length === 0) throw new RuleError('Nothing has been sent to this client yet.');
+    this.ctx.db.tx(() => {
+      this.s.cases.patchContext(caseId, { unreadReply: [] });
+      if (choice === 'keep-draft') {
+        this.ctx.log({ caseId, actor: 'employee', kind: 'reply.read', summary: this.ctx.tr('You read the client\u2019s message and kept the prepared reply') });
+        this.settle(caseId);
+      } else {
+        this.ctx.log({ caseId, actor: 'employee', kind: 'reply.read', summary: this.ctx.tr('You read the client\u2019s message. It needs no answer now.') });
+        this.waitForClient(caseId, this.scheduleFollowUp(caseId, unread.at(-1) ?? '', this.ctx.clock.now()), 'employee');
+      }
+    });
+  }
+
+  unread(caseId: string): string[] {
+    return this.s.cases.context(caseId).unreadReply ?? [];
+  }
+
+  /** Whether the current draft was written after the last message that was sent. */
+  hasUnsentDraft(caseId: string): boolean {
+    const draft = this.s.drafts.current(caseId);
+    if (!draft) return false;
+    const sent = this.s.cases.messages(caseId).filter((message) => message.direction === 'outbound');
+    return sent.every((message) => message.draftVersionId !== draft.id && message.at <= draft.createdAt);
+  }
+
+  private readReply(name: string | null): string {
+    return name ? this.ctx.tr('Read the reply from {name}, then decide how to answer', { name }) : this.ctx.tr('Read the client\u2019s reply, then decide how to answer');
+  }
+
+  /** The employee pastes a reply that did not arrive through the Inbox. */
   recordClientReply(caseId: string, text: string): void {
     const body = text.trim();
     if (!body) throw new RuleError('Paste the reply you received.');
@@ -268,7 +409,7 @@ export class WorkflowService {
         caseId,
         kind: 'process-reply',
         assistantId: 'chief-of-staff',
-        input: { messageId: message.id },
+        input: { messageIds: [message.id] },
         idempotencyKey: `process-reply:${message.id}`,
       });
     });
@@ -315,7 +456,7 @@ export class WorkflowService {
 
     tools.step('communication', this.ctx.tr('Writing the reply'));
     const brief = this.buildBrief(caseId, mode === 'nudge' ? 'follow-up-nudge' : undefined);
-    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief }, { level, acceptable: (draft) => this.passesReview(caseId, draft) });
+    const composed = await this.compose(tools, caseId, brief, level);
     const { version, applied } = this.s.drafts.addFromAssistant({
       caseId,
       runId: tools.runId,
@@ -338,7 +479,7 @@ export class WorkflowService {
     this.reportReview(caseId, version);
     if (applied) this.s.approvals.revalidate(caseId, this.ctx.tr('The draft was rewritten.'));
     this.settle(caseId);
-    if (applied) this.ctx.notify({ title: this.ctx.tr('Reply ready for review'), body: this.s.cases.get(caseId).title, caseId });
+    if (applied && this.unread(caseId).length === 0) this.ctx.notify({ title: this.ctx.tr('Reply ready for review'), body: this.s.cases.get(caseId).title, caseId });
   }
 
   private async reviseDraft(tools: RunTools): Promise<void> {
@@ -360,7 +501,7 @@ export class WorkflowService {
     const { version, applied } = this.s.drafts.addFromAssistant({
       caseId,
       runId: tools.runId,
-      subject: revised.subject,
+      subject: this.s.mail.conversationFor(caseId, base.subject) ? base.subject : revised.subject,
       body: revised.body,
       language,
       note: revisionLabel(instruction, this.ctx.tr),
@@ -377,14 +518,15 @@ export class WorkflowService {
 
   private async processReply(tools: RunTools): Promise<void> {
     const caseId = requireCase(tools);
-    const messageId = String(tools.input.messageId ?? '');
-    const message = this.s.cases.messages(caseId).find((m) => m.id === messageId);
-    if (!message) throw new RuleError('The recorded reply could not be found.');
+    const ids = (tools.input.messageIds as string[] | undefined) ?? [String(tools.input.messageId ?? '')];
+    const messages = this.s.cases.messages(caseId).filter((m) => ids.includes(m.id));
+    const messageId = messages.at(-1)?.id;
+    if (!messageId) throw new RuleError('The recorded reply could not be found.');
     const summary = this.s.cases.get(caseId);
 
     tools.step('chief-of-staff', this.ctx.tr('Reading the reply'));
-    const reply = await tools.ask({ purpose: 'understand-message', runId: tools.runId, message: message.body });
-    this.s.cases.patchContext(caseId, { latestReply: reply, latestReplyMessageId: messageId });
+    const reply = await tools.ask({ purpose: 'understand-message', runId: tools.runId, message: messages.map((m) => m.body).join('\n\n') });
+    this.s.cases.patchContext(caseId, { latestReply: reply, latestReplyMessageId: messageId, unreadReply: this.unread(caseId).filter((id) => !ids.includes(id)) });
 
     if (summary.clientId) {
       for (const preference of reply.statedPreferences) {
@@ -413,6 +555,8 @@ export class WorkflowService {
     this.proposeTasks(caseId);
     this.s.drafts.revalidateCurrent(caseId);
     this.s.approvals.revalidate(caseId, this.ctx.tr('The client replied.'));
+    // The client wrote again in the meantime: an answer now would already be out of date.
+    if (this.unread(caseId).length > 0) return;
 
     const blockers = this.s.facts.list(caseId).filter((f) => f.key === 'shipping_cost' && f.status === 'missing');
     if (blockers.length > 0) {
@@ -422,7 +566,7 @@ export class WorkflowService {
     }
     tools.step('communication', this.ctx.tr('Writing the reply'));
     const brief = this.buildBrief(caseId);
-    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief }, { acceptable: (draft) => this.passesReview(caseId, draft) });
+    const composed = await this.compose(tools, caseId, brief, null);
     const { version } = this.s.drafts.addFromAssistant({
       caseId,
       runId: tools.runId,
@@ -518,6 +662,13 @@ export class WorkflowService {
   // Shared steps
   // ------------------------------------------------------------------
 
+  private async compose(tools: RunTools, caseId: string, brief: ReplyBrief, level: ModelLevel | null): Promise<Composed> {
+    // In an e-mail conversation the reply keeps the client's subject, or mail programs would show it as a new one.
+    const conversation = this.s.mail.conversation(caseId);
+    const titled = (draft: Composed): Composed => (conversation ? { ...draft, subject: replySubject(conversation.subject) ?? draft.subject } : draft);
+    return titled(await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief }, { level, acceptable: (draft) => this.passesReview(caseId, titled(draft)) }));
+  }
+
   private async understand(tools: RunTools, caseId: string): Promise<Understanding | null> {
     const context = this.s.cases.context(caseId);
     const request = this.s.cases.messages(caseId).find((m) => m.direction === 'inbound');
@@ -540,14 +691,14 @@ export class WorkflowService {
     const client = this.s.cases.get(caseId).clientId ? this.s.clients.get(this.s.cases.get(caseId).clientId as string) : null;
     const preference = this.ctx.profile().preferences.replyLanguage;
     const replyLanguage: Language = preference === 'match-client' ? (client?.preferredLanguage ?? understanding.language) : preference;
-    const contact = client ? this.s.clients.primaryContact(client.id) : null;
-    const recipient = understanding.senderName ?? contact?.name ?? null;
     this.s.cases.patchContext(caseId, {
       understanding,
       understoodMessageId: request.id,
       replyLanguage,
-      recipientFirstName: recipient ? (recipient.trim().split(/\s+/)[0] ?? null) : null,
     });
+    // Set after the understanding is stored: who wrote decides which contact this is.
+    const name = firstName(understanding.senderName) ?? firstName(request.senderName) ?? firstName(replyContact(this.s.cases, this.s.clients, caseId)?.name);
+    this.s.cases.patchContext(caseId, { recipientFirstName: name });
     return understanding;
   }
 
@@ -599,8 +750,8 @@ export class WorkflowService {
     this.s.cases.update(caseId, { clientId: match.client.id });
     this.ctx.log({ caseId, clientId: match.client.id, actor: 'research', kind: 'client.identified', summary: this.ctx.tr('Identified the client as {client} from the order record', { client: match.client.name }) });
     if (!this.s.cases.context(caseId).recipientFirstName) {
-      const contact = this.s.clients.primaryContact(match.client.id);
-      if (contact) this.s.cases.patchContext(caseId, { recipientFirstName: contact.name.split(/\s+/)[0] ?? null });
+      const contact = replyContact(this.s.cases, this.s.clients, caseId);
+      if (contact) this.s.cases.patchContext(caseId, { recipientFirstName: firstName(contact.name) });
     }
   }
 
@@ -632,7 +783,7 @@ export class WorkflowService {
    */
   settle(caseId: string): CaseSummary {
     const summary = this.s.cases.get(caseId);
-    if (CLOSED_OR_SENT.includes(summary.status)) return summary;
+    if (CLOSED_OR_SENT.includes(summary.status) || this.unread(caseId).length > 0) return summary;
     const draft = this.s.drafts.current(caseId);
     const conflicts = this.s.facts.openConflicts(caseId);
     const contact = this.contactName(caseId);
@@ -667,7 +818,6 @@ export class WorkflowService {
     const context = this.s.cases.context(caseId);
     const profile = this.ctx.profile();
     const facts = this.s.facts.list(caseId);
-    const inbound = this.s.cases.latestInbound(caseId);
     const request = this.s.cases.messages(caseId).find((m) => m.direction === 'inbound');
     const memories = this.s.memory.retrieveForCase(caseId, summary.clientId, this.ctx.tr('Preparing a reply'));
 
@@ -718,9 +868,17 @@ export class WorkflowService {
       subjectHint: intent === 'follow-up-nudge' ? (request?.subject ?? summary.title) : null,
       facts: briefFacts,
       guidance,
-      inboundMessage: (inbound?.body ?? '').slice(0, 6000),
+      inboundMessage: this.unanswered(caseId),
       memory: memories.map((m) => `${m.category}: ${m.value}`),
     };
+  }
+
+  /** Everything the client wrote since the last message to them. */
+  private unanswered(caseId: string): string {
+    const messages = this.s.cases.messages(caseId);
+    const sinceSent = messages.slice(messages.findLastIndex((message) => message.direction === 'outbound') + 1);
+    const bodies = (sinceSent.length > 0 ? sinceSent : messages.filter((message) => message.direction === 'inbound').slice(-1)).map((message) => message.body);
+    return bodies.map((body) => body.slice(0, Math.floor(6000 / bodies.length))).join('\n\n');
   }
 
   private openFollowUp(caseId: string): Reminder | null {
@@ -730,8 +888,7 @@ export class WorkflowService {
   private contactName(caseId: string): string | null {
     const first = this.s.cases.context(caseId).recipientFirstName;
     if (first) return first;
-    const clientId = this.s.cases.get(caseId).clientId;
-    return clientId ? (this.s.clients.primaryContact(clientId)?.name.split(/\s+/)[0] ?? null) : null;
+    return firstName(replyContact(this.s.cases, this.s.clients, caseId)?.name);
   }
 }
 

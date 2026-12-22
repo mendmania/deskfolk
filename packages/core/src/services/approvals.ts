@@ -5,6 +5,7 @@ import { newId } from '../infra/ids.ts';
 import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import { NotFoundError, RuleError, type OfficeContext } from './context.ts';
+import { replyContact } from './recipient.ts';
 import type { DraftService } from './drafts.ts';
 import type { FactStore } from './facts.ts';
 
@@ -38,10 +39,8 @@ export class ApprovalService {
 
   /** The fingerprint the case's current draft and evidence produce right now. */
   currentFingerprint(caseId: string, draft: DraftVersion): { fingerprint: string; sources: { versionId: string; sha256: string }[] } {
-    const summary = this.cases.get(caseId);
-    const recipients = summary.clientId
-      ? this.clients.contacts(summary.clientId).filter((c) => c.isPrimary).map((c) => c.email ?? c.name)
-      : [];
+    const recipient = replyContact(this.cases, this.clients, caseId);
+    const recipients = recipient ? [recipient.email ?? recipient.name] : [];
     const sources = this.facts.sourceVersions(caseId);
     const decisions = this.facts
       .conflicts(caseId)
@@ -139,6 +138,14 @@ export class ApprovalService {
     }
     if (changed) this.ctx.emit('approvals', 'activity');
     return changed;
+  }
+
+  /** Takes back every open approval even though the draft is unchanged: the situation it was given in has changed. */
+  withdraw(caseId: string, reason: string): void {
+    const result = this.ctx.db.run("UPDATE approvals SET status = 'invalidated', invalidationReason = ?, decidedAt = ? WHERE caseId = ? AND status IN ('pending','approved')", [reason, this.ctx.now(), caseId]);
+    if (result.changes === 0) return;
+    this.ctx.log({ caseId, actor: 'system', kind: 'approval.invalidated', summary: this.ctx.tr('Approval no longer valid: {reason}', { reason }) });
+    this.ctx.emit('approvals', 'activity');
   }
 
   /** An approval that is approved and still matches the case exactly, or null. */

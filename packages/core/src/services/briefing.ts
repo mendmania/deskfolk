@@ -8,6 +8,7 @@ import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import type { OfficeContext } from './context.ts';
 import type { FactStore } from './facts.ts';
+import type { InboxService } from './inbox.ts';
 import type { MemoryService } from './memory.ts';
 import type { ReminderService } from './reminders.ts';
 import type { TaskService } from './tasks.ts';
@@ -20,6 +21,7 @@ interface Services {
   tasks: TaskService;
   facts: FactStore;
   memory: MemoryService;
+  inbox: InboxService;
 }
 
 /**
@@ -43,6 +45,7 @@ export class BriefingService {
 
     const open = this.s.cases.list({ openOnly: true, limit: 500 });
     const high: BriefingItem[] = [];
+    const mail: BriefingItem[] = [];
     const review: BriefingItem[] = [];
     const followups: BriefingItem[] = [];
     const tasks: BriefingItem[] = [];
@@ -56,8 +59,13 @@ export class BriefingService {
       ...partial,
     });
 
+    for (const waitingMail of this.s.inbox.items()) {
+      const from = waitingMail.client?.name ?? waitingMail.senderName ?? waitingMail.senderEmail;
+      mail.push(item({ kind: 'mail', title: waitingMail.subject, detail: this.ctx.tr('New e-mail from {name}', { name: from }), mailId: waitingMail.id }));
+    }
     for (const c of open) {
-      if (c.status === 'blocked') {
+      if (this.s.cases.context(c.id).unreadReply?.length) mail.push(item({ kind: 'reply', title: c.title, detail: this.ctx.tr('{name} replied', { name: c.clientName ?? this.ctx.tr('Client') }), caseId: c.id }));
+      else if (c.status === 'blocked') {
         high.push(item({ kind: 'conflict', priority: 'high', title: c.title, detail: c.nextAction, caseId: c.id }));
       } else if (c.dueAt && c.dueAt < nowIso) {
         high.push(item({ kind: 'overdue', priority: 'high', title: c.title, detail: this.ctx.tr('Past its due date'), caseId: c.id }));
@@ -105,15 +113,17 @@ export class BriefingService {
 
     const sections: Briefing['sections'] = [
       { id: 'high', items: high },
+      { id: 'inbox', items: mail },
       { id: 'review', items: review },
       { id: 'followups', items: followups },
       { id: 'tasks', items: tasks },
       { id: 'waiting', items: waiting },
     ];
-    const total = high.length + review.length + followups.length + tasks.length;
+    const total = high.length + mail.length + review.length + followups.length + tasks.length;
     const tr = this.ctx.tr;
     const count = (n: number, one: string, many: string) => (n === 1 ? tr(one) : tr(many, { n }));
     const headline: string[] = [];
+    if (mail.length > 0) headline.push(count(mail.length, phrase('1 client e-mail needs an answer.'), phrase('{n} client e-mails need an answer.')));
     if (review.length > 0) headline.push(count(review.length, phrase('You have 1 reply ready for review.'), phrase('You have {n} replies ready for review.')));
     if (followups.length > 0) headline.push(count(followups.length, phrase('1 follow-up is due today.'), phrase('{n} follow-ups are due today.')));
     const conflicts = high.filter((h) => h.kind === 'conflict').length;
@@ -132,7 +142,7 @@ export class BriefingService {
       partOfDay: local.hour < 12 ? 'morning' : local.hour < 18 ? 'afternoon' : 'evening',
       headline,
       sections,
-      suggestedNext: high[0] ?? review[0] ?? followups[0] ?? tasks[0] ?? null,
+      suggestedNext: high[0] ?? mail[0] ?? review[0] ?? followups[0] ?? tasks[0] ?? null,
       total,
     };
   }

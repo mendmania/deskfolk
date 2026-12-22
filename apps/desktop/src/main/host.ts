@@ -205,8 +205,8 @@ export function createHost(context: HostContext) {
     },
 
     'host.mailboxConnect': async () => {
-      const account = await context.mailbox.connect();
-      office.setMailboxAccount(account);
+      const { account, canRead } = await context.mailbox.connect();
+      office.setMailboxAccount(account, canRead);
       return office.state();
     },
     'host.mailboxDisconnect': async () => {
@@ -226,10 +226,11 @@ export function createHost(context: HostContext) {
       context.mailbox.reset();
       return { stored: context.googleClientSecret.has() };
     },
-    'host.openMailbox': async () => {
+    'host.openMailbox': async ({ messageId }) => {
       const account = office.state().settings.mailbox.account;
-      // The drafts folder of the connected account, in the employee's browser.
-      await shell.openExternal(`https://mail.google.com/mail/?authuser=${encodeURIComponent(account ?? '')}#drafts`);
+      // One message, or the drafts folder, of the connected account in the employee's browser.
+      const place = messageId ? `search/${encodeURIComponent(`rfc822msgid:${messageId.replace(/^<|>$/g, '')}`)}` : 'drafts';
+      await shell.openExternal(`https://mail.google.com/mail/?authuser=${encodeURIComponent(account ?? '')}#${place}`);
       return null;
     },
 

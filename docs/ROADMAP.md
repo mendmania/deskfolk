@@ -10,7 +10,7 @@ Ordered by business value and dependency. Each step must keep every existing tes
 3. **Signing**: Developer ID + notarisation; Authenticode. Clean-account install tests on both.
 4. **Albanian review** by a native speaker; then make Albanian the default for operations profiles.
 5. **App icon and installer artwork** (original pixel monogram).
-6. **Gmail acceptance test** with a real Workspace test user (`docs/GMAIL-SETUP.md`).
+6. **Gmail acceptance test** with a real Workspace test user, for drafts and the client inbox (`docs/GMAIL-SETUP.md`).
 - **Connect the internal dashboard** (`docs/API-SOURCES.md`): needs its address, a read-only key and one example response; then run
   the first check in that guide. Support for the company's own certificate authority, if the dashboard uses one.
 7. **Pilot measurement kit**: a local, opt-in export of case timings for the three pilot sellers (no automatic upload).
@@ -21,8 +21,8 @@ Ordered by business value and dependency. Each step must keep every existing tes
 8. Shipping-rate lookups (the reply scenario's missing piece) and generic "rate table" sources.
 9. End-of-day summary; scheduled automatic backups with rotation.
 10. Better PDF evidence (page + paragraph locators), DOCX import.
-11. Gmail: pick the client's message from Gmail instead of pasting it, and reply in the same thread (needs a read
-    scope, e.g. `gmail.readonly`; IT decision). That would also let Deskfolk tell "sent" from "deleted".
+11. Client inbox, next steps: add an e-mail's attachment to the case with one click; prepare drafts for chosen clients before
+    anyone clicks (costs AI money for every e-mail; only when employees trust the replies).
 12. Character customisation beyond the four presets (hair, clothing, accessories).
 
 ## Later

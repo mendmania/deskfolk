@@ -1,7 +1,9 @@
 import type { Language } from '../contracts/domain.ts';
+import { words } from '../domain/words.ts';
 
-const ALBANIAN_MARKERS =
-  /\b(?:përshëndetje|faleminderit|është|janë|porosia|porosinë|nesër|mëngjes|dorëzim|dorëzimin|kutitë|të gjitha|ju lutem|ju lutemi|mirëdita|tungjatjeta|çmimi|oferta|nuk|dhe|për|një|kemi|duhet|duhen|mund|konfirmoni|nisur)\b/giu;
+const ALBANIAN_MARKERS = words(
+  /\b(?:përshëndetje|faleminderit|është|janë|porosia|porosinë|nesër|mëngjes|dorëzim|dorëzimin|kutitë|të gjitha|ju lutem|ju lutemi|mirëdita|tungjatjeta|çmimi|oferta|nuk|dhe|për|një|kemi|duhet|duhen|mund|konfirmoni|nisur)\b/giu,
+);
 const ENGLISH_MARKERS =
   /\b(?:the|and|would|please|thanks|thank you|hello|hi|could|can|will|we|you|our|for|that|this|are|have|what|let me know)\b/gi;
 

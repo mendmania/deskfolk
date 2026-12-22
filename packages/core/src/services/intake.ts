@@ -41,6 +41,15 @@ export interface StartRequest {
   versionId?: string | null;
 }
 
+/** A client's message that came from the Inbox: who sent it is known, and it has already been read once. */
+export interface ReceivedMail {
+  understanding: Understanding;
+  senderName: string | null;
+  senderEmail: string | null;
+  subject: string;
+  receivedAt: string;
+}
+
 const NEEDED_SOURCES: Partial<Record<WorkflowKind, DocumentCategory[]>> = {
   'quote-reply': ['price-list', 'stock-list'],
   'order-status-reply': ['order-list'],
@@ -117,8 +126,7 @@ export class IntakeService {
       return { ...base, kind: 'unknown', suggestedWorkflow: 'document-summary', understood: tr('A document summary. Choose the document to summarise.'), questions: [tr('Which document should I summarise?')] };
     }
 
-    const understanding = this.alreadyRead(input) ?? (await this.s.runs.ask({ purpose: 'understand-message', runId: newId('ask'), message: input }));
-    this.lastRead = { text: input, understanding };
+    const understanding = await this.read(input);
     const match = options.clientId
       ? { client: this.s.clients.get(options.clientId), matchedBy: null as 'email' | 'company-name' | null, similar: [] }
       : this.s.clients.identify({ email: understanding.senderEmail, company: understanding.company });
@@ -147,12 +155,28 @@ export class IntakeService {
     };
   }
 
+  /**
+   * Reads a client's e-mail. Unlike `analyze`, the text is always a message to
+   * the employee: "Remind me on Friday" in it is the client's request, and never
+   * a command to Deskfolk.
+   */
+  async readMail(text: string, clientName: string | null): Promise<{ understanding: Understanding; workflow: WorkflowKind; title: string }> {
+    const understanding = await this.read(text.trim());
+    return { understanding, workflow: this.workflowFor(understanding), title: titleFor(understanding, clientName ?? understanding.company, this.ctx.profile().preferences.uiLanguage) };
+  }
+
+  private async read(text: string): Promise<Understanding> {
+    const understanding = this.alreadyRead(text) ?? (await this.s.runs.ask({ purpose: 'understand-message', runId: newId('ask'), message: text }));
+    this.lastRead = { text, understanding };
+    return understanding;
+  }
+
   private alreadyRead(text: string): Understanding | null {
     return this.lastRead?.text === text.trim() ? this.lastRead.understanding : null;
   }
 
   /** Opens a case and queues the work. Returns immediately; nothing waits on a model. */
-  start(request: StartRequest): CaseSummary {
+  start(request: StartRequest, mail?: ReceivedMail): CaseSummary {
     const text = request.text.trim();
     let clientId = request.clientId ?? null;
     if (!clientId && request.newClient?.name.trim()) {
@@ -186,9 +210,16 @@ export class IntakeService {
       if (workflow === 'personal-task' || workflow === 'client-briefing') {
         return this.s.cases.move(summary.id, 'in_progress', text.slice(0, 160), 'employee');
       }
-      const message = this.s.cases.addMessage({ caseId: summary.id, direction: 'inbound', body: text, language: detectLanguage(text) });
+      const now = this.ctx.now();
+      const message = this.s.cases.addMessage({
+        caseId: summary.id,
+        direction: 'inbound',
+        body: text,
+        language: detectLanguage(text),
+        ...(mail ? { senderName: mail.senderName, senderEmail: mail.senderEmail, subject: mail.subject, at: mail.receivedAt < now ? mail.receivedAt : now } : {}),
+      });
       // Work continues from the reading the employee just confirmed, instead of paying for (and perhaps getting) a different one.
-      const understanding = this.alreadyRead(text);
+      const understanding = mail?.understanding ?? this.alreadyRead(text);
       if (understanding) this.s.cases.patchContext(summary.id, { understanding, understoodMessageId: message.id });
       this.s.workflows.requestReply(summary.id, 'full');
       return this.s.cases.get(summary.id);

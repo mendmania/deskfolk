@@ -2,7 +2,7 @@ import type { Briefing } from '@deskfolk/core/contracts';
 import type { Translate } from './i18n';
 
 export function sectionTitle(t: Translate, id: Briefing['sections'][number]['id']): string {
-  const titles = { high: t('Needs you first'), review: t('Ready for review'), followups: t('Follow-ups'), tasks: t('Tasks and open questions'), waiting: t('Waiting on clients') };
+  const titles = { high: t('Needs you first'), inbox: t('Client e-mails'), review: t('Ready for review'), followups: t('Follow-ups'), tasks: t('Tasks and open questions'), waiting: t('Waiting on clients') };
   return titles[id];
 }
 
@@ -10,12 +10,15 @@ export function sectionTitle(t: Translate, id: Briefing['sections'][number]['id'
 export function headlineOf(t: Translate, briefing: Briefing): string[] {
   const count = (id: Briefing['sections'][number]['id']) => briefing.sections.find((s) => s.id === id)?.items ?? [];
   const lines: string[] = [];
+  const mail = count('inbox').length;
   const review = count('review').length;
   const follow = count('followups').length;
   const conflicts = count('high').filter((i) => i.kind === 'conflict').length;
   const overdue = [...count('high'), ...count('followups'), ...count('tasks')].filter((i) => i.kind === 'overdue').length;
   const info = count('tasks').filter((i) => i.kind === 'blocked').length;
   const waiting = count('waiting').length;
+  if (mail === 1) lines.push(t('One client e-mail needs an answer.'));
+  else if (mail > 1) lines.push(t('{n} client e-mails need an answer.', { n: mail }));
   if (review === 1) lines.push(t('One reply is ready for your review.'));
   else if (review > 1) lines.push(t('{n} replies are ready for your review.', { n: review }));
   if (follow === 1) lines.push(t('One follow-up is due today.'));

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 
 export type Screen =
   | 'home'
+  | 'inbox'
   | 'cases'
   | 'approvals'
   | 'clients'
@@ -47,6 +48,8 @@ interface UiState {
   /** Whether the selected case is shown in the side drawer (it is shown in place on the Cases screen). */
   caseDrawer: boolean;
   clientId: string | null;
+  /** The e-mail open in the Inbox. */
+  mailId: string | null;
   room: RoomId | null;
   evidence: EvidenceTarget | null;
   capture: { open: boolean; text: string; clientId: string | null };
@@ -63,6 +66,7 @@ interface UiState {
   go(screen: Screen): void;
   openCase(caseId: string | null): void;
   openClient(clientId: string | null): void;
+  openMail(mailId: string): void;
   selectRoom(room: RoomId | null): void;
   showEvidence(target: EvidenceTarget | null): void;
   openCapture(text?: string, clientId?: string | null): void;
@@ -75,7 +79,7 @@ interface UiState {
   bump(topics: Topic[]): void;
 }
 
-const TOPIC_LIST: Topic[] = ['workspace', 'cases', 'clients', 'documents', 'approvals', 'reminders', 'memory', 'tasks', 'runs', 'automations', 'activity'];
+const TOPIC_LIST: Topic[] = ['workspace', 'cases', 'clients', 'documents', 'approvals', 'reminders', 'memory', 'tasks', 'runs', 'automations', 'activity', 'inbox'];
 let toastId = 0;
 
 export const useUi = create<UiState>((set, get) => ({
@@ -85,6 +89,7 @@ export const useUi = create<UiState>((set, get) => ({
   caseId: null,
   caseDrawer: false,
   clientId: null,
+  mailId: null,
   room: null,
   evidence: null,
   capture: { open: false, text: '', clientId: null },
@@ -105,6 +110,7 @@ export const useUi = create<UiState>((set, get) => ({
       return { caseId, screen, caseDrawer: caseId !== null && screen !== 'cases' };
     }),
   openClient: (clientId) => set({ clientId, screen: 'clients', caseDrawer: false }),
+  openMail: (mailId) => set({ mailId, screen: 'inbox', caseDrawer: false }),
   selectRoom: (room) => set({ room }),
   showEvidence: (evidence) => set({ evidence }),
   openCapture: (text, clientId) => set({ capture: { open: true, text: text ?? get().capture.text, clientId: clientId ?? null } }),

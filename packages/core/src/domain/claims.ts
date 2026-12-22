@@ -2,6 +2,7 @@ import type { DraftWarning } from '../contracts/domain.ts';
 import { english, phrase, type Tr, type Vars } from '../i18n/index.ts';
 import { extractIdentifiers, normalizeKey } from './matching.ts';
 import { buildIndex, keysIn } from './records.ts';
+import { words } from './words.ts';
 
 /**
  * Deterministic quality review of a draft.
@@ -48,19 +49,21 @@ export interface ProductClaims {
 const AMOUNT = String.raw`\d{1,3}(?:[.,'\u00a0]\d{3})+(?:[.,]\d{2})?|\d{1,3}(?: \d{3})+[.,]\d{2}|\d{1,9}(?:[.,]\d{2})?`;
 const CODES = 'EUR|USD|GBP|CHF|ALL|MKD|RSD|€|\\$|£';
 const MONEY = new RegExp(`(?:(?:${CODES})\\s?(${AMOUNT})(?![\\d.,]\\d))|(?:(?<![\\d.,])(${AMOUNT})\\s?(?:${CODES}|[Ee]uros?|[Ll]ek[ëe]?)(?![A-Za-zë]))`, 'g');
-const VAT_EXCLUDED = /\b(?:excluding|excl\.?|exclusive of|without|before|plus|ex\.?)\s+vat\b|\bpa\s+tvsh\b|\bplus\s+tvsh\b/i;
-const VAT_INCLUDED = /\b(?:including|incl\.?|inclusive of|with)\s+vat\b|\bvat\s+(?:is\s+)?included\b|\bme\s+tvsh\b|\btvsh\s+(?:e\s+)?përfshirë\b/i;
+const VAT_EXCLUDED = words(/\b(?:excluding|excl\.?|exclusive of|without|before|plus|ex\.?)\s+vat\b|\bpa\s+tvsh\b|\bplus\s+tvsh\b/i);
+const VAT_INCLUDED = words(/\b(?:including|incl\.?|inclusive of|with)\s+vat\b|\bvat\s+(?:is\s+)?included\b|\bme\s+tvsh\b|\btvsh\s+(?:e\s+)?përfshirë\b/i);
 const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
 const NUMERIC_DATE = /\b\d{1,2}[./]\d{1,2}[./](?:\d{2,4})?(?!\d)|\b\d{1,2}\/\d{1,2}\b/g;
 const MONTHS =
   'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|janar|shkurt|mars|prill|maj|qershor|korrik|gusht|shtator|tetor|nëntor|dhjetor';
 const WORD_DATE = new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b|\\b(?:${MONTHS})\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, 'gi');
 
-const NEGATION = /\b(?:cannot|can't|can not|not|unable|no confirmation|unconfirmed|unknown|nuk|ende nuk|s'kemi|pa konfirmim|nuk kemi)\b/i;
-const DELIVERY_PROMISE =
-  /\b(?:will (?:arrive|be delivered|be dispatched|ship|be shipped)|can (?:deliver|ship) (?:all|by|on|the)|we (?:can )?confirm (?:the )?(?:delivery|dispatch)|delivery (?:is |has been )?confirmed|guarantee[ds]?|arrives? (?:by|on)|has (?:been )?(?:shipped|dispatched)|do të (?:arrijë|arrijnë|dorëzohet|dorëzohen|niset|nisen)|konfirmojmë (?:dorëzimin|nisjen)|(?:është|janë) nisur|u nis(?:ën)?\b|dorëzimi (?:është )?(?:i )?konfirmuar)/i;
-const FULL_AVAILABILITY =
-  /\b(?:all\s+(?:\d+\s+)?(?:\w+\s+){0,3}(?:are\s+)?(?:available|in stock)|fully in stock|(?:we )?have (?:all|enough)\b.{0,30}\b(?:in stock|available)|të gjitha\b.{0,40}\b(?:në dispozicion|në stok|në gjendje))/i;
+const NEGATION = words(/\b(?:cannot|can't|can not|not|unable|no confirmation|unconfirmed|unknown|nuk|ende nuk|s'kemi|pa konfirmim|nuk kemi)\b/i);
+const DELIVERY_PROMISE = words(
+  /\b(?:will (?:arrive|be delivered|be dispatched|ship|be shipped)|can (?:deliver|ship) (?:all|by|on|the)|we (?:can )?confirm (?:the )?(?:delivery|dispatch)|delivery (?:is |has been )?confirmed|guarantee[ds]?|arrives? (?:by|on)|has (?:been )?(?:shipped|dispatched)|do të (?:arrijë|arrijnë|dorëzohet|dorëzohen|niset|nisen)|konfirmojmë (?:dorëzimin|nisjen)|(?:është|janë) nisur|u nis(?:ën)?\b|dorëzimi (?:është )?(?:i )?konfirmuar)/i,
+);
+const FULL_AVAILABILITY = words(
+  /\b(?:all\s+(?:\d+\s+)?(?:\w+\s+){0,3}(?:are\s+)?(?:available|in stock)|fully in stock|(?:we )?have (?:all|enough)\b.{0,30}\b(?:in stock|available)|të gjitha\b.{0,40}\b(?:në dispozicion|në stok|në gjendje))/i,
+);
 const GREETING = /^(?:hi|hello|dear|good (?:morning|afternoon)|përshëndetje|i nderuar|e nderuar|tungjatjeta)[ ,]+([\p{L}'-]+)/iu;
 
 /**

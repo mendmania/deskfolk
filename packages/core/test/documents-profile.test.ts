@@ -4,6 +4,9 @@ import { parseProfile, parseProfileJson } from '../src/contracts/profile.ts';
 import { english } from '../src/i18n/index.ts';
 import { checkDraft, type ClaimContext } from '../src/domain/claims.ts';
 import { findInstructionLikeText } from '../src/domain/injection.ts';
+import { words } from '../src/domain/words.ts';
+import { detectLanguage } from '../src/runtime/language.ts';
+import { understandMessage } from '../src/runtime/demo-understand.ts';
 import { extractCsv, parseCsvRecords } from '../src/documents/csv.ts';
 import { extractDocument } from '../src/documents/extract.ts';
 import { DocumentRejectedError, LIMITS } from '../src/documents/types.ts';
@@ -176,6 +179,13 @@ describe('draft claim checking', () => {
     expect(codes('Hi Mira,\n\nAt EUR 18.40 per unit, 50 ST-14 laptop stands would cost EUR 920.00 excluding VAT.\n\nI cannot currently confirm Friday delivery for all 50 units.')).toEqual([]);
   });
 
+  it('blocks a promise in Albanian, also when a word starts or ends with "ë"', () => {
+    for (const promise of ['Porosia juaj është nisur.', 'Dërgesat janë nisur.', 'Dërgesat u nisën.', 'Do të arrijë të premten.', 'Dorëzimi është i konfirmuar.', 'Të gjitha 50 copët janë në gjendje.']) {
+      expect(codes(promise), promise).toContain('unsupported-promise:block');
+    }
+    expect(codes('Porosia ende nuk është nisur.')).toEqual([]);
+  });
+
   it('blocks an invented price', () => {
     expect(codes('Hi Mira,\n\n50 ST-14 stands would cost EUR 899.00.')).toContain('unsupported-amount:block');
     expect(codes('Hi Mira,\n\nThe price is 17,90 € per unit.')).toContain('unsupported-amount:block');
@@ -213,5 +223,25 @@ describe('draft claim checking', () => {
     expect(codes('Përshëndetje Nora,\n\nTë 12 kutitë e porosisë PO-88 janë paketuar.\n\nEnde nuk kemi konfirmim për nisjen ose dorëzimin nesër në mëngjes.', sq)).toEqual([]);
     expect(codes('Përshëndetje Nora,\n\nPorosia PO-88 është nisur dhe do të arrijë nesër.', sq)).toContain('unsupported-promise:block');
     expect(codes('Përshëndetje Nora,\n\nPorosia PO-880 është gati.', sq)).toContain('foreign-identifier:block');
+  });
+});
+
+describe('words that start or end with an Albanian letter', () => {
+  it('are found whole, and not inside longer words', () => {
+    const shipped = words(/\bështë\b/i);
+    expect(shipped.test('Porosia është nisur')).toBe(true);
+    expect(shipped.test('ËSHTË')).toBe(true);
+    expect(shipped.test('kështë')).toBe(false);
+    expect(shipped.test('ështëra')).toBe(false);
+  });
+
+  it('count when guessing the language', () => {
+    expect(detectLanguage('Porosia 88 është gati')).toBe('sq');
+    expect(detectLanguage('Please send me the offer for Çeliku')).toBe('en');
+  });
+
+  it('make a price question in Albanian a price question', () => {
+    for (const text of ['Sa kushtojnë 10 copë ST-14?', 'Çmimi i ST-14?', 'Sa kushton ST-14?']) expect(understandMessage(text).asks, text).toContain('price');
+    for (const text of ['Sa kushtojnë 10 copë ST-14?', 'We need 10 pieces of ST-14.', 'We need 10 ST-14 stands.']) expect(understandMessage(text).items, text).toMatchObject([{ identifier: 'ST-14', quantity: 10 }]);
   });
 });

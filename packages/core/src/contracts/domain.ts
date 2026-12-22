@@ -434,13 +434,15 @@ export interface RoomSignal {
 }
 
 export interface BriefingItem {
-  kind: 'overdue' | 'due-today' | 'review' | 'conflict' | 'blocked' | 'waiting' | 'follow-up' | 'task' | 'unfinished';
+  kind: 'overdue' | 'due-today' | 'review' | 'conflict' | 'blocked' | 'waiting' | 'follow-up' | 'task' | 'unfinished' | 'mail' | 'reply';
   priority: 'high' | 'normal';
   title: string;
   detail: string | null;
   caseId: string | null;
   reminderId: string | null;
   taskId: string | null;
+  /** The Inbox conversation to open, for e-mails nobody has started on. */
+  mailId?: string;
 }
 
 export interface Briefing {
@@ -450,7 +452,7 @@ export interface Briefing {
   partOfDay: 'morning' | 'afternoon' | 'evening';
   /** Deterministic sentences built from persisted work only. */
   headline: string[];
-  sections: { id: 'high' | 'review' | 'followups' | 'tasks' | 'waiting'; items: BriefingItem[] }[];
+  sections: { id: 'high' | 'inbox' | 'review' | 'followups' | 'tasks' | 'waiting'; items: BriefingItem[] }[];
   suggestedNext: BriefingItem | null;
   total: number;
 }
@@ -539,11 +541,70 @@ export interface MailboxDraft {
   account: string;
   recipient: string;
   status: MailboxDraftStatus;
+  /** Whether it answers inside the client's conversation instead of starting a new one. */
+  inConversation: boolean;
   /** True while the mailbox draft holds exactly the currently approved version. */
   matchesApproval: boolean;
   createdAt: string;
   updatedAt: string;
   checkedAt: string | null;
+}
+
+/** One client e-mail, as read from Gmail. Plain text only. */
+export interface InboxMail {
+  id: string;
+  senderName: string | null;
+  senderEmail: string;
+  receivedAt: string;
+  body: string;
+  /** Part of the text was too long or could not be read. */
+  truncated: boolean;
+  /** Older messages quoted below the text were left out. */
+  quotedLeftOut: boolean;
+  /** Names only. Deskfolk does not open attachments. */
+  attachments: string[];
+  /** Finds the message in Gmail. */
+  messageId: string | null;
+}
+
+/** A conversation waiting in the Inbox: the client's messages nobody has answered or started work on. */
+export interface InboxItem {
+  /** The newest message; commands take this id and act on the whole conversation. */
+  id: string;
+  subject: string;
+  client: { id: string; name: string } | null;
+  senderName: string | null;
+  senderEmail: string;
+  receivedAt: string;
+  /** Oldest first. */
+  mails: InboxMail[];
+  /** Open cases this may belong to, best match first. */
+  suggestedCases: { id: string; title: string; sameConversation: boolean }[];
+}
+
+export interface InboxView {
+  state: 'off' | 'not-connected' | 'no-permission' | 'ready';
+  account: string | null;
+  checkedAt: string | null;
+  checking: boolean;
+  /** Why the last check failed, in the employee's language. */
+  error: string | null;
+  /** More e-mails are waiting in Gmail than one check reads. */
+  moreToCome: boolean;
+  /** Whether the "Deskfolk" label exists in Gmail; null until the first check. */
+  labelFound: boolean | null;
+  hidden: number;
+  items: InboxItem[];
+}
+
+/** What is known about the e-mail behind a message in a case. */
+export interface CaseMail {
+  caseMessageId: string;
+  receivedAt: string;
+  truncated: boolean;
+  quotedLeftOut: boolean;
+  attachments: string[];
+  messageId: string | null;
 }
 
 export interface CaseDetail {
@@ -568,6 +629,12 @@ export interface CaseDetail {
   canCopy: boolean;
   /** The latest mailbox draft for this case, if any. */
   mailboxDraft: MailboxDraft | null;
+  /** The e-mails behind this case's messages, when they came from Gmail. */
+  mails: CaseMail[];
+  /** Whether a Gmail draft of the current text would answer inside the client's conversation. Null when there is none. */
+  repliesInConversation: boolean | null;
+  /** Answers from the client nobody has dealt with yet. No assistant reads them until the employee asks. */
+  unreadReply: { count: number; unsentDraft: boolean } | null;
 }
 
 export interface CaptureAnalysis {

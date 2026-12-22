@@ -156,6 +156,7 @@ describe('what a draft says about VAT', () => {
     expect(codes('It costs EUR 1250.00 excluding VAT.')).toEqual(['unsupported-vat']);
     expect(codes('Kushton EUR 1250.00 pa TVSH.')).toEqual(['unsupported-vat']);
     expect(codes('It costs EUR 1250.00 including VAT.')).toEqual([]);
+    expect(codes('Kushton EUR 1250.00, TVSH e përfshirë.', { taxBasis: 'excl' })).toEqual(['unsupported-vat']);
     expect(codes('It costs EUR 1250.00 including VAT.', { taxBasis: 'unknown' })).toEqual(['unsupported-vat']);
     expect(codes('It costs EUR 1250.00.', { taxBasis: 'unknown' })).toEqual([]);
     expect(codes('We will send the VAT invoice.', { taxBasis: 'unknown' })).toEqual([]);

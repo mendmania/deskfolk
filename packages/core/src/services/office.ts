@@ -41,10 +41,12 @@ import { NotFoundError, RuleError, type LogEntry, type NotificationRequest, type
 import { DocumentService } from './documents.ts';
 import { DraftService } from './drafts.ts';
 import { FactStore } from './facts.ts';
+import { InboxService } from './inbox.ts';
 import { IntakeService } from './intake.ts';
+import { MailStore } from './mail-store.ts';
 import { MailboxService } from './mailbox.ts';
 import { MemoryService } from './memory.ts';
-import { GmailMailbox, type MailboxProvider } from '../integrations/gmail.ts';
+import { GmailMailbox } from '../integrations/gmail.ts';
 import { ReminderService } from './reminders.ts';
 import { ResearchService } from './research.ts';
 import { RunQueue } from './runs.ts';
@@ -124,7 +126,9 @@ export class Office {
   readonly assistants: AssistantService;
   readonly intake: IntakeService;
   readonly backup: BackupService;
+  readonly mail: MailStore;
   readonly mailbox: MailboxService;
+  readonly inbox: InboxService;
   readonly apiSources: ApiSourceService;
 
   private profileCache!: EmployeeProfile;
@@ -166,7 +170,8 @@ export class Office {
     this.documents = new DocumentService(ctx, this.search, options.pdf ?? extractPdf);
     this.facts = new FactStore(ctx);
     this.research = new ResearchService(ctx, this.cases, this.documents, this.facts);
-    this.drafts = new DraftService(ctx, this.cases, this.clients, this.facts);
+    this.mail = new MailStore(ctx);
+    this.drafts = new DraftService(ctx, this.cases, this.clients, this.facts, this.mail);
     this.approvals = new ApprovalService(ctx, this.cases, this.clients, this.drafts, this.facts);
     this.reminders = new ReminderService(ctx);
     this.memory = new MemoryService(ctx, this.search);
@@ -191,9 +196,25 @@ export class Office {
       memory: this.memory,
       tasks: this.tasks,
       runs: this.runs,
+      mail: this.mail,
       hasLiveSources: () => this.apiSources.list().some((source) => source.everyMinutes > 0),
       refreshLiveSources: (caseId) => this.apiSources.refreshBeforeReply(caseId),
     });
+    this.mailbox = new MailboxService(ctx, { cases: this.cases, clients: this.clients, drafts: this.drafts, approvals: this.approvals, mail: this.mail }, () => this.gmail());
+    this.inbox = new InboxService(
+      ctx,
+      {
+        clients: this.clients,
+        cases: this.cases,
+        drafts: this.drafts,
+        workflows: this.workflows,
+        mailbox: this.mailbox,
+        store: this.mail,
+        readMail: (text, clientName) => this.intake.readMail(text, clientName),
+        startCase: (request, mail) => this.intake.start(request, mail),
+      },
+      () => (this.settingsCache.mailbox.readInbox && this.settingsCache.mailbox.canRead ? this.gmail() : null),
+    );
     this.briefing = new BriefingService(ctx, {
       cases: this.cases,
       clients: this.clients,
@@ -202,6 +223,7 @@ export class Office {
       tasks: this.tasks,
       facts: this.facts,
       memory: this.memory,
+      inbox: this.inbox,
     });
     this.automations = new AutomationService(ctx, {
       briefing: this.briefing,
@@ -221,7 +243,6 @@ export class Office {
       workflows: this.workflows,
     });
     this.backup = new BackupService(ctx);
-    this.mailbox = new MailboxService(ctx, { cases: this.cases, clients: this.clients, drafts: this.drafts, approvals: this.approvals }, () => this.mailboxProvider());
     this.automations.seed();
     this.handlers = this.buildHandlers();
   }
@@ -239,10 +260,18 @@ export class Office {
    * launch and on wake from sleep without risking duplicate reminders.
    */
   tick(): void {
-    this.workflows.remindersDue(this.reminders.collectDue());
-    this.automations.runDue();
+    const behind = this.inbox.isBehind();
+    const checked = this.inbox.refreshDue().catch((error: unknown) => console.error('[deskfolk] checking Gmail failed', error));
+    // After a break the client may already have answered: look first, then remind the employee to ask again.
+    if (behind) void checked.then(() => (this.db.closed ? undefined : this.runScheduled()));
+    else this.runScheduled();
     this.runs.pump();
     this.apiSources.refreshDue().catch((error: unknown) => console.error('[deskfolk] updating company data failed', error));
+  }
+
+  private runScheduled(): void {
+    this.workflows.remindersDue(this.reminders.collectDue());
+    this.automations.runDue();
   }
 
   async close(): Promise<void> {
@@ -336,16 +365,22 @@ export class Office {
   }
 
   /** The mailbox connection, when IT configured one and the employee signed in. */
-  mailboxProvider(): MailboxProvider | null {
+  private gmail(): GmailMailbox | null {
     const host = this.options.mailbox;
     const settings = this.settingsCache.mailbox;
     if (!host || settings.provider !== 'gmail' || !settings.account) return null;
     return new GmailMailbox({ getAccessToken: host.getAccessToken, fetch: host.fetch, baseUrl: host.baseUrl });
   }
 
-  /** Set only by the host after a successful Google sign-in (or null after disconnecting). Re-checks approvals bound to the old account. */
-  setMailboxAccount(account: string | null): void {
-    this.updateSettings({ mailbox: { ...this.settingsCache.mailbox, account } });
+  /**
+   * Set only by the host after a successful Google sign-in (or null after
+   * disconnecting), with what Google really granted. Re-checks approvals bound
+   * to the old account.
+   */
+  setMailboxAccount(account: string | null, canRead = false): void {
+    const before = this.settingsCache.mailbox;
+    this.updateSettings({ mailbox: { ...before, account, canRead: account !== null && canRead } });
+    if (account !== before.account || !canRead) this.inbox.clear();
     this.log({
       actor: 'employee',
       kind: account ? 'mailbox.connected' : 'mailbox.disconnected',
@@ -419,8 +454,16 @@ export class Office {
       documentSummary: context.summary ? { title: context.summary.title, summary: context.summary.summary, keyPoints: context.summary.keyPoints } : null,
       refusedSources: context.refusedSources ?? [],
       mailboxDraft: this.mailbox.latest(id),
+      mails: this.mail.mailsOf(id),
+      repliesInConversation: this.replyStaysInConversation(id),
+      unreadReply: context.unreadReply?.length ? { count: context.unreadReply.length, unsentDraft: this.workflows.hasUnsentDraft(id) } : null,
       canCopy: this.ctx.db.get("SELECT 1 FROM approvals WHERE caseId = ? AND status = 'approved'", [id]) !== undefined && this.approvals.validApproved(id) !== null,
     };
+  }
+
+  private replyStaysInConversation(caseId: string): boolean | null {
+    const draft = this.drafts.current(caseId);
+    return draft && this.mail.conversation(caseId) ? this.mail.conversationFor(caseId, draft.subject) !== null : null;
   }
 
   // ------------------------------------------------------------------
@@ -448,7 +491,11 @@ export class Office {
         return this.state();
       },
       'settings.update': ({ patch }) => {
-        this.updateSettings(patch);
+        const reading = this.settingsCache.mailbox.readInbox;
+        const { readInbox } = this.updateSettings(patch).mailbox;
+        // E-mails nobody started on are not kept once reading is switched off.
+        if (reading && !readInbox) this.inbox.clear();
+        else if (reading !== readInbox) this.emit(['inbox']);
         return this.state();
       },
       'policy.describe': () => this.policy.describe().map((row) => ({ ...row, reason: this.tr(row.reason) })),
@@ -512,12 +559,29 @@ export class Office {
         return result;
       },
       'mailbox.placeDraft': ({ caseId }) => this.mailbox.placeDraft(caseId),
-      'mailbox.check': ({ caseId }) => this.mailbox.check(caseId),
+      'mailbox.check': async ({ caseId }) => {
+        const draft = await this.mailbox.check(caseId);
+        const threadId = draft?.status === 'gone' ? this.mailbox.vanishedFrom(caseId) : null;
+        return threadId && (await this.inbox.lookForSent(caseId, threadId)) ? this.mailbox.latest(caseId) : draft;
+      },
       'mailbox.resolve': ({ caseId, outcome }) => this.mailbox.resolve(caseId, outcome),
       'cases.recordReply': ({ id, text }) => {
         this.workflows.recordClientReply(id, text);
         return done;
       },
+      'cases.answerReply': ({ id, choice }) => {
+        this.workflows.answerReply(id, choice);
+        return done;
+      },
+      'inbox.list': () => this.inbox.view(),
+      'inbox.refresh': () => this.inbox.refresh(),
+      'inbox.start': ({ id, ...options }) => this.inbox.start(id, options),
+      'inbox.addToCase': ({ id, caseId }) => this.inbox.addToCase(id, caseId),
+      'inbox.hide': ({ id }) => {
+        this.inbox.hide(id);
+        return done;
+      },
+      'inbox.showHidden': () => this.inbox.showHidden(),
       'cases.linkDocument': ({ id, documentId }) => {
         this.documents.link(id, documentId);
         this.workflows.refresh(id, this.tr('A source was added to the case.'));
@@ -717,7 +781,7 @@ export class Office {
     }
     const stored = this.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'app'");
     const defaults: AppSettings = { ...DEFAULT_SETTINGS, runtime: { ...DEFAULT_SETTINGS.runtime, kind: this.options.mode === 'demo' ? 'demo' : 'claude' } };
-    const parsedSettings = appSettingsSchema.safeParse({ ...defaults, ...parseJson<object>(stored?.value, {}) });
+    const parsedSettings = appSettingsSchema.safeParse(withDefaults(parseJson<Record<string, unknown>>(stored?.value, {}), defaults));
     this.settingsCache = parsedSettings.success ? parsedSettings.data : defaults;
   }
 
@@ -750,6 +814,14 @@ export class Office {
       if (batch.length > 0) this.options.onChange?.(batch);
     });
   }
+}
+
+/** Settings saved by an older version lack newer fields, also inside groups. One missing field must not reset all the others. */
+function withDefaults(stored: Record<string, unknown>, defaults: AppSettings): Record<string, unknown> {
+  const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  const merged: Record<string, unknown> = { ...defaults, ...stored };
+  for (const [key, group] of Object.entries(defaults)) if (isGroup(group) && isGroup(stored[key])) merged[key] = { ...group, ...stored[key] };
+  return merged;
 }
 
 function toCommandError(error: unknown, tr: Tr): { kind: 'validation' | 'rule' | 'policy' | 'not-found' | 'internal'; message: string } {

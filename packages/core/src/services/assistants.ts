@@ -74,7 +74,9 @@ export class AssistantService {
     const toCopy = count("SELECT COUNT(*) AS n FROM cases WHERE status = 'approved_for_copy'");
     const due = count("SELECT COUNT(*) AS n FROM reminders WHERE status = 'due'");
     const blocked = count("SELECT COUNT(*) AS n FROM cases WHERE status = 'blocked'");
-    const fresh = count("SELECT COUNT(*) AS n FROM cases WHERE status = 'new'");
+    const fresh =
+      count("SELECT COUNT(*) AS n FROM cases WHERE status = 'new' OR json_array_length(context, '$.unreadReply') > 0") +
+      count("SELECT COUNT(DISTINCT threadId) AS n FROM mail_messages WHERE status = 'new'");
     const proposals = count("SELECT COUNT(*) AS n FROM tasks WHERE status = 'proposed'");
     const info = count("SELECT COUNT(*) AS n FROM cases WHERE status = 'waiting_for_information'");
     return [

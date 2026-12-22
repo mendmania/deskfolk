@@ -7,6 +7,7 @@ import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import { NotFoundError, RuleError, type OfficeContext } from './context.ts';
 import type { FactStore } from './facts.ts';
+import type { MailStore } from './mail-store.ts';
 
 type DraftRow = Omit<DraftVersion, 'warnings' | 'isCurrent'> & { warnings: string; isCurrent: number };
 
@@ -71,6 +72,7 @@ export class DraftService {
     private readonly cases: CaseService,
     private readonly clients: ClientService,
     private readonly facts: FactStore,
+    private readonly mail: MailStore,
   ) {}
 
   versions(caseId: string): DraftVersion[] {
@@ -127,7 +129,9 @@ taxBasis: taxBasisOf(facts),
   }
 
   check(caseId: string, draft: { subject: string; body: string }): DraftWarning[] {
-    return checkDraft(draft, this.claimContext(caseId), this.ctx.tr);
+    // "Re: 50 stands by Friday" repeats the client's own words; it is not a promise.
+    const subject = this.mail.conversationFor(caseId, draft.subject) ? '' : draft.subject;
+    return checkDraft({ subject, body: draft.body }, this.claimContext(caseId), this.ctx.tr);
   }
 
   /** Re-runs the reviewer on the current draft after facts or sources changed. The text itself is untouched. */

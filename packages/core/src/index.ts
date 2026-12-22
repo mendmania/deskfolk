@@ -17,5 +17,5 @@ export { RuntimeError, type AgentRuntime, type RuntimeRequest, type RuntimeRespo
 export { PolicyEngine, PolicyDeniedError, POLICY_VERSION, CAPABILITIES } from './domain/policy.ts';
 export { extractDocument, type PdfExtractor } from './documents/extract.ts';
 export { DocumentRejectedError, LIMITS, type Extraction } from './documents/types.ts';
-export { GoogleAuth, GOOGLE_ENDPOINTS, GMAIL_SCOPES, type GoogleEndpoints } from './integrations/google-auth.ts';
+export { GoogleAuth, GOOGLE_ENDPOINTS, GMAIL_READ_SCOPE, GMAIL_SCOPES, type GoogleEndpoints } from './integrations/google-auth.ts';
 export { GmailMailbox, UncertainOutcomeError, type MailboxProvider } from './integrations/gmail.ts';

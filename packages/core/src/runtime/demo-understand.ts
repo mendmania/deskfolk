@@ -1,5 +1,6 @@
 import type { Language } from '../contracts/domain.ts';
 import { extractIdentifiers } from '../domain/matching.ts';
+import { words } from '../domain/words.ts';
 import { detectLanguage } from './language.ts';
 import type { AskKind, NotesUnderstanding, Summary, Understanding } from './types.ts';
 
@@ -42,7 +43,7 @@ export function understandMessage(message: string): Understanding {
   const lower = body.toLowerCase();
 
   const items: Understanding['items'] = [];
-  const itemPattern = /(?:(\d{1,6})\s+)?\b([A-Z]{1,5}-\d{1,8}[A-Z0-9]*)\b(?:\s+([a-z][a-z ]{2,40}?))?(?=[.,;?!\n]|\s+(?:for|by|before|to|and|or|at|in|dhe|ose|për|deri|me|nga|në)(?![\p{L}])|$)/gmu;
+  const itemPattern = /(?:(\d{1,6})\s+(?:(?:copë|cope|njësi|units?|pieces?|pcs|x)\s+(?:of\s+|të\s+)?)?)?\b([A-Z]{1,5}-\d{1,8}[A-Z0-9]*)\b(?:\s+([a-z][a-z ]{2,40}?))?(?=[.,;?!\n]|\s+(?:for|by|before|to|and|or|at|in|dhe|ose|për|deri|me|nga|në)(?![\p{L}])|$)/gmu;
   for (const match of body.matchAll(itemPattern)) {
     const identifier = match[2] ?? '';
     if (/^PO-/i.test(identifier) || items.some((item) => item.identifier === identifier)) continue;
@@ -57,9 +58,9 @@ export function understandMessage(message: string): Understanding {
   }
 
   const asks = new Set<AskKind>();
-  if (/\b(cost|price|how much|quote|quotation|çmim|kushton|ofert)/i.test(lower)) asks.add('price');
-  if (/\b(arrive|delivery by|deliver(?:ed)? by|by (?:monday|tuesday|wednesday|thursday|friday)|mbërri|arrijnë)\b/i.test(lower)) asks.add('delivery-date');
-  if (/\b(only some|if only|partial|pjesërisht|një pjesë)\b/i.test(lower)) asks.add('partial-availability');
+  if (words(/\b(cost|price|how much|quote|quotation|çmim|kushto[nj]|ofert)/i).test(lower)) asks.add('price');
+  if (words(/\b(arrive|delivery by|deliver(?:ed)? by|by (?:monday|tuesday|wednesday|thursday|friday)|mbërri\p{L}*|arrijnë)\b/iu).test(lower)) asks.add('delivery-date');
+  if (words(/\b(only some|if only|partial|pjesërisht|një pjesë)\b/i).test(lower)) asks.add('partial-availability');
   if (/\b(nisur|është nisur|shipped|dispatched|has it left|sent out)\b/i.test(lower)) asks.add('dispatch-status');
   if (/\b(konfirmoni|konfirmo|confirm (?:the )?deliver|confirm dispatch)/i.test(lower)) asks.add('delivery-confirmation');
   if (/\b(shipping|transport|freight|dërges|transporti)\b/i.test(lower)) asks.add('shipping-cost');

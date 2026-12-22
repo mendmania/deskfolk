@@ -15,15 +15,18 @@ export function DemoBar() {
   const { run, busy } = useAction();
   const runtime = useUi((state) => state.app?.runtime);
   const sources = useQuery('sources.list', {}, ['documents']);
-  const hosts = [...new Set((sources.data ?? []).map((source) => source.host))].join(', ');
+  const gmail = useUi((state) => state.app?.settings.mailbox.provider === 'gmail' && Boolean(state.app.settings.mailbox.account));
+  const readsInbox = useUi((state) => Boolean(state.app?.settings.mailbox.readInbox && state.app.settings.mailbox.canRead));
+  const hosts = [...new Set([...(sources.data ?? []).map((source) => source.host), ...(gmail && readsInbox ? ['Gmail'] : [])])].join(', ');
   const data = hosts ? t('With live data from {hosts}.', { hosts }) : t('Fictional data.');
-  const sent = runtime === 'claude' ? t('Text for tasks goes to Claude.') : runtime === 'openclaw' ? t('Text for tasks goes to your AI gateway.') : hosts ? '' : t('Nothing is sent anywhere.');
+  const sent = runtime === 'claude' ? t('Text for tasks goes to Claude.') : runtime === 'openclaw' ? t('Text for tasks goes to your AI gateway.') : hosts || gmail ? '' : t('Nothing is sent anywhere.');
+  const drafts = gmail ? t('Approved replies go to your Gmail as drafts.') : '';
   const advance = (hours: number) => run('demo.advanceClock', { hours });
   return (
     <div className="drag flex h-7 shrink-0 items-center gap-3 border-b border-attention/40 bg-attention-soft pr-3 pl-20 text-xs text-ink">
       <FlaskConical className="size-3.5 text-attention" aria-hidden />
       <span className="font-semibold">{t('Demo office')}</span>
-      <span className="text-muted">{`${data} ${sent}`.trim()}</span>
+      <span className="text-muted">{[data, sent, drafts].filter(Boolean).join(' ')}</span>
       <span className="ml-auto">
         {t('Demo clock')}: {formatLongDate(now, language, timeZone)}, {formatTime(now, language, timeZone)}
       </span>

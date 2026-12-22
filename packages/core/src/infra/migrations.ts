@@ -464,6 +464,40 @@ CREATE TABLE api_sources (
 CREATE UNIQUE INDEX api_sources_document ON api_sources (documentId);
 `,
   },
+  {
+    version: 6,
+    name: 'inbox',
+    sql: `
+CREATE TABLE mail_messages (
+  id TEXT PRIMARY KEY,
+  account TEXT NOT NULL,
+  gmailId TEXT NOT NULL,
+  threadId TEXT NOT NULL,
+  direction TEXT NOT NULL CHECK (direction IN ('in','out')),
+  status TEXT NOT NULL CHECK (status IN ('new','in-case','answered','hidden')),
+  caseId TEXT REFERENCES cases(id) ON DELETE CASCADE,
+  caseMessageId TEXT REFERENCES messages(id) ON DELETE CASCADE,
+  senderName TEXT,
+  senderEmail TEXT,
+  subject TEXT,
+  body TEXT,
+  truncated INTEGER NOT NULL DEFAULT 0,
+  quotedLeftOut INTEGER NOT NULL DEFAULT 0,
+  attachments TEXT NOT NULL DEFAULT '[]',
+  messageId TEXT,
+  refs TEXT,
+  receivedAt TEXT NOT NULL,
+  storedAt TEXT NOT NULL,
+  UNIQUE (account, gmailId)
+);
+CREATE INDEX mail_messages_thread ON mail_messages (account, threadId);
+CREATE INDEX mail_messages_case ON mail_messages (caseId, receivedAt);
+CREATE INDEX mail_messages_status ON mail_messages (account, status, receivedAt);
+ALTER TABLE mailbox_drafts ADD COLUMN threadId TEXT;
+ALTER TABLE mailbox_drafts ADD COLUMN inConversation INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX mailbox_drafts_thread ON mailbox_drafts (threadId);
+`,
+  },
 ];
 
 export function currentSchemaVersion(db: Db): number {

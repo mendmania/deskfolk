@@ -11,5 +11,6 @@ export const TOPICS = [
   'runs',
   'automations',
   'activity',
+  'inbox',
 ] as const;
 export type Topic = (typeof TOPICS)[number];

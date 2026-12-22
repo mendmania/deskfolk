@@ -1,6 +1,6 @@
-import type { CaseDetail } from '@deskfolk/core/contracts';
+import type { CaseDetail, Message } from '@deskfolk/core/contracts';
 import { ArrowRight, CircleStop, RefreshCw, User } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatDateTime } from '../../lib/format';
 import { useLocale, useT } from '../../lib/i18n';
 import { STATUS_TONE, roleLabel, statusLabel, workflowLabel } from '../../lib/labels';
@@ -11,6 +11,7 @@ import { ErrorNote, Loading, Notice, Pill, Section } from '../../ui/feedback';
 import { DecisionBar } from './DecisionBar';
 import { DraftPanel } from './DraftPanel';
 import { useDraftEdit } from './useDraftEdit';
+import { MailNotes } from '../shared/MailNotes';
 import { EvidencePanel } from './EvidencePanel';
 import { MemoryProposals, RemindersPanel, SourcesPanel, TasksPanel, TimelinePanel } from './SidePanels';
 
@@ -79,23 +80,44 @@ function Header({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
   );
 }
 
+function MessageItem({ message, detail, unread }: { message: Message; detail: CaseDetail; unread: boolean }) {
+  const t = useT();
+  const item = useRef<HTMLLIElement>(null);
+  // The case asks the employee to read this message, so it must not open out of sight below older ones.
+  useEffect(() => {
+    if (unread) item.current?.scrollIntoView({ block: 'center' });
+  }, [unread]);
+  const { language, timeZone } = useLocale();
+  const outbound = message.direction === 'outbound';
+  // One message can hold several e-mails: a client who wrote twice before anyone started.
+  const mails = detail.mails.filter((mail) => mail.caseMessageId === message.id);
+  return (
+    <li ref={item} className={`rounded-md border px-3 py-2.5 ${outbound ? 'ml-8 border-accent-line bg-accent-soft' : 'mr-8 border-line bg-surface'}`}>
+      <p className="mb-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+        <span className="font-semibold text-ink">{outbound ? t('You') : (message.senderName ?? detail.client?.name ?? t('Client'))}</span>
+        <span>{formatDateTime(message.at, language, timeZone)}</span>
+        {outbound ? <Pill tone="ok">{mails.length > 0 ? t('Sent from Gmail') : t('You confirmed sending')}</Pill> : null}
+        {unread ? <Pill tone="attention">{t('Unread')}</Pill> : null}
+      </p>
+      {message.subject ? <p className="font-semibold">{message.subject}</p> : null}
+      <p className="leading-relaxed break-words whitespace-pre-wrap">{message.body}</p>
+      {mails.map((mail) => (
+        <MailNotes key={mail.messageId ?? mail.receivedAt} mail={mail} />
+      ))}
+    </li>
+  );
+}
+
 function Messages({ detail }: { detail: CaseDetail }) {
   const t = useT();
-  const { language, timeZone } = useLocale();
   if (detail.messages.length === 0) return null;
+  const count = detail.unreadReply?.count ?? 0;
+  const unread = count > 0 ? detail.messages.filter((message) => message.direction === 'inbound').slice(-count) : [];
   return (
     <Section title={t('Conversation')} count={detail.messages.length}>
       <ol className="flex flex-col gap-2">
         {detail.messages.map((message) => (
-          <li key={message.id} className={`rounded-md border px-3 py-2.5 ${message.direction === 'outbound' ? 'ml-8 border-accent-line bg-accent-soft' : 'mr-8 border-line bg-surface'}`}>
-            <p className="mb-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-              <span className="font-semibold text-ink">{message.direction === 'outbound' ? t('You') : (message.senderName ?? detail.client?.name ?? t('Client'))}</span>
-              <span>{formatDateTime(message.at, language, timeZone)}</span>
-              {message.direction === 'outbound' ? <Pill tone="ok">{t('You confirmed sending')}</Pill> : null}
-            </p>
-            {message.subject ? <p className="font-semibold">{message.subject}</p> : null}
-            <p className="leading-relaxed whitespace-pre-wrap">{message.body}</p>
-          </li>
+          <MessageItem key={message.id} message={message} detail={detail} unread={unread.includes(message)} />
         ))}
       </ol>
     </Section>

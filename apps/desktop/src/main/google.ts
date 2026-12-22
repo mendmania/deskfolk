@@ -58,10 +58,10 @@ export class MailboxConnection {
     return this.auth;
   }
 
-  async connect(): Promise<string> {
+  /** Asks Google to allow reading only when the employee has switched the Inbox on. */
+  async connect(): Promise<{ account: string; canRead: boolean }> {
     if (!(await this.refreshToken.isProtectionAvailable())) throw new HostError('This computer cannot protect secrets right now, so Gmail cannot be connected.');
-    const { account } = await (await this.current()).connect();
-    return account;
+    return (await this.current()).connect({ readMail: this.office().state().settings.mailbox.readInbox });
   }
 
   async disconnect(): Promise<void> {

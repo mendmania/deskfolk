@@ -5,6 +5,8 @@ export interface PlainMessage {
   from: string;
   subject: string;
   body: string;
+  /** The message being answered, so mail programs show the reply in the same conversation. */
+  answers?: { messageId: string; references: string | null } | null;
 }
 
 /** RFC 2047 encoded-word for a header value that is not plain ASCII (e.g. Albanian ë, ç). */
@@ -21,6 +23,14 @@ export function assertSingleAddress(address: string): string {
   return trimmed;
 }
 
+/** Message-IDs come from other people's mail, so only their exact, harmless form is repeated. */
+function idHeader(value: string): string {
+   
+  const ids = (value.match(/<[^<>\s]{3,250}>/g) ?? []).filter((id) => /^[\x21-\x7e]+$/.test(id));
+  if (ids.length === 0) throw new Error('Not a message id');
+  return ids.join('\r\n ');
+}
+
 /**
  * Builds a plain-text RFC 2822 message (UTF-8, base64 body) and returns it
  * base64url-encoded, as the Gmail API's `raw` field expects.
@@ -35,6 +45,9 @@ export function buildRawMessage(message: PlainMessage, messageIdDomain = 'deskfo
     `To: ${assertSingleAddress(message.to)}`,
     `Subject: ${encodeHeader(message.subject)}`,
     `Message-ID: ${messageId}`,
+    ...(message.answers
+      ? [`In-Reply-To: ${idHeader(message.answers.messageId)}`, `References: ${idHeader(`${message.answers.references ?? ''} ${message.answers.messageId}`)}`]
+      : []),
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',

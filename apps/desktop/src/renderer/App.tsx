@@ -17,8 +17,9 @@ export function App() {
   useEffect(() => window.deskfolk.onChanged((topics) => bump(topics)), [bump]);
   useEffect(
     () =>
-      window.deskfolk.onNavigate(({ caseId }) => {
+      window.deskfolk.onNavigate(({ caseId, screen }) => {
         if (caseId) useUi.getState().openCase(caseId);
+        else if (screen) useUi.getState().go(screen);
       }),
     [],
   );

@@ -155,6 +155,9 @@ README (*Try the sales scenario*). Demo data is kept apart from real work. To st
 4. **Gmail (optional).** Ask: *"Do you use Gmail for work e-mail, and has IT said Deskfolk may create Gmail drafts?"*
    Only if both are yes (IT's steps: `docs/GMAIL-SETUP.md`): after the app starts they turn it on in *Settings → Email*
    (*Cilësimet → Emaili*) and sign in to Google in their browser. Deskfolk only creates drafts; they send from Gmail.
+   A second switch, *Show my clients' e-mails in Deskfolk* (*Shfaq e-mailet e klientëve të mi në Deskfolk*), adds an Inbox. Only
+   if IT has allowed it. Before they choose, tell them that Google's permission covers their whole mailbox, and that Deskfolk
+   looks only for their clients' addresses and the Gmail label "Deskfolk".
 
 5. **On a Mac, offer an app icon** (optional) so they do not need the terminal each day. It takes a few minutes:
 

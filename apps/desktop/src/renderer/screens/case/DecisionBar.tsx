@@ -1,5 +1,5 @@
 import type { CaseDetail } from '@deskfolk/core/contracts';
-import { BellRing, Check, Reply, RotateCw, Send, X } from 'lucide-react';
+import { BellRing, Check, Hourglass, Reply, RotateCw, Send, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatLocal } from '../../lib/format';
 import { useLocale, useT } from '../../lib/i18n';
@@ -13,6 +13,7 @@ function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: bo
   const t = useT();
   const { run, busy } = useAction();
   const [text, setText] = useState('');
+  const readsInbox = useUi((state) => Boolean(state.app?.settings.mailbox.readInbox && state.app.settings.mailbox.canRead));
   return (
     <Dialog
       open={open}
@@ -40,7 +41,7 @@ function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: bo
         </>
       }
     >
-      <p className="mb-2 text-muted">{t('Deskfolk is not connected to your mailbox, so it cannot see replies. Paste what the client wrote.')}</p>
+      <p className="mb-2 text-muted">{readsInbox ? t('Answers to your Gmail conversation arrive here by themselves. Paste one only if it came another way.') : t('Deskfolk does not read your mailbox, so it cannot see replies. Paste what the client wrote.')}</p>
       <TextArea data-autofocus value={text} onChange={(event) => setText(event.target.value)} rows={10} aria-label={t('Client reply')} placeholder={t('Paste the reply here')} />
     </Dialog>
   );
@@ -80,6 +81,25 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
     );
   } else if (working) {
     hint = t('Your assistants are working on this case.');
+  } else if (detail.unreadReply) {
+    const answer = (choice: 'prepare' | 'keep-draft' | 'keep-waiting') => run('cases.answerReply', { id: caseId, choice });
+    hint = t('No assistant has read the new message yet. It is sent to your AI only when you choose to prepare an answer.');
+    content = (
+      <>
+        <Button variant="primary" icon={<Send />} busy={busy === 'cases.answerReply'} onClick={() => answer('prepare')}>
+          {t('Prepare the answer')}
+        </Button>
+        {detail.unreadReply.unsentDraft ? (
+          <Button icon={<Check />} onClick={() => answer('keep-draft')}>
+            {t('Keep the reply I have')}
+          </Button>
+        ) : detail.messages.some((message) => message.direction === 'outbound') ? (
+          <Button icon={<Hourglass />} onClick={() => answer('keep-waiting')}>
+            {t('No answer needed now')}
+          </Button>
+        ) : null}
+      </>
+    );
   } else if (openConflicts) {
     hint = t('Decide which value applies above. Until then nothing can be approved.');
   } else if (pending && current) {

@@ -43,6 +43,8 @@ by e-mail or chat.
 3. AI connection: shows red until step 7 — continue.
 4. Data sources: choose their current price list, stock list or order export (CSV or Excel). Only these are read.
 5. Permissions: read through "who decides what" together.
+   If the client inbox will be used (`docs/GMAIL-SETUP.md`), say clearly that Google's permission covers the whole mailbox, while
+   Deskfolk looks only for clients' addresses and the label "Deskfolk". It is the employee's choice to switch it on.
 6. Notifications and background mode. Recommend *Keep running in the background* so reminders still appear.
 
 ## 7. Connect AI

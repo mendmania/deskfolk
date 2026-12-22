@@ -27,6 +27,7 @@ function capabilityName(t: Translate, capability: string): string {
     'send-to-ai-runtime': t('Send the minimum needed text to your AI gateway'),
     'access-external-connector': t('Connect to outside systems'),
     'create-external-draft': t('Create drafts in your mailbox'),
+    'read-client-email': t('Read e-mails from your clients in Gmail'),
     'send-external-message': t('Send e-mail or messages'),
     'update-external-record': t('Change records in other systems'),
     'delete-files-automatically': t('Delete files automatically'),

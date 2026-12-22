@@ -17,8 +17,8 @@ export function Today() {
   const openCase = useUi((state) => state.openCase);
   const openCapture = useUi((state) => state.openCapture);
   const go = useUi((state) => state.go);
-  const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace']);
-  const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks']);
+  const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace', 'inbox']);
+  const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks', 'inbox']);
 
   if (briefing.error && !briefing.data) return <div className="p-6"><ErrorNote message={briefing.error} onRetry={briefing.refetch} /></div>;
   if (!briefing.data) return <div className="p-6"><Loading label={t('Preparing your day')} /></div>;

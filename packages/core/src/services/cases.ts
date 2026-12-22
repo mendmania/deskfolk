@@ -25,6 +25,8 @@ export interface CaseContext {
   /** What the client's most recent reply asks for, when there is one. */
   latestReply?: Understanding;
   latestReplyMessageId?: string;
+  /** Ids of e-mails from the client that arrived in this case and that nobody has dealt with yet. */
+  unreadReply?: string[];
   /** Products and quantities as the employee corrected them, and the latest client message at that time. */
   items?: { identifier: string; quantity: number | null }[];
   itemsMessageId?: string | null;
@@ -174,9 +176,11 @@ export class CaseService {
     language?: Language | null;
     sentConfirmedAt?: string | null;
     draftVersionId?: string | null;
+    /** When it was really received or sent, if that is known. */
+    at?: string;
   }): Message {
     const id = newId('msg');
-    const at = this.ctx.now();
+    const at = input.at ?? this.ctx.now();
     this.ctx.db.run(
       `INSERT INTO messages (id, caseId, direction, senderName, senderEmail, subject, body, language, at, sentConfirmedAt, draftVersionId)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

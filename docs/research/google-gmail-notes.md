@@ -20,3 +20,13 @@ policies). Only what Deskfolk relies on is recorded.
   External user type in Testing status.
 - Internal user type: no Google verification required; Workspace admins may still need to allow restricted scopes.
 - The `email` scope puts an `email` claim in the ID token.
+
+Reading (for the client inbox):
+- `gmail.readonly` ("View your email messages and settings") covers the whole mailbox; no scope is limited to senders or
+  labels. `gmail.metadata` cannot use the `q` search and gives no message text. Restricted, like the draft scopes.
+- `users.messages.list` takes `q`, `labelIds`, `maxResults` (up to 500) and `pageToken`, and returns ids only.
+  `users.threads.get` with `format=metadata` and `metadataHeaders` returns headers without text.
+- A draft belongs to a conversation only with its `threadId`, `In-Reply-To` and `References` headers and the same subject.
+- Sending a draft deletes it; a new message with the SENT label appears in the thread.
+- Users can untick single permissions on the consent page, so the granted `scope` in the token answer must be checked.
+- Going over the usage limit is answered with 403 or 429.

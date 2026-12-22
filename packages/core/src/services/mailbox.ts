@@ -1,5 +1,7 @@
-import type { MailboxDraft, MailboxDraftStatus } from '../contracts/domain.ts';
-import { UncertainOutcomeError, type MailboxProvider } from '../integrations/gmail.ts';
+import type { DraftVersion, MailboxDraft, MailboxDraftStatus } from '../contracts/domain.ts';
+import { UncertainOutcomeError, type MailboxDraftRef, type MailboxProvider } from '../integrations/gmail.ts';
+import type { PlainMessage } from '../integrations/mime.ts';
+import { RuntimeError } from '../runtime/types.ts';
 import { newId } from '../infra/ids.ts';
 import { LocalizedError } from '../i18n/index.ts';
 import type { ApprovalService } from './approvals.ts';
@@ -7,8 +9,10 @@ import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import { RuleError, type OfficeContext } from './context.ts';
 import type { DraftService } from './drafts.ts';
+import type { Conversation, MailStore } from './mail-store.ts';
+import { replyContact } from './recipient.ts';
 
-type Row = Omit<MailboxDraft, 'matchesApproval'> & { fingerprint: string; providerDraftId: string | null; providerMessageId: string | null };
+type Row = Omit<MailboxDraft, 'matchesApproval' | 'inConversation'> & { fingerprint: string; providerDraftId: string | null; providerMessageId: string | null; threadId: string | null; inConversation: number };
 
 const ACTIVE: MailboxDraftStatus[] = ['creating', 'in-mailbox', 'uncertain'];
 
@@ -17,6 +21,7 @@ interface Services {
   clients: ClientService;
   drafts: DraftService;
   approvals: ApprovalService;
+  mail: MailStore;
 }
 
 /**
@@ -62,8 +67,8 @@ export class MailboxService {
 
     // A draft from an earlier approval of this case is replaced in place rather than duplicated.
     const previous = this.ctx.db.get<Row>(
-      "SELECT * FROM mailbox_drafts WHERE caseId = ? AND status = 'in-mailbox' AND providerDraftId IS NOT NULL ORDER BY createdAt DESC LIMIT 1",
-      [caseId],
+      "SELECT * FROM mailbox_drafts WHERE caseId = ? AND account = ? AND status = 'in-mailbox' AND providerDraftId IS NOT NULL ORDER BY createdAt DESC LIMIT 1",
+      [caseId, settings.account],
     );
     const now = this.ctx.now();
     // One record per approval: a draft the employee deleted is placed again under the same record.
@@ -86,11 +91,13 @@ export class MailboxService {
 
     const message = { from: settings.account, to: recipient, subject: draft.subject, body: draft.body };
     try {
-      const ref = previous?.providerDraftId ? await mailbox.replaceDraft(previous.providerDraftId, message) : await mailbox.createDraft(message);
+      const { ref, inConversation } = await this.place(mailbox, previous?.providerDraftId ?? null, message, this.s.mail.conversationFor(caseId, draft.subject));
       this.ctx.db.tx(() => {
-        this.ctx.db.run("UPDATE mailbox_drafts SET status = 'in-mailbox', providerDraftId = ?, providerMessageId = ?, updatedAt = ?, checkedAt = ? WHERE id = ?", [
+        this.ctx.db.run("UPDATE mailbox_drafts SET status = 'in-mailbox', providerDraftId = ?, providerMessageId = ?, threadId = ?, inConversation = ?, updatedAt = ?, checkedAt = ? WHERE id = ?", [
           ref.draftId,
           ref.messageId,
+          ref.threadId,
+          inConversation,
           this.ctx.now(),
           this.ctx.now(),
           id,
@@ -104,7 +111,7 @@ export class MailboxService {
             ? this.ctx.tr('Replaced the Gmail draft with approved version {n} (to {to})', { n: draft.versionNo, to: recipient })
             : this.ctx.tr('Placed approved version {n} in Gmail as a draft (to {to})', { n: draft.versionNo, to: recipient }),
         });
-        this.s.cases.move(caseId, 'approved_for_copy', this.ctx.tr('Open Gmail, check the draft and send it there. Then confirm here that you sent it.'), 'employee');
+        this.s.cases.move(caseId, 'approved_for_copy', this.sendItThere(), 'employee');
       });
     } catch (error) {
       if (error instanceof UncertainOutcomeError) {
@@ -123,10 +130,33 @@ export class MailboxService {
     return this.latest(caseId) as MailboxDraft;
   }
 
+  /** The next step. Only without the Inbox does the employee have to say that the draft was sent. */
+  private sendItThere(): string {
+    const { readInbox, canRead } = this.ctx.settings().mailbox;
+    return readInbox && canRead ? this.ctx.tr('Open Gmail, check the draft and send it there.') : this.ctx.tr('Open Gmail, check the draft and send it there. Then confirm here that you sent it.');
+  }
+
+  /** As a reply in the client's conversation when there is one, otherwise as a new e-mail. */
+  private async place(mailbox: MailboxProvider, draftId: string | null, message: PlainMessage, conversation: Conversation | null): Promise<{ ref: MailboxDraftRef; inConversation: boolean }> {
+    if (conversation?.messageId) {
+      const reply = { ...message, answers: { messageId: conversation.messageId, references: conversation.references } };
+      try {
+        const ref = draftId ? await mailbox.replaceDraft(draftId, reply, conversation.threadId) : await mailbox.createDraft(reply, conversation.threadId);
+        return { ref, inConversation: true };
+      } catch (error) {
+        // The conversation was deleted in Gmail. That is a clear refusal, so nothing was created and a new e-mail is safe.
+        const refused = !draftId && error instanceof RuntimeError && error.code === 'failed' && (error.vars?.status === 404 || error.vars?.status === 400);
+        if (!refused) throw error;
+      }
+    }
+    return { ref: draftId ? await mailbox.replaceDraft(draftId, message) : await mailbox.createDraft(message), inConversation: false };
+  }
+
   /**
    * Looks whether the draft is still in the mailbox. If it is gone it was
    * either sent or deleted; Gmail's draft permission cannot tell which, so
-   * the employee is asked rather than Deskfolk guessing.
+   * the employee is asked rather than Deskfolk guessing. With the Inbox on,
+   * the sent message itself is looked for first (InboxService.lookForSent).
    */
   async check(caseId: string): Promise<MailboxDraft | null> {
     const row = this.ctx.db.get<Row>("SELECT * FROM mailbox_drafts WHERE caseId = ? AND status = 'in-mailbox' ORDER BY createdAt DESC LIMIT 1", [caseId]);
@@ -169,7 +199,7 @@ export class MailboxService {
         caseId,
         'approved_for_copy',
         outcome === 'found'
-          ? this.ctx.tr('Open Gmail, check the draft and send it there. Then confirm here that you sent it.')
+          ? this.sendItThere()
           : this.ctx.tr('Place the approved reply in Gmail again, or copy it'),
         'employee',
       );
@@ -186,10 +216,20 @@ export class MailboxService {
     );
   }
 
-  /** The address the approved reply goes to: the client's main contact, exactly one address. */
+  /** The conversation of the draft that has just disappeared, if Gmail told us which one it was in. */
+  vanishedFrom(caseId: string): string | null {
+    return this.ctx.db.get<{ threadId: string | null }>("SELECT threadId FROM mailbox_drafts WHERE caseId = ? AND status = 'gone' ORDER BY createdAt DESC LIMIT 1", [caseId])?.threadId ?? null;
+  }
+
+  /** The newest draft Deskfolk placed in a conversation that has not been accounted for yet. */
+  placedIn(caseId: string, threadId: string): { version: DraftVersion; recipient: string } | null {
+    const row = this.ctx.db.get<Row>("SELECT * FROM mailbox_drafts WHERE caseId = ? AND threadId = ? AND status IN ('in-mailbox','gone') ORDER BY createdAt DESC, rowid DESC LIMIT 1", [caseId, threadId]);
+    return row ? { version: this.s.drafts.get(row.draftVersionId), recipient: row.recipient } : null;
+  }
+
+  /** The address the approved reply goes to: exactly one. */
   private recipient(caseId: string): string {
-    const clientId = this.s.cases.get(caseId).clientId;
-    const contact = clientId ? this.s.clients.primaryContact(clientId) : null;
+    const contact = replyContact(this.s.cases, this.s.clients, caseId);
     if (!contact?.email) throw new RuleError("Add the client's e-mail address first. The draft needs exactly one recipient.");
     return contact.email;
   }
@@ -205,6 +245,7 @@ function toDraft(row: Row, matchesApproval: boolean): MailboxDraft {
     account: row.account,
     recipient: row.recipient,
     status: row.status,
+    inConversation: row.inConversation === 1,
     matchesApproval,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

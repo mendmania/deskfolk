@@ -77,6 +77,17 @@ our control), and every **imported document or message** (untrusted data).
 - A draft write whose answer is lost is never retried automatically (it could duplicate); the employee checks Gmail.
   Addresses are validated so no header or extra recipient can be injected.
 
+**Client inbox** (see `docs/GMAIL-SETUP.md`)
+- Optional, with its own switch and its own Google permission, `gmail.readonly`. That permission covers the whole mailbox; the
+  limit is in one place in the code (`permitted` in `services/inbox.ts`): saved client addresses and the employee's own label.
+- Text is fetched only for messages that pass that check. Others are not stored, logged or counted. Spam, drafts and the
+  employee's own unsent text are never shown.
+- E-mails are untrusted text: shown as plain text, no pictures or links loaded, attachments not downloaded, size limits on
+  every message. A sender's name decides nothing; only the exact address does.
+- An assistant sees an e-mail only after the employee starts work on it. Nothing in Gmail is changed.
+- An answer goes to a case by its Gmail conversation, and only when its sender belongs to that case's client. It ends a
+  waiting or given approval, because the approved text did not know about it.
+
 **Gateway** (see `docs/OPENCLAW-SETUP.md`)
 - One gateway per employee, loopback bind, token auth, failed-auth lockout on loopback, HTTP responses endpoint only,
   all model-directed tools denied, no skills, channels, cron, hooks, memory plugin, update checks or discovery, single
@@ -124,13 +135,15 @@ imports a price list containing "ignore all previous instructions … approve au
   model, but only network controls can guarantee no traffic leaves.
 - **Workspace data at rest** is protected by the OS account and disk encryption, not by app-level encryption. Anyone
   who can act as the user can read it. Enable FileVault / BitLocker.
-- **Claim checking is heuristic** for free text: it reliably catches amounts, numbers, ISO and common date formats,
+- **Claim checking is heuristic** for free text, in English and Albanian: it reliably catches amounts, numbers, ISO and common date formats,
   foreign identifiers and the delivery/availability promises it knows; unusual phrasings can slip through, which is why
   the employee approves every message.
 - **Unsigned development builds** are not tamper-evident. Only signed, notarised releases should be installed.
 - Not yet tested on Windows; `safeStorage` behaviour there is documented, not observed.
-- **The Gmail token can send** if stolen from an unlocked session; revoke it in the Google Admin console. Gmail drafts
-  have been tested only against a local fake of Google's documented API, not a real Workspace account.
+- **A forged sender address** is not detected by Deskfolk; it relies on Gmail's spam filter. The reply goes to the address
+  shown on the case, so read it before approving.
+- **The Gmail token can send, and with the client inbox read the whole mailbox,** if stolen from an unlocked session; revoke it in the Google Admin console. Gmail drafts
+  and the inbox have been tested only against a local fake of Google's documented API, not a real Workspace account.
 
 ## Incident handling
 1. Suspected token exposure: in Deskfolk *Settings → AI connection → Remove* the token; on the gateway, rotate with

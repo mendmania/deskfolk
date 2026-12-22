@@ -11,6 +11,6 @@ export interface DeskfolkBridge {
   /** Subscribes to "these projections changed" notices. Returns an unsubscribe function. */
   onChanged(listener: (topics: Topic[]) => void): () => void;
   /** The trusted side asks the interface to open something (e.g. from a notification click). */
-  onNavigate(listener: (target: { caseId: string | null }) => void): () => void;
+  onNavigate(listener: (target: { caseId: string | null; screen?: 'inbox' }) => void): () => void;
   readonly platform: 'darwin' | 'win32' | 'linux';
 }

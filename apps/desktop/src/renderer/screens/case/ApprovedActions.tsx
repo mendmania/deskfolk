@@ -19,6 +19,7 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
   const caseId = detail.summary.id;
   const draft = detail.mailboxDraft;
   const connected = mailbox?.provider === 'gmail' && Boolean(mailbox.account);
+  const readsInbox = connected && Boolean(mailbox?.readInbox && mailbox.canRead);
   const inGmail = draft?.status === 'in-mailbox' && draft.matchesApproval;
   const olderInGmail = draft?.status === 'in-mailbox' && !draft.matchesApproval;
 
@@ -81,7 +82,11 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
           {t('It was deleted')}
         </Button>
         {followUpToggle}
-        {hint(t('The draft is no longer in Gmail: it was sent or deleted. Deskfolk cannot see which, so tell it.'))}
+        {hint(
+          readsInbox
+            ? t('The draft is no longer in Gmail, and no sent message to the client was found. Say what happened to it.')
+            : t('The draft is no longer in Gmail: it was sent or deleted. Deskfolk cannot see which, so tell it.'),
+        )}
       </>
     );
   }
@@ -96,8 +101,12 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
         <Button variant="ghost" icon={<RefreshCw />} busy={busy === 'mailbox.check'} onClick={() => run('mailbox.check', { caseId })}>
           {t('Check Gmail')}
         </Button>
-        {followUpToggle}
-        {hint(t('The draft to {to} is in Gmail ({account}). Check it and press Send there. Deskfolk never sends.', { to: draft?.recipient ?? '', account: draft?.account ?? '' }))}
+        {readsInbox ? null : followUpToggle}
+        {hint(
+          readsInbox
+            ? t('The draft to {to} is in Gmail ({account}). Press Send there. Deskfolk notices within a few minutes and sets the follow-up reminder.', { to: draft?.recipient ?? '', account: draft?.account ?? '' })
+            : t('The draft to {to} is in Gmail ({account}). Check it and press Send there. Deskfolk never sends.', { to: draft?.recipient ?? '', account: draft?.account ?? '' }),
+        )}
       </>
     );
   }
@@ -109,7 +118,7 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
         {copyButton('secondary')}
         {sentButton}
         {followUpToggle}
-        {hint(olderInGmail ? t('Gmail has an older version of this reply. Replace it with the version you just approved.') : t('Deskfolk creates a draft in your Gmail. You check it and send it there.'))}
+        {hint(olderInGmail ? t('Gmail has an older version of this reply. Replace it with the version you just approved.') : detail.repliesInConversation ? t('Deskfolk adds a draft to the client’s conversation in your Gmail. You check it and send it there.') : t('Deskfolk creates a draft in your Gmail. You check it and send it there.'))}
       </>
     );
   }

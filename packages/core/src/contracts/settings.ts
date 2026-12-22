@@ -54,6 +54,10 @@ export const appSettingsSchema = z.strictObject({
     clientId: z.string().max(200),
     /** The Google account that granted access; set by the sign-in, not typed. */
     account: z.string().max(200).nullable(),
+    /** Shows client e-mails from Gmail in an Inbox. Off until someone switches it on. */
+    readInbox: z.boolean(),
+    /** Whether Google granted reading at the last sign-in; set by the sign-in, not typed. */
+    canRead: z.boolean(),
   }),
 });
 
@@ -82,5 +86,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   demoPacingMs: 0,
   background: { tray: false, startAtLogin: false },
   approvalExpiryDays: 7,
-  mailbox: { provider: 'none', clientId: '', account: null },
+  mailbox: { provider: 'none', clientId: '', account: null, readInbox: false, canRead: false },
 };

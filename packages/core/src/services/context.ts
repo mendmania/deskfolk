@@ -26,6 +26,8 @@ export interface NotificationRequest {
   title: string;
   body: string;
   caseId: string | null;
+  /** Where a click leads when it is not about one case. */
+  screen?: 'inbox';
 }
 
 /** Everything a service may depend on. Built once by the composition root. */

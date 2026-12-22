@@ -19,7 +19,7 @@ export function inQuietHours(now: Date, timeZone: string, quietStart: string, qu
 
 /**
  * Desktop notifications for things that need the employee. They carry the
- * case title only, never message content, and stay silent in quiet hours
+ * case title or a sender’s name, never message content, and stay silent in quiet hours
  * (the item is still waiting in the app).
  */
 export function showNotification(
@@ -36,7 +36,7 @@ export function showNotification(
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
-    window.webContents.send(CHANNEL_NAVIGATE, { caseId: request.caseId });
+    window.webContents.send(CHANNEL_NAVIGATE, { caseId: request.caseId, screen: request.screen });
   });
   notification.show();
 }
