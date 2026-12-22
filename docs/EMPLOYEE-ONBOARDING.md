@@ -61,6 +61,9 @@ In *Settings → For administrators* switch to the demo office and run the sales
 scenario"). It shows evidence links, a conflict decision, approval, copy, "I sent it", a follow-up and a recorded reply,
 on fictional data. Switch back afterwards; demo and real data are separate.
 
+If they will use Google Chat, `pnpm practice` (from a clone of the repository, not the installed app) opens a practice office and a
+page with ten steps in English, using a pretend Google Chat.
+
 ## Handover checklist
 - [ ] App installed from a signed installer; opens without security warnings.
 - [ ] Profile imported; name, language, signature, accent correct.

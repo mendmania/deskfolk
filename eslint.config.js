@@ -37,11 +37,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/desktop/src/main/**/*.ts', 'apps/desktop/src/preload/**/*.ts', 'apps/desktop/*.ts', 'tools/**/*.mjs', 'e2e/**/*.ts', 'packages/core/test/**/*.ts', '*.ts', '*.js'],
+    files: ['apps/desktop/src/main/**/*.ts', 'apps/desktop/src/preload/**/*.ts', 'apps/desktop/*.ts', 'tools/**/*.{mjs,mts}', 'e2e/**/*.ts', 'packages/core/test/**/*.ts', '*.ts', '*.js'],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['tools/**/*.mjs', 'e2e/**/*.ts'],
+    files: ['tools/**/*.{mjs,mts}', 'e2e/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {

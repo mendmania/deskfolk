@@ -110,6 +110,9 @@ A window opens with the **demo office**: fictional clients, a clock fixed at Mon
 built-in demo assistant (no AI account needed). The amber bar at the top marks it. Suggest the two-minute tour in the
 README (*Try the sales scenario*). Demo data is kept apart from real work. To stop, close the window.
 
+If they ask about Google Chat, `pnpm practice` opens a separate practice office and a page in the browser with ten steps to
+follow. It uses a pretend Google Chat and needs no account.
+
 ## Path B — Set up my own office
 
 1. **Ask for their details, one at a time.** Start with the first four; then ask *"Shall I use the recommended

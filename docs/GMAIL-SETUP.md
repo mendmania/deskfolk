@@ -151,6 +151,8 @@ If the client inbox will be used, also:
 11. Answer from the client's address: the answer appears in the case and the reminder is gone.
 12. Check in Gmail that Deskfolk marked nothing as read. Try one long HTML e-mail and one with an attachment.
 
+(To see how Google Chat works in Deskfolk before any of this, run `pnpm practice`: a pretend Google Chat, no account needed.)
+
 If Google Chat will be used, also:
 13. Switch on *Show chosen Google Chat conversations in Deskfolk* and sign in again. Google's page must name the permissions to view
     chats, members and messages, and no permission to write.

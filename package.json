@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "pnpm --filter @deskfolk/desktop dev",
     "demo": "pnpm --filter @deskfolk/desktop demo",
+    "practice": "tsx tools/practice.mts",
     "build": "pnpm --filter @deskfolk/desktop build",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",

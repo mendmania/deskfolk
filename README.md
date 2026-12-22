@@ -139,11 +139,21 @@ Europe/Belgrade, and the built-in demo assistant. The amber bar at the top marks
 6. **Record client reply** and paste `fixtures/sales/reply.txt`: the follow-up is cancelled, shipping cost is flagged as
    missing, and "preferred currency: EUR" waits for your confirmation.
 
+### Try Google Chat without a Google account (five minutes)
+
+`pnpm practice` opens a new practice office and, in your browser, a page that plays Google Chat. Follow the ten steps on that page:
+you write as the client and as a colleague, and see what Deskfolk does with it. Everyone is made up, nothing leaves the computer,
+and the office is deleted when you quit Deskfolk. Your demo and live offices are not touched.
+
+It shows how the feature works, not that your company's Google setup does; for that, use the test in
+[docs/GMAIL-SETUP.md](docs/GMAIL-SETUP.md).
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `pnpm dev` / `pnpm demo` | Run the desktop app (live / demo office) with hot reload |
+| `pnpm practice` | Open a practice office with a pretend Google Chat, and a page with steps to follow |
 | `pnpm build` | Production build into `apps/desktop/out` |
 | `pnpm lint` | ESLint, including architectural boundary rules |
 | `pnpm typecheck` | TypeScript in every package |
@@ -178,7 +188,7 @@ packages/core/           everything that is not presentation or host
   test/                  unit and integration tests; fake Claude, OpenClaw, Google and dashboard servers
 e2e/                     end-to-end tests against the built app
 fixtures/                fictional sample data and example profiles
-tools/                   CLI launchers, measurement, i18n extraction
+tools/                   CLI launchers, the Google Chat practice office, measurement, i18n extraction
 docs/                    product, architecture, deployment, security and employee documents
 ```
 
