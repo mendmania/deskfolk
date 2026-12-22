@@ -35,18 +35,55 @@ same work.
 ## Prerequisites
 
 - Node.js **22.12+** (`.nvmrc` pins 22.16.0) and **pnpm 9** (`corepack enable`).
+- Git, and access to the GitHub repository (it is private: ask the owner to add you as a collaborator).
 - macOS (Apple Silicon tested) or Windows 11 x64 (configured, not yet tested — see STATUS).
-- No database server, no Docker, no network access needed for development or the demo.
+- No database server and no Docker. The network is needed for `pnpm install` and the first app start (Electron
+  download); after that, development and the demo run offline.
 
-## Run it
+## Clone and run
 
-```bash
-pnpm install
-```
+1. Get the code:
 
-```bash
-pnpm demo
-```
+   ```bash
+   git clone https://github.com/mendmania/deskfolk.git
+   ```
+
+   ```bash
+   cd deskfolk
+   ```
+
+   Git asks you to sign in to GitHub. If the GitHub CLI is signed in, run `gh auth setup-git` once and it answers for
+   you. `gh repo clone mendmania/deskfolk` also works, but only if you have an SSH key on GitHub or the CLI is set to
+   HTTPS (`gh config set git_protocol https`).
+
+2. Use the pinned Node version and pnpm. With nvm, `nvm install` reads `.nvmrc`. Corepack (bundled with Node) then
+   provides the exact pnpm version named in `package.json`:
+
+   ```bash
+   corepack enable
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   pnpm install
+   ```
+
+4. Start the demo office. The first start downloads Electron for your platform (about 120 MB, once), so it takes a
+   little longer:
+
+   ```bash
+   pnpm demo
+   ```
+
+5. Optional: check that everything works on your machine. The end-to-end tests build the app and open real windows for
+   about half a minute:
+
+   ```bash
+   pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e
+   ```
+
+To update an existing clone later, run `git pull`, then `pnpm install` again in case dependencies changed.
 
 `pnpm demo` opens the **demo office**: fictional clients, a simulated clock fixed at Monday 21 December 2026 09:15
 Europe/Belgrade, and the built-in demo assistant. The amber bar at the top marks it; "Next day" moves the demo clock
