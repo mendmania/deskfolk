@@ -20,11 +20,13 @@ in plain language and sets up your office. It asks before installing anything, a
 ```text
 Please help me install and set up Deskfolk, a desktop app, on this computer.
 
-1. Check that Git is installed. If it is not, explain what it is and ask me before installing it.
-2. Ask me which folder to use (suggest a folder named "deskfolk" in my home folder), then download it there with:
-   git clone https://github.com/mendmania/deskfolk.git
-3. Open docs/AI-SETUP.md in the downloaded folder and follow it step by step. It says what to check, which questions
-   to ask me and which commands to run.
+1. Check that Git is installed (on a Mac, checking may open a window offering Apple's developer tools: tell me
+   first). If it is missing, explain what it is and ask me before installing it.
+2. Ask me where to put Deskfolk (suggest a new folder named "deskfolk" in my home folder), then download it straight
+   into that folder, using its full path:
+   git clone https://github.com/mendmania/deskfolk.git "<full path of the folder>"
+3. Open docs/AI-SETUP.md in that folder and follow it step by step. It says what to check, which questions to ask me
+   and which commands to run.
 
 Ask me one question at a time, in plain language; I may not be technical. Ask before installing anything or changing
 settings on my computer. Never ask me for passwords, API keys or tokens, and never type them anywhere: I enter those
@@ -57,7 +59,7 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 
 ## Prerequisites
 
-- Node.js **22.12+** (`.nvmrc` pins 22.16.0) and **pnpm 9** (`corepack enable`).
+- Node.js **22.12+** (`.nvmrc` pins 22.16.0) and **pnpm 9** (see step 2 below).
 - Git.
 - macOS (Apple Silicon tested) or Windows 11 x64 (configured, not yet tested — see STATUS).
 - No database server and no Docker. The network is needed for `pnpm install` (packages and Electron); after that,
@@ -78,12 +80,14 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
    `gh repo clone mendmania/deskfolk` also works, but only if you have an SSH key on GitHub or the CLI is set to HTTPS
    (`gh config set git_protocol https`).
 
-2. Use the pinned Node version and pnpm. With nvm, `nvm install` reads `.nvmrc`. Corepack (bundled with Node) then
-   provides the exact pnpm version named in `package.json`:
+2. Get pnpm 9. On Node.js 22 or 24, Corepack provides the exact version named in `package.json` (with nvm,
+   `nvm install` first reads `.nvmrc`):
 
    ```bash
    corepack enable
    ```
+
+   Node.js 25 and newer no longer include Corepack; use `npm install --global pnpm@9.14.4` instead.
 
 3. Install dependencies. The first time, this also downloads Electron for your platform (about 120 MB):
 
