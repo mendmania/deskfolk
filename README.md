@@ -60,8 +60,8 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - Node.js **22.12+** (`.nvmrc` pins 22.16.0) and **pnpm 9** (`corepack enable`).
 - Git.
 - macOS (Apple Silicon tested) or Windows 11 x64 (configured, not yet tested — see STATUS).
-- No database server and no Docker. The network is needed for `pnpm install` and the first app start (Electron
-  download); after that, development and the demo run offline.
+- No database server and no Docker. The network is needed for `pnpm install` (packages and Electron); after that,
+  development and the demo run offline.
 
 ## Clone and run
 
@@ -85,14 +85,13 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
    corepack enable
    ```
 
-3. Install dependencies:
+3. Install dependencies. The first time, this also downloads Electron for your platform (about 120 MB):
 
    ```bash
    pnpm install
    ```
 
-4. Start the demo office. The first start downloads Electron for your platform (about 120 MB, once), so it takes a
-   little longer:
+4. Start the demo office:
 
    ```bash
    pnpm demo

@@ -78,7 +78,8 @@ pnpm install
 Windows when Node is installed for all users), do not use an administrator window. Instead, write `corepack pnpm`
 wherever this guide says `pnpm`, for example `corepack pnpm install`.
 
-The first start of the app downloads Electron for this computer (about 120 MB, once), so it takes longer.
+The first install also downloads Electron, the program Deskfolk runs in (about 120 MB, once), so it can take a few
+minutes on a slow connection.
 
 ## Path A — Try it
 
