@@ -143,3 +143,17 @@ draft or the AI. Company names are compared without accents, capitals and legal 
 A table without a client column is treated as general information, so the dialog asks for that column explicitly. One
 exception stays: when the sender is unknown and asks about an order, the order's customer is proposed as the client, as the
 brief requires; the employee sees who that is before approving.
+
+### D26 — Several products: one line each, and values tied to their product
+Facts of further products carry "@2", "@3" in their key, so a one-product quote is unchanged. A total is calculated only when
+nothing is missing and all prices share a currency and VAT basis; otherwise the case says why there is none. Checking each
+amount against the whole case is not enough here, because a correct price can stand beside the wrong product. The checker
+therefore ties each sentence to the product it names (or the one named just above it) and blocks values that belong to
+another. A sentence that mixes products and amounts cannot be judged and asks for a look, so assistants are told to write one
+line per product.
+
+### D27 — What was read can be corrected, and nothing in the message gets lost quietly
+Any reader, model or not, can miss a product. Every code in the client's message that is also in the price or stock lists, or
+has the shape of a code, must be in the quote or be listed as "Also named in the message". A later message with other
+products or quantities is pointed out, not followed: the employee changes the products, which recalculates everything and
+ends earlier approvals. Suggested tasks follow the facts; accepted and dismissed ones are never touched.

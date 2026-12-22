@@ -1,5 +1,6 @@
-import type { DraftVersion, DraftWarning, Language } from '../contracts/domain.ts';
-import { checkDraft, type ClaimContext } from '../domain/claims.ts';
+import type { DraftVersion, DraftWarning, Fact, Language } from '../contracts/domain.ts';
+import { byProduct, splitFactKey } from '../contracts/quote.ts';
+import { checkDraft, type ClaimContext, type ProductClaims } from '../domain/claims.ts';
 import { parseJson } from '../infra/db.ts';
 import { newId } from '../infra/ids.ts';
 import type { CaseService } from './cases.ts';
@@ -34,6 +35,34 @@ function dateRenderings(iso: string): string[] {
     `${day}/${month}`,
     `${d}/${m}`,
   ];
+}
+
+type ProductFacts = ReturnType<typeof byProduct<Fact>>[number];
+
+/** Only when a quantity was asked for: "in stock" says nothing about "enough". */
+function inFullStock(product: ProductFacts): boolean {
+  return product.requested_units === undefined || product.shortage?.raw === '0';
+}
+
+function claimsOf(product: ProductFacts): ProductClaims {
+  const facts = Object.values(product).filter((fact) => fact.status !== 'missing' && fact.status !== 'conflict' && fact.raw !== null);
+  return {
+    identifier: product.item?.display ?? '',
+    amounts: facts.filter((fact) => fact.unit === 'money').map((fact) => Number(fact.raw)),
+    numbers: facts.filter((fact) => fact.unit === 'count').map((fact) => Number(fact.raw)),
+    dates: facts.filter((fact) => fact.unit === 'date').flatMap((fact) => dateRenderings(fact.raw ?? '')),
+    deliveryConfirmed: product.confirmed_delivery?.status === 'verified',
+    fullyAvailable: inFullStock(product),
+  };
+}
+
+/** One basis for the whole draft. Lists that disagree, or say nothing, support no statement about VAT. */
+function taxBasisOf(facts: Fact[]): ClaimContext['taxBasis'] {
+  const of = (key: string) => facts.filter((fact) => splitFactKey(fact.key).key === key);
+  if (!of('unit_price').some((fact) => fact.status !== 'missing')) return null;
+  const stated = new Set(of('tax_basis').map((fact) => (fact.status === 'verified' ? fact.raw : null)));
+  const [only] = stated;
+  return stated.size === 1 && (only === 'excl' || only === 'incl') ? only : 'unknown';
 }
 
 export class DraftService {
@@ -76,9 +105,10 @@ export class DraftService {
       for (const digits of message.body.match(/(?<![\d.,-])\d{1,9}(?![\d.,]\d)/g) ?? []) allowedNumbers.add(Number(digits));
     }
 
-    const shortage = facts.find((f) => f.key === 'shortage');
-    const delivery = facts.find((f) => f.key === 'confirmed_delivery');
+    const products = byProduct(facts);
+    const delivery = facts.filter((f) => splitFactKey(f.key).key === 'confirmed_delivery');
     const dispatch = facts.find((f) => f.key === 'dispatch');
+    if (products.length > 1) allowedNumbers.add(products.length);
 
     return {
       allowedAmounts: supported.filter((f) => f.unit === 'money' && f.raw !== null).map((f) => Number(f.raw)),
@@ -87,9 +117,10 @@ export class DraftService {
       foreignIdentifiers: context.foreignIdentifiers ?? [],
       otherClientNames: this.clients.list().filter((c) => c.id !== summary.clientId).map((c) => c.name),
       recipientFirstName: context.recipientFirstName ?? null,
-      taxBasis: facts.some((f) => f.key === 'unit_price' && f.status !== 'missing') ? ((facts.find((f) => f.key === 'tax_basis' && f.status === 'verified')?.raw as 'excl' | 'incl' | undefined) ?? 'unknown') : null,
-      deliveryConfirmed: delivery?.status === 'verified' || dispatch?.status === 'verified',
-      fullyAvailable: shortage ? shortage.raw === '0' : true,
+taxBasis: taxBasisOf(facts),
+      deliveryConfirmed: (delivery.length > 0 && delivery.every((f) => f.status === 'verified')) || dispatch?.status === 'verified',
+      fullyAvailable: products.every(inFullStock),
+      products: products.length > 1 ? products.map(claimsOf) : undefined,
       allowedDates: supported.filter((f) => f.unit === 'date' && f.raw !== null).flatMap((f) => dateRenderings(f.raw ?? '')),
       openConflictLabels: this.facts.openConflicts(caseId).map((c) => c.label),
     };

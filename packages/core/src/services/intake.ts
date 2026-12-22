@@ -274,7 +274,9 @@ function titleFor(understanding: Understanding, client: string | null, language:
   const who = client ? ` \u2014 ${client}` : '';
   const item = understanding.items[0];
   if (understanding.intent === 'quote' && item) {
-    return `${language === 'sq' ? 'Ofertë' : 'Quote'}: ${item.quantity ?? ''} ${item.identifier}`.replace(/\s+/g, ' ').trim() + who;
+    const more = new Set(understanding.items.map((entry) => entry.identifier)).size - 1;
+    const rest = more > 0 ? (language === 'sq' ? ` dhe ${more} të tjera` : ` and ${more} more`) : '';
+    return `${language === 'sq' ? 'Ofertë' : 'Quote'}: ${item.quantity ?? ''} ${item.identifier}`.replace(/\s+/g, ' ').trim() + rest + who;
   }
   if (understanding.intent === 'order-status' && understanding.orderIds[0]) {
     const id = understanding.orderIds[0];

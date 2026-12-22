@@ -189,6 +189,7 @@ export interface DraftWarning {
   code:
     | 'unresolved-conflict'
     | 'unsupported-vat'
+    | 'wrong-product'
     | 'unsupported-amount'
     | 'unsupported-number'
     | 'unsupported-date'

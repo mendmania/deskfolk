@@ -42,11 +42,11 @@ export function understandMessage(message: string): Understanding {
   const lower = body.toLowerCase();
 
   const items: Understanding['items'] = [];
-  const itemPattern = /(?:(\d{1,6})\s+)?\b([A-Z]{1,5}-\d{1,8}[A-Z0-9]*)\b(?:\s+([a-z][a-z ]{2,40}?))?(?=[.,;?!\n]|\s+(?:for|by|before|to|and|or|at|in)\b|$)/gm;
+  const itemPattern = /(?:(\d{1,6})\s+)?\b([A-Z]{1,5}-\d{1,8}[A-Z0-9]*)\b(?:\s+([a-z][a-z ]{2,40}?))?(?=[.,;?!\n]|\s+(?:for|by|before|to|and|or|at|in|dhe|ose|për|deri|me|nga|në)(?![\p{L}])|$)/gmu;
   for (const match of body.matchAll(itemPattern)) {
     const identifier = match[2] ?? '';
     if (/^PO-/i.test(identifier) || items.some((item) => item.identifier === identifier)) continue;
-    items.push({ identifier, quantity: match[1] ? Number(match[1]) : null, label: match[3]?.trim() ?? null });
+    items.push({ identifier, quantity: match[1] ? Number(match[1]) : null, label: /^(?:costs?|please|each|kushtojnë)$/i.test(match[3]?.trim() ?? '') ? null : (match[3]?.trim().replace(/\s+(?:costs?|please|each)$/i, '') ?? null) });
   }
 
   const orderIds = extractIdentifiers(body).filter((id) => /^(PO|SO|ORD)-/.test(id));

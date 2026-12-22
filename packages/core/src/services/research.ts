@@ -1,5 +1,6 @@
 import type { ConflictOption, DocumentRow, Message } from '../contracts/domain.ts';
 import type { ColumnField } from '../contracts/columns.ts';
+import { productKey, splitFactKey, type QuoteItem } from '../contracts/quote.ts';
 import { currencyIn, parseCountCell, parseDateCell, parsePriceCell, taxBasisIn, type TaxBasis } from '../domain/cells.ts';
 import { isDispatched, orderStatus } from '../domain/columns.ts';
 import { extractIdentifiers, findExact, lookalikes, normalizeKey } from '../domain/matching.ts';
@@ -17,6 +18,14 @@ const TAX_LABEL: Record<TaxBasis, string> = { excl: phrase('excluding VAT'), inc
 /** More rows than this for one name is a question, not an answer. */
 const MAX_ROWS_PER_KEY = 3;
 const MAX_RECORDS = 6;
+/** Keeps the keys of an order's columns apart from those of products and tables. */
+const ORDER_GROUP = 90;
+
+interface PricedProduct {
+  unit: Money;
+  tax: TaxBasis | null;
+  taxNote: string | null;
+}
 
 type TableRecord = { state: 'found'; name: string; hit: Hit } | { state: 'withheld'; name: string; reason: string };
 
@@ -127,7 +136,7 @@ export class ResearchService {
   }
 
   /** Unit price, VAT and subtotal of one product, with any disagreement between price lists left to the employee. */
-  private priceOf(caseId: string, identifier: string, quantity: number | null, sources: ScopedSource[], hits: Hit[], { facts, missing, findings, openConflicts }: ResearchOutcome): { unitPrice: Money | null; taxNote: string | null } {
+  private priceOf(caseId: string, identifier: string, quantity: number | null, sources: ScopedSource[], hits: Hit[], { facts, missing, findings, openConflicts }: ResearchOutcome): { unitPrice: Money | null; tax: TaxBasis | null; taxNote: string | null } {
     const tr = this.ctx.tr;
     const item = { identifier };
     const priceOptions: (ConflictOption & { money: Money; tax: TaxBasis | null })[] = [];
@@ -168,6 +177,7 @@ export class ResearchService {
 
     let unitPrice: Money | null = null;
     let taxNote: string | null = null;
+    let tax: TaxBasis | null = null;
     if (settledPrice.state === 'none') {
       facts.push({
         key: 'unit_price',
@@ -196,7 +206,8 @@ export class ResearchService {
     } else {
       const chosen = priceOptions.find((o) => o.raw === settledPrice.option.raw && o.versionId === settledPrice.option.versionId) ?? priceOptions.find((o) => o.raw === settledPrice.option.raw);
       unitPrice = chosen?.money ?? null;
-      taxNote = chosen?.tax ? tr(TAX_LABEL[chosen.tax]) : null;
+      tax = chosen?.tax ?? null;
+      taxNote = tax ? tr(TAX_LABEL[tax]) : null;
       const decided = settledPrice.state === 'resolved' ? tr('You chose this value when sources disagreed.') : null;
       facts.push({
         key: 'unit_price',
@@ -233,7 +244,7 @@ export class ResearchService {
     } else if (settledPrice.state === 'open' && quantity !== null) {
       facts.push({ key: 'subtotal', label: tr('Subtotal'), display: tr('Waiting for the price decision'), raw: null, unit: 'money', status: 'conflict', detail: tr('Calculated once the unit price is decided.') });
     }
-    return { unitPrice, taxNote };
+    return { unitPrice, tax, taxNote };
   }
 
   /** Units in stock, the shortage against what was asked for, and a confirmed delivery date. */
@@ -322,99 +333,157 @@ export class ResearchService {
     return { display: written.slice(0, 300), raw: written.slice(0, 300), unit: 'text' };
   }
 
-  private quote(
-    caseId: string,
-    understanding: Understanding,
-    reply: Understanding | null,
-    sources: ScopedSource[],
-    request: Message | null,
-    requested: string[],
-    foreign: Set<string>,
-  ): ResearchOutcome {
+  /**
+   * What the lists say about one product. With several products in a case,
+   * each keeps its own keys and names itself in every label.
+   */
+  private product(caseId: string, item: QuoteItem, index: number, several: boolean, sources: ScopedSource[], foreign: Set<string>): ResearchOutcome & { price: PricedProduct | null; available: number | null } {
+    const own = emptyOutcome();
+    const priceHits = this.lookup(sources, ['price-list', 'stock-list'], 'product-code', 'unit-price', item.identifier, foreign);
+    const stockHits = this.lookup(sources, ['stock-list', 'price-list'], 'product-code', 'available-units', item.identifier, foreign);
+    const { unitPrice, tax, taxNote } = this.priceOf(caseId, item.identifier, item.quantity, sources, priceHits, own);
+    const available = this.stockOf(item.identifier, item.quantity, sources, stockHits, own);
+    const facts = own.facts.map((fact) => forProduct(fact, item.identifier, index, several));
+    facts.push(...[priceHits[0], stockHits[0]].flatMap((hit, side) => (hit ? this.sharedFacts(hit, item.identifier, index * 2 + side) : [])));
+    return { ...own, facts, price: unitPrice ? { unit: unitPrice, tax, taxNote } : null, available };
+  }
+
+  private quote(caseId: string, understanding: Understanding, reply: Understanding | null, sources: ScopedSource[], request: Message | null, requested: string[], foreign: Set<string>): ResearchOutcome {
     const tr = this.ctx.tr;
     const outcome = emptyOutcome();
     const { facts, missing, findings, openConflicts } = outcome;
-    const item = understanding.items[0];
     const messageEvidence = (needle: string): NewEvidence[] => (request ? [messageQuote(request, needle)] : []);
+    const { items, corrected, latest } = this.quoteItems(caseId, understanding, reply);
 
-    if (!item) {
-      facts.push({ key: 'item', label: tr('Product'), display: tr('Not stated'), raw: null, unit: 'text', status: 'missing', detail: tr('The message does not name a product code.') });
-      return { facts, missing: ['Which product is the client asking about?'], openConflicts, findings, companyFromSource: null };
+    if (items.length === 0) {
+      facts.push({ key: 'item', label: tr('Product'), display: tr('Not stated'), raw: null, unit: 'text', status: 'missing', detail: tr('The message does not name a product code. Add the products yourself.') });
+      return { ...outcome, missing: ['Which product is the client asking about?'] };
     }
-    requested.push(item.identifier);
-    const quantity = item.quantity;
+    requested.push(...items.map((item) => item.identifier));
+    const several = items.length > 1;
 
-    const priceHits = this.lookup(sources, ['price-list', 'stock-list'], 'product-code', 'unit-price', item.identifier, foreign);
-    const stockHits = this.lookup(sources, ['stock-list', 'price-list'], 'product-code', 'available-units', item.identifier, foreign);
-    const similar = lookalikes([...foreign], item.identifier);
-
-    facts.push({
-      key: 'item',
-      label: tr('Product'),
-      display: item.identifier,
-      raw: item.identifier,
-      unit: 'text',
-      status: 'stated',
-      detail: similar.length > 0 ? tr('Matched exactly. Not the same as {others}.', { others: similar.join(', ') }) : tr('Matched exactly.'),
-      evidence: messageEvidence(item.identifier),
+    const products = items.map((item, index) => {
+      const found = this.product(caseId, item, index, several, sources, foreign);
+      const similar = lookalikes([...foreign], item.identifier).filter((other) => !items.some((entry) => normalizeKey(entry.identifier) === normalizeKey(other)));
+      const said = corrected ? tr('Entered by you.') : null;
+      const add = (fact: NewFact) => facts.push(forProduct(fact, item.identifier, index, several));
+      add({
+        key: 'item',
+        label: tr('Product'),
+        display: item.identifier,
+        raw: item.identifier,
+        unit: 'text',
+        status: 'stated',
+        detail: [said, similar.length > 0 ? tr('Matched exactly. Not the same as {others}.', { others: similar.join(', ') }) : tr('Matched exactly.')].filter(Boolean).join(' '),
+        evidence: corrected ? [] : messageEvidence(item.identifier),
+      });
+      if (item.label) add({ key: 'item_label', label: tr('Described as'), display: item.label, raw: item.label, unit: 'text', status: 'stated', evidence: messageEvidence(item.label) });
+      add(
+        item.quantity === null
+          ? { key: 'requested_units', label: tr('Requested units'), display: tr('Not stated'), raw: null, unit: 'count', status: 'missing', detail: item.quantities.length > 1 ? tr('The message gives several quantities: {list}. Choose one.', { list: item.quantities.join(', ') }) : tr('The message does not give a quantity.') }
+          : { key: 'requested_units', label: tr('Requested units'), display: String(item.quantity), raw: String(item.quantity), unit: 'count', status: 'stated', detail: said, evidence: corrected ? [] : messageEvidence(String(item.quantity)) },
+      );
+      if (item.quantity === null) missing.push(several ? tr('How many units of {item}', { item: item.identifier }) : 'How many units does the client need?');
+      facts.push(...found.facts);
+      missing.push(...found.missing);
+      findings.push(...found.findings);
+      openConflicts.push(...found.openConflicts);
+      return { ...found, item };
     });
-    if (item.label) {
-      facts.push({ key: 'item_label', label: tr('Described as'), display: item.label, raw: item.label, unit: 'text', status: 'stated', evidence: messageEvidence(item.label) });
-    }
-    facts.push(
-      quantity === null
-        ? { key: 'requested_units', label: tr('Requested units'), display: tr('Not stated'), raw: null, unit: 'count', status: 'missing', detail: tr('The message does not give a quantity.') }
-        : { key: 'requested_units', label: tr('Requested units'), display: String(quantity), raw: String(quantity), unit: 'count', status: 'stated', evidence: messageEvidence(String(quantity)) },
-    );
-    if (quantity === null) missing.push('How many units does the client need?');
-    const others = understanding.items.slice(1).map((other) => other.identifier);
-    if (others.length > 0) {
-      requested.push(...others);
-      facts.push({ key: 'other_items', label: tr('Also asked about'), display: others.join(', '), raw: null, unit: 'text', status: 'missing', detail: tr('Deskfolk looks up one product at a time. Check these yourself and add them to the reply.'), evidence: messageEvidence(others[0] ?? '') });
-      missing.push(tr('Prices for {items}', { items: others.join(', ') }));
-    }
+    if (several) facts.push(this.totalOf('quote_total', tr('Total'), products.map(({ price, item }) => ({ price, units: item.quantity }))));
 
-    const { unitPrice, taxNote } = this.priceOf(caseId, item.identifier, quantity, sources, priceHits, outcome);
-    const available = this.stockOf(item.identifier, quantity, sources, stockHits, outcome);
-    facts.push(...[priceHits[0], stockHits[0]].flatMap((hit, index) => (hit ? this.sharedFacts(hit, item.identifier, index) : [])));
-
+    // Whoever read the message, a code that is written in it must not get lost.
+    const text = `${request?.subject ?? ''}\n${request?.body ?? ''}`;
+    const listed = new Set([...items.map((item) => item.identifier), ...understanding.orderIds].map(normalizeKey));
+    const written = [...this.named(sources, ['price-list', 'stock-list'], 'product-code', 'code', text, []).map((entry) => entry.written), ...extractIdentifiers(text)];
+    const unread = corrected ? [] : [...new Map(written.map((code) => [normalizeKey(code), code])).entries()].filter(([key]) => !listed.has(key)).map(([, code]) => code);
+    if (unread.length > 0) {
+      facts.push({ key: 'unread_items', label: tr('Also named in the message'), display: unread.join(', '), raw: null, unit: 'text', status: 'missing', detail: tr('It was not read as part of the request. If the client wants it, add it with "Change products".'), evidence: messageEvidence(unread[0] ?? '') });
+      missing.push(tr('Whether the client also wants {items}', { items: unread.join(', ') }));
+    }
+    if (latest) {
+      facts.push({ key: 'changed_items', label: tr('Latest message mentions'), display: latest, raw: null, unit: 'text', status: 'missing', detail: tr('This quote still uses the products above. Change them if the client changed the request.') });
+      missing.push(tr('Whether the client changed the request: {items}', { items: latest }));
+    }
     if (understanding.deadlineText) {
       facts.push({ key: 'deadline', label: tr('Client\u2019s deadline'), display: understanding.deadlineText, raw: understanding.deadlineText, unit: 'text', status: 'stated', evidence: messageEvidence(understanding.deadlineText) });
     }
 
     // --- follow-up questions from the client's latest reply --------------
-    if (reply) {
-      if (reply.asks.includes('partial-shipment-cost') && unitPrice && available !== null && quantity !== null) {
-        const units = Math.min(available, quantity);
-        const first = multiply(unitPrice, units);
-        facts.push({ key: 'first_shipment_units', label: tr('First shipment'), display: String(units), raw: String(units), unit: 'count', status: 'computed', detail: tr('Units available now') });
-        facts.push({
+    if (reply?.asks.includes('partial-shipment-cost')) {
+      const shipments = products.map(({ price, available, item }) => ({ price, units: available !== null && item.quantity !== null ? Math.min(available, item.quantity) : null }));
+      shipments.forEach(({ price, units }, index) => {
+        if (!price || units === null) return;
+        const first = multiply(price.unit, units);
+        const add = (fact: NewFact) => facts.push(forProduct(fact, items[index]?.identifier ?? '', index, several));
+        add({ key: 'first_shipment_units', label: tr('First shipment'), display: String(units), raw: String(units), unit: 'count', status: 'computed', detail: tr('Units available now') });
+        add({
           key: 'first_shipment_subtotal',
-          label: taxNote ? tr('First shipment subtotal ({tax})', { tax: taxNote }) : tr('First shipment subtotal'),
+          label: price.taxNote ? tr('First shipment subtotal ({tax})', { tax: price.taxNote }) : tr('First shipment subtotal'),
           display: formatMoney(first),
           raw: String(first.minor),
           unit: 'money',
           currency: first.currency,
           status: 'computed',
-          detail: tr('{quantity} \u00d7 {price}, calculated by Deskfolk', { quantity: units, price: formatMoney(unitPrice) }),
+          detail: tr('{quantity} \u00d7 {price}, calculated by Deskfolk', { quantity: units, price: formatMoney(price.unit) }),
         });
-      }
-      if (reply.asks.includes('shipping-cost')) {
-        const rates = sources.filter((s) => s.category === 'shipping-rates');
-        facts.push({
-          key: 'shipping_cost',
-          label: tr('Shipping cost'),
-          display: tr('Unknown'),
-          raw: null,
-          unit: 'money',
-          status: 'missing',
-          detail: rates.length > 0 ? tr('A shipping rate source exists, but the rate for this shipment must be confirmed.') : tr('No shipping rate source is available.'),
-        });
-        missing.push('The shipping cost for the first shipment');
-      }
+      });
+      if (several) facts.push(this.totalOf('first_shipment_total', tr('First shipment total'), shipments));
     }
+    if (reply?.asks.includes('shipping-cost')) {
+      const rates = sources.filter((s) => s.category === 'shipping-rates');
+      facts.push({
+        key: 'shipping_cost',
+        label: tr('Shipping cost'),
+        display: tr('Unknown'),
+        raw: null,
+        unit: 'money',
+        status: 'missing',
+        detail: rates.length > 0 ? tr('A shipping rate source exists, but the rate for this shipment must be confirmed.') : tr('No shipping rate source is available.'),
+      });
+      missing.push('The shipping cost for the first shipment');
+    }
+    return outcome;
+  }
 
-    return { facts, missing, openConflicts, findings, companyFromSource: null };
+  /** The products to quote: as the employee corrected them, or as the message was read, each product once. */
+  private quoteItems(caseId: string, understanding: Understanding, reply: Understanding | null) {
+    const context = this.cases.context(caseId);
+    const merged = new Map<string, { identifier: string; label: string | null; quantities: number[] }>();
+    for (const item of understanding.items) {
+      const key = normalizeKey(item.identifier);
+      const entry = merged.get(key) ?? { identifier: item.identifier, label: null, quantities: [] };
+      entry.label ??= item.label;
+      if (item.quantity !== null && item.quantity > 0 && !entry.quantities.includes(item.quantity)) entry.quantities.push(item.quantity);
+      merged.set(key, entry);
+    }
+    const read = [...merged.values()].map((item) => ({ ...item, quantity: item.quantities.length === 1 ? (item.quantities[0] ?? null) : null }));
+    const items = context.items ? context.items.map((item) => ({ ...item, label: null, quantities: [] as number[] })) : read;
+
+    // A later message may ask for something else. That is for the employee to decide, not for Deskfolk to assume.
+    const seen = context.items !== undefined && context.itemsMessageId === (context.latestReplyMessageId ?? null);
+    const changed = (seen ? [] : (reply?.items ?? [])).filter((item) => {
+      const current = items.find((entry) => normalizeKey(entry.identifier) === normalizeKey(item.identifier));
+      return !current || (item.quantity !== null && item.quantity !== current.quantity);
+    });
+    const latest = changed.map((item) => [item.quantity, item.identifier].filter((part) => part !== null).join(' ')).join(', ');
+    return { items, corrected: context.items !== undefined, latest: latest || null };
+  }
+
+  /** A sum only when nothing is missing and everything is in one currency on one VAT basis. Otherwise it says why not. */
+  private totalOf(key: string, label: string, lines: { price: PricedProduct | null; units: number | null }[]): NewFact {
+    const tr = this.ctx.tr;
+    const none = (detail: string): NewFact => ({ key, label, display: tr('Not calculated'), raw: null, unit: 'money', status: 'missing', detail });
+    const complete = lines.flatMap(({ price, units }) => (price && units !== null ? [{ price, units }] : []));
+    const [first] = complete;
+    if (!first || complete.length < lines.length) return none(tr('Not every product has a price and a quantity yet.'));
+    if (complete.some(({ price }) => price.unit.currency !== first.price.unit.currency)) return none(tr('The prices are in different currencies.'));
+    if (complete.some(({ price }) => price.tax !== first.price.tax)) return none(tr('Some prices include VAT and others do not, or do not say.'));
+    const minor = complete.reduce((sum, { price, units }) => sum + multiply(price.unit, units).minor, 0);
+    if (!Number.isSafeInteger(minor)) return none(tr('The amount is too large to calculate safely.'));
+    const total = { minor, currency: first.price.unit.currency };
+    const { taxNote } = first.price;
+    return { key, label: taxNote ? `${label} (${taxNote})` : label, display: formatMoney(total), raw: String(minor), unit: 'money', currency: total.currency, status: 'computed', detail: tr('Sum of {n} products, calculated by Deskfolk', { n: complete.length }) };
   }
 
   private order(
@@ -536,7 +605,7 @@ export class ResearchService {
       facts.push({ key: 'deadline', label: tr('Client\u2019s deadline'), display: understanding.deadlineText, raw: understanding.deadlineText, unit: 'text', status: 'stated', evidence: messageEvidence(understanding.deadlineText) });
     }
 
-    facts.push(...this.sharedFacts(hit, orderId, 0));
+    facts.push(...this.sharedFacts(hit, orderId, ORDER_GROUP));
     return { facts, missing, openConflicts: [], findings, companyFromSource: company.value || null };
   }
 
@@ -563,29 +632,19 @@ export class ResearchService {
       missing.push(...found.missing);
       findings.push(...found.findings);
     }
-    const [product, ...otherProducts] = this.named(sources, ['price-list', 'stock-list'], 'product-code', 'code', text, named);
-    if (product) {
-      requested.push(product.written, ...otherProducts.map((other) => other.written));
-      const priceHits = this.lookup(sources, ['price-list', 'stock-list'], 'product-code', 'unit-price', product.written, foreign);
-      const stockHits = this.lookup(sources, ['stock-list', 'price-list'], 'product-code', 'available-units', product.written, foreign);
-      const about = emptyOutcome();
-      if (priceHits.length > 0) this.priceOf(caseId, product.written, null, sources, priceHits, about);
-      if (stockHits.length > 0) this.stockOf(product.written, null, sources, stockHits, about);
-      facts.push({ key: 'item', label: tr('Product'), display: product.written, raw: product.written, unit: 'text', status: 'stated', evidence: request ? [messageQuote(request, product.written)] : [] });
-      // Nobody asked for these, so what the lists do not say is not a gap in the answer.
-      facts.push(...about.facts.filter((fact) => fact.status !== 'missing' || fact.key === 'tax_basis'));
+    const products = this.named(sources, ['price-list', 'stock-list'], 'product-code', 'code', text, named).slice(0, MAX_RECORDS);
+    products.forEach(({ written }, index) => {
+      requested.push(written);
+      const about = this.product(caseId, { identifier: written, quantity: null }, index, products.length > 1, sources, foreign);
+      facts.push(forProduct({ key: 'item', label: tr('Product'), display: written, raw: written, unit: 'text', status: 'stated', evidence: request ? [messageQuote(request, written)] : [] }, written, index, products.length > 1));
+      // Nobody asked for a quote, so what the lists do not say is not a gap in the answer.
+      facts.push(...about.facts.filter((fact) => fact.status !== 'missing' || (splitFactKey(fact.key).key === 'tax_basis' && about.price !== null)));
       findings.push(...about.findings);
       outcome.openConflicts.push(...about.openConflicts);
-      facts.push(...[priceHits[0], stockHits[0]].flatMap((hit, index) => (hit ? this.sharedFacts(hit, product.written, 1 + index) : [])));
-      if (otherProducts.length > 0) {
-        const others = otherProducts.map((other) => other.written).join(', ');
-        facts.push({ key: 'other_items', label: tr('Also asked about'), display: others, raw: null, unit: 'text', status: 'missing', detail: tr('Deskfolk looks up one product at a time. Check these yourself and add them to the reply.') });
-        missing.push(others);
-      }
-    }
+    });
 
     this.tableRecords(sources, text, named, client).forEach((record, index) => {
-      const group = 3 + index;
+      const group = MAX_RECORDS * 2 + index;
       if (record.state === 'found') {
         requested.push(record.name);
         facts.push(...this.sharedFacts(record.hit, record.name, group));
@@ -691,6 +750,11 @@ export class ResearchService {
     }
     return answers.slice(0, 12);
   }
+}
+
+function forProduct(fact: NewFact, identifier: string, index: number, several: boolean): NewFact {
+  if (!several) return fact;
+  return { ...fact, key: productKey(fact.key, index), label: fact.key === 'item' ? fact.label : `${fact.label} (${identifier})` };
 }
 
 function emptyOutcome(): ResearchOutcome {

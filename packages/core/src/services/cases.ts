@@ -25,6 +25,9 @@ export interface CaseContext {
   /** What the client's most recent reply asks for, when there is one. */
   latestReply?: Understanding;
   latestReplyMessageId?: string;
+  /** Products and quantities as the employee corrected them, and the latest client message at that time. */
+  items?: { identifier: string; quantity: number | null }[];
+  itemsMessageId?: string | null;
   recipientFirstName?: string | null;
   foreignIdentifiers?: string[];
   requestedIdentifiers?: string[];

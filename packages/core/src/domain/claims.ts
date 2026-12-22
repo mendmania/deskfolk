@@ -1,6 +1,7 @@
 import type { DraftWarning } from '../contracts/domain.ts';
 import { english, phrase, type Tr, type Vars } from '../i18n/index.ts';
 import { extractIdentifiers, normalizeKey } from './matching.ts';
+import { buildIndex, keysIn } from './records.ts';
 
 /**
  * Deterministic quality review of a draft.
@@ -29,6 +30,17 @@ export interface ClaimContext {
   /** Dates (YYYY-MM-DD) that evidence supports. */
   allowedDates: string[];
   openConflictLabels: string[];
+  /** With several products, what the evidence says about each one. */
+  products?: ProductClaims[];
+}
+
+export interface ProductClaims {
+  identifier: string;
+  amounts: number[];
+  numbers: number[];
+  dates: string[];
+  deliveryConfirmed: boolean;
+  fullyAvailable: boolean;
 }
 
 // Currency codes are matched case-sensitively: "ALL 50" is fifty lek, "all 50 units" is not money.
@@ -121,12 +133,17 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
     add('unsupported-number', 'warn', String(value), phrase('The number {n} does not appear in the evidence.'), { n: value }, sentenceAround(text, match[0]));
   }
 
-  for (const sentence of sentences(draft.body)) {
-    if (!context.deliveryConfirmed && DELIVERY_PROMISE.test(sentence) && !NEGATION.test(sentence)) {
+  const attributed = attribute(draft.body, context.products ?? []);
+  for (const line of attributed) checkProductLine(line, context, add);
+
+  for (const { sentence, product } of attributed) {
+    // A sentence about one product is judged by that product; any other by the case as a whole.
+    const { deliveryConfirmed, fullyAvailable } = product ?? context;
+    if (!deliveryConfirmed && DELIVERY_PROMISE.test(sentence) && !NEGATION.test(sentence)) {
       add('unsupported-promise', 'block', `delivery:${sentence}`, phrase('This promises delivery or dispatch, but no source confirms it.'), undefined, sentence);
     }
-    if (!context.fullyAvailable && FULL_AVAILABILITY.test(sentence) && !NEGATION.test(sentence)) {
-      add('unsupported-promise', 'block', `availability:${sentence}`, phrase('This says the full quantity is available, but the stock source shows a shortage.'), undefined, sentence);
+    if (!fullyAvailable && FULL_AVAILABILITY.test(sentence) && !NEGATION.test(sentence)) {
+      add('unsupported-promise', 'block', `availability:${sentence}`, phrase('This says the full quantity is available, but no stock list confirms it.'), undefined, sentence);
     }
   }
 
@@ -146,6 +163,64 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
   }
 
   return dedupe(warnings);
+}
+
+interface AttributedSentence {
+  sentence: string;
+  /** The one product this sentence is about, named in it or in the lines just above. */
+  product: ProductClaims | null;
+  named: boolean;
+  /** Names several products at once, so a value cannot be tied to one of them. */
+  mixed: boolean;
+}
+
+function attribute(body: string, products: readonly ProductClaims[]): AttributedSentence[] {
+  const index = buildIndex(products.map((product, id) => ({ id, value: product.identifier })));
+  const names = products.map((product) => product.identifier);
+  return body.split(/\n\s*\n/).flatMap((paragraph) => {
+    let current: ProductClaims | null = null;
+    return sentences(paragraph).map((sentence) => {
+      const found = products.length > 1 ? keysIn(sentence, index, 'code', names) : [];
+      if (found.length > 0) current = found.length === 1 ? (products[found[0]?.ids[0] ?? -1] ?? null) : null;
+      return { sentence, product: current, named: found.length === 1, mixed: found.length > 1 };
+    });
+  });
+}
+
+type AddWarning = (code: DraftWarning['code'], severity: DraftWarning['severity'], subject: string, phrase: string, vars: Vars | undefined, excerpt: string | null) => void;
+
+/** A value can be right for the case and still stand beside the wrong product. */
+function checkProductLine({ sentence, product, named, mixed }: AttributedSentence, context: ClaimContext, add: AddWarning): void {
+  const products = context.products ?? [];
+  const amounts = [...sentence.matchAll(MONEY)].map((match) => ({ text: match[0].trim(), minor: toMinor(match[1] ?? match[2] ?? '') }));
+  if (mixed && amounts.length > 1) {
+    add('wrong-product', 'warn', `mixed:${sentence}`, phrase('This sentence names several products and several amounts. Check that each amount goes with the right product.'), undefined, sentence);
+    return;
+  }
+  if (!product) return;
+  const others = products.filter((other) => other !== product);
+  const elsewhere = <T>(value: T, pick: (claims: ProductClaims) => readonly T[]) => (pick(product).includes(value) ? undefined : others.find((other) => pick(other).includes(value)));
+
+  for (const { text, minor } of amounts) {
+    if (minor === null) continue;
+    const other = elsewhere(minor, (claims) => claims.amounts);
+    if (other) add('wrong-product', 'block', `${product.identifier}:${minor}`, phrase('"{value}" belongs to {other}, not to {product}.'), { value: text, other: other.identifier, product: product.identifier }, sentence);
+    else if (named && !product.amounts.includes(minor) && context.allowedAmounts.includes(minor)) {
+      add('wrong-product', 'block', `${product.identifier}:${minor}`, phrase('"{value}" is the total of several products, not the price of {product}.'), { value: text, product: product.identifier }, sentence);
+    }
+  }
+  let rest = sentence.replace(MONEY, ' ');
+  for (const { identifier } of products) rest = rest.replaceAll(identifier, ' ');
+  const upper = rest.toUpperCase();
+  for (const other of others) {
+    const date = other.dates.find((entry) => upper.includes(entry.toUpperCase()) && !product.dates.includes(entry));
+    if (date) add('wrong-product', 'block', `${product.identifier}:${date}`, phrase('"{value}" belongs to {other}, not to {product}.'), { value: date.toLowerCase(), other: other.identifier, product: product.identifier }, sentence);
+  }
+  rest = rest.replace(ISO_DATE, ' ').replace(NUMERIC_DATE, ' ').replace(WORD_DATE, ' ');
+  for (const match of rest.matchAll(/(?<![\d.,])\d{1,9}(?![\d.,]\d)/g)) {
+    const other = elsewhere(Number(match[0]), (claims) => claims.numbers);
+    if (other) add('wrong-product', 'warn', `${product.identifier}:n${match[0]}`, phrase('"{value}" belongs to {other}, not to {product}.'), { value: match[0], other: other.identifier, product: product.identifier }, sentence);
+  }
 }
 
 function toMinor(amount: string): number | null {

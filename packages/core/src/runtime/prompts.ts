@@ -48,6 +48,7 @@ export function buildPrompt(request: RuntimeRequest): BuiltPrompt {
         instructions: [
           BASE_RULES,
           'Task: read the business message in data.message and extract what it asks for.',
+          'List every product the message asks about as its own entry in "items", each with its own quantity.',
           'Copy identifiers (product codes, order numbers) exactly as written. Do not normalise or complete them.',
           '"statedPreferences" holds only durable preferences the sender states explicitly, each with the exact sentence as "quote".',
           `Output shape:\n${UNDERSTANDING_SHAPE}`,

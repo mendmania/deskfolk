@@ -45,6 +45,9 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - **Your own files, as they are.** Column names in English or Albanian (`çmimi`, `sasia`, `nr. i porosisë`), title rows,
   semicolons, `1.250,00 €` and Excel dates are understood. When a column could mean two things, such as two prices, you
   choose once and Deskfolk remembers.
+- **Quotes for several products.** One line per product with its own evidence, and a total that appears only when every price
+  is known, in one currency and on one VAT basis. A right price beside the wrong product is stopped. Products and quantities
+  can be corrected in the case.
 - **Any table can answer questions.** Support requests, warranties, contracts, sellers: say which column names a row and what
   clients may see. Deskfolk finds the row a message mentions, uses only those columns, and never uses one client's row in a
   reply to another. Your own quick questions (`Ku është kërkesa nr. 2042?`) are answered from your files without AI.

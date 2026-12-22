@@ -477,6 +477,10 @@ export class Office {
         this.workflows.requestRevision(id, instruction);
         return done;
       },
+      'cases.setItems': ({ id, items }) => {
+        this.workflows.setItems(id, items);
+        return done;
+      },
       'cases.saveDraft': ({ id, subject, body }) => this.workflows.saveDraftEdit(id, { subject, body }),
       'cases.restoreDraft': ({ versionId }) => {
         const version = this.drafts.restore(versionId);

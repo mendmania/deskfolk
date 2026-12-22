@@ -160,15 +160,6 @@ describe('one client is never told about another client’s order', () => {
   });
 });
 
-describe('a quotation for several products', () => {
-  it('does not pass over the second product in silence', async () => {
-    const { office } = createTestOffice();
-    await run(office, 'demo.importSample', { name: 'prices.csv' });
-    const detail = await ask(office, 'Hi Arta,\n\nWhat would 50 ST-14 and 10 ST-140 cost?\n\nMira', 'Lisi Studio', 'quote-reply');
-    expect(detail.facts.find((entry) => entry.key === 'other_items')).toMatchObject({ display: 'ST-140', status: 'missing' });
-  });
-});
-
 describe('the employee’s own quick questions', () => {
   it('answers from whole rows without AI, and leaves messages alone', async () => {
     const { office } = await supportOffice();

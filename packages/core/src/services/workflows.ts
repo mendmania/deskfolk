@@ -1,7 +1,8 @@
 import type { CaseSummary, DraftVersion, Language, Reminder } from '../contracts/domain.ts';
 import { followUpAfter, fromLocal, localString, parseTime, resolveRelativeDate } from '../domain/time.ts';
 import type { ModelLevel } from '../contracts/models.ts';
-import { lookalikes } from '../domain/matching.ts';
+import { byProduct, splitFactKey, type QuoteItem } from '../contracts/quote.ts';
+import { lookalikes, normalizeKey } from '../domain/matching.ts';
 import { hasBlockingWarnings } from '../domain/claims.ts';
 import type { BriefFact, Composed, ReplyBrief, ReviseInstruction, Understanding } from '../runtime/types.ts';
 import { phrase, type Tr } from '../i18n/index.ts';
@@ -112,6 +113,24 @@ export class WorkflowService {
     this.refresh(conflict.caseId, this.ctx.tr('A source conflict was decided.'));
   }
 
+  /** The employee corrects which products are quoted, and how many of each. Prices and the draft follow. */
+  setItems(caseId: string, items: QuoteItem[]): void {
+    const summary = this.s.cases.get(caseId);
+    if (summary.workflow !== 'quote-reply') throw new RuleError('Only a price and availability reply has a product list.');
+    const codes = items.map((item) => normalizeKey(item.identifier));
+    if (new Set(codes).size !== codes.length) throw new RuleError('Each product can be listed only once. Add the quantities together.');
+    const context = this.s.cases.context(caseId);
+    this.s.cases.patchContext(caseId, { items, itemsMessageId: context.latestReplyMessageId ?? null });
+    this.ctx.log({
+      caseId,
+      clientId: summary.clientId,
+      actor: 'employee',
+      kind: 'items.changed',
+      summary: this.ctx.tr('Changed the products of this quote: {items}', { items: items.map((item) => [item.quantity, item.identifier].filter((part) => part !== null).join(' ')).join(', ') }),
+    });
+    this.refresh(caseId, this.ctx.tr('The products of this quote were changed.'));
+  }
+
   /**
    * Sources changed (new file, new version, re-scoped, removed). Facts are
    * recomputed, the draft is re-checked and approvals are re-verified for
@@ -129,6 +148,7 @@ export class WorkflowService {
     if (!this.s.cases.context(caseId).understanding) return;
     const previousAmounts = amountsOf(this.s.facts.list(caseId));
     this.s.research.run(caseId);
+    this.proposeTasks(caseId);
     const draft = this.s.drafts.revalidateCurrent(caseId);
     this.s.approvals.revalidate(caseId, reason);
     if (CLOSED_OR_SENT.includes(summary.status)) return;
@@ -272,7 +292,7 @@ export class WorkflowService {
       const outcome = this.s.research.run(caseId);
       this.reportFindings(caseId, outcome);
       this.linkClientFromSource(caseId, outcome);
-      this.proposeTasks(caseId, outcome);
+      this.proposeTasks(caseId);
     }
 
     if (this.s.facts.openConflicts(caseId).length > 0) {
@@ -377,7 +397,7 @@ export class WorkflowService {
     tools.step('research', this.ctx.tr('Checking your sources'));
     const outcome = this.s.research.run(caseId);
     this.reportFindings(caseId, outcome);
-    this.proposeTasks(caseId, outcome);
+    this.proposeTasks(caseId);
     this.s.drafts.revalidateCurrent(caseId);
     this.s.approvals.revalidate(caseId, this.ctx.tr('The client replied.'));
 
@@ -564,25 +584,24 @@ export class WorkflowService {
   }
 
   /** The Operations Specialist suggests concrete next steps. Suggestions only: the employee confirms them. */
-  private proposeTasks(caseId: string, _outcome: ResearchOutcome): void {
+  private proposeTasks(caseId: string): void {
     const facts = this.s.facts.list(caseId);
     const value = (key: string) => facts.find((f) => f.key === key);
     const proposals: { key: string; title: string }[] = [];
     const order = value('order_id');
-    const item = value('item');
     if (order && value('dispatch')?.status === 'missing') {
       proposals.push({ key: 'dispatch', title: this.ctx.tr('Confirm dispatch of {order} with the dispatch team', { order: order.display }) });
     }
-    const shortage = value('shortage');
-    if (item && shortage && shortage.raw !== null && shortage.raw !== '0') {
-      proposals.push({ key: 'availability', title: this.ctx.tr('Check earliest availability for the remaining {n} {item} units', { n: shortage.display, item: item.display }) });
-    }
+    byProduct(facts).forEach(({ item, shortage }) => {
+      if (item && shortage && shortage.raw !== null && shortage.raw !== '0') {
+        proposals.push({ key: `availability/${normalizeKey(item.display)}`, title: this.ctx.tr('Check earliest availability for the remaining {n} {item} units', { n: shortage.display, item: item.display }) });
+      }
+    });
     if (value('shipping_cost')?.status === 'missing') {
       proposals.push({ key: 'shipping', title: this.ctx.tr('Check the shipping rate for the first shipment') });
     }
-    for (const proposal of proposals) {
-      const task = this.s.tasks.propose({ caseId, title: proposal.title, dedupeKey: `${proposal.key}:${caseId}` });
-      if (task) this.ctx.log({ caseId, actor: 'operations', kind: 'task.proposed', summary: this.ctx.tr('Suggested task: {title}', { title: proposal.title }) });
+    for (const task of this.s.tasks.suggest(caseId, proposals)) {
+      this.ctx.log({ caseId, actor: 'operations', kind: 'task.proposed', summary: this.ctx.tr('Suggested task: {title}', { title: task.title }) });
     }
   }
 
@@ -641,19 +660,28 @@ export class WorkflowService {
             ? 'order-status'
             : 'general');
 
-    const briefFacts: BriefFact[] = facts.map((f) => ({ key: f.key, label: f.label, display: f.display, ...(f.key === 'tax_basis' && f.raw ? { value: f.raw } : {}), status: f.status }));
+    const briefFacts: BriefFact[] = facts.map((f) => ({ key: f.key, label: f.label, display: f.display, ...(splitFactKey(f.key).key === 'tax_basis' && f.raw ? { value: f.raw } : {}), status: f.status }));
     const guidance: string[] = [];
     for (const fact of facts) {
-      if (fact.status === 'missing' && fact.key !== 'tax_basis') guidance.push(`Do not state or imply a value for "${fact.label}". Say it is not yet confirmed.`);
+      if (fact.status === 'missing' && !['tax_basis', 'changed_items'].includes(splitFactKey(fact.key).key)) guidance.push(`Do not state or imply a value for "${fact.label}". Say it is not yet confirmed.`);
     }
-    if (facts.some((f) => f.key === 'shortage' && f.raw !== null && f.raw !== '0')) {
-      guidance.push('Do not say the full quantity is available. Offer to check partial delivery and earliest availability for the remainder.');
+    const has = (key: string, test: (fact: (typeof facts)[number]) => boolean) => facts.some((f) => splitFactKey(f.key).key === key && test(f));
+    const several = byProduct(facts).length > 1;
+    if (several) {
+      guidance.push('Write one line per product: quantity, product code, unit price and line total. Keep every price, stock figure and date on the line of the product it belongs to, and never put two products in one sentence.');
+      guidance.push('If a total is given in data.facts, state it exactly. Otherwise do not state one.');
     }
-    if (facts.some((f) => f.key === 'confirmed_delivery' && f.status === 'missing')) {
-      guidance.push('Do not give or promise any delivery or dispatch date.');
+    if (has('shortage', (f) => f.raw !== null && f.raw !== '0')) {
+      guidance.push(several ? 'For products with a shortage, do not say the full quantity is available. Offer to check partial delivery and earliest availability for the remainder.' : 'Do not say the full quantity is available. Offer to check partial delivery and earliest availability for the remainder.');
     }
-    if (facts.some((f) => f.key === 'tax_basis' && f.status === 'missing')) {
+    if (has('confirmed_delivery', (f) => f.status === 'missing')) {
+      guidance.push(several && has('confirmed_delivery', (f) => f.status === 'verified') ? 'Give a delivery date only for products whose confirmed delivery date is in data.facts.' : 'Do not give or promise any delivery or dispatch date.');
+    }
+    if (has('tax_basis', (f) => f.status === 'missing')) {
       guidance.push('Do not say whether prices include or exclude VAT.');
+    }
+    if (has('changed_items', () => true)) {
+      guidance.push('The latest message may change products or quantities. Do not confirm any change; say it will be confirmed.');
     }
     // Only records that are easily confused are worth naming; the rest of the list stays here.
     const foreign = [...new Set((context.requestedIdentifiers ?? []).flatMap((id) => lookalikes(context.foreignIdentifiers ?? [], id)))];
@@ -693,7 +721,7 @@ function requireCase(tools: RunTools): string {
 
 function amountsOf(facts: { key: string; unit: string; raw: string | null; status: string }[]): string {
   return facts
-    .filter((f) => f.unit === 'money' || f.unit === 'count' || f.key === 'tax_basis' || f.key.startsWith('record:'))
+    .filter((f) => f.unit === 'money' || f.unit === 'count' || f.key.startsWith('record:') || ['item', 'tax_basis'].includes(splitFactKey(f.key).key))
     .map((f) => `${f.status}:${f.raw ?? ''}`)
     .join('|');
 }

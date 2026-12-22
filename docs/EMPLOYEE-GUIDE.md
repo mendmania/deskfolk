@@ -19,6 +19,10 @@ notes, or type something like "Remind me to call Lisi Studio on Thursday at 10".
 **Add a document.** *Library → Add files*, or *Add files* on a case. Price lists, stock lists and order exports work best
 as CSV or Excel. Only files you choose are read.
 
+**Several products in one quote.** The case shows a table with the quantity, price, stock and subtotal of each product, and the
+total. If something was misread, or the client changes their mind, click *Change products*: prices, total and draft follow.
+If no total is shown, the line says why, for example because one price is missing.
+
 **If you see *Check columns*.** Deskfolk understands common column names in English and Albanian. When it is not sure, for
 example because a file has two prices, it does not use the file and shows *Check columns*. Choose the right column, look
 at the example values beside it, and *Confirm columns*. You do this once: newer versions and files with the same columns
@@ -77,6 +81,10 @@ takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 1
 
 **Shtoni një dokument.** *Biblioteka → Shto skedarë*, ose *Shto skedarë* te rasti. Listat e çmimeve, të stokut dhe të
 porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që zgjidhni ju.
+
+**Disa produkte në një ofertë.** Rasti shfaq një tabelë me sasinë, çmimin, stokun dhe nëntotalin e çdo produkti, dhe shumën
+gjithsej. Nëse diçka u lexua gabim, ose klienti ndryshon mendje, klikoni *Ndrysho produktet*: çmimet, shuma dhe drafti
+përditësohen. Nëse nuk shfaqet shuma gjithsej, rreshti tregon pse, për shembull sepse mungon një çmim.
 
 **Nëse shihni *Kontrollo kolonat*.** Deskfolk i kupton emrat e zakonshëm të kolonave në shqip dhe anglisht. Kur nuk është i
 sigurt, për shembull sepse skedari ka dy çmime, nuk e përdor skedarin dhe shfaq *Kontrollo kolonat*. Zgjidhni kolonën e

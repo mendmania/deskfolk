@@ -1,5 +1,6 @@
 import type { Language } from '../contracts/domain.ts';
 import type { Tone } from '../contracts/profile.ts';
+import { byProduct, splitFactKey } from '../contracts/quote.ts';
 import { orderStatus } from '../domain/columns.ts';
 import type { BriefFact, Composed, ReplyBrief, ReviseInstruction } from './types.ts';
 
@@ -10,6 +11,43 @@ import type { BriefFact, Composed, ReplyBrief, ReviseInstruction } from './types
 
 type Facts = Record<string, BriefFact | undefined>;
 
+/** Lines for a reply about several products: one product per line, so no value can slip to its neighbour. */
+function productLines(brief: ReplyBrief, line: (facts: Facts, name: string) => string | null): string {
+  return byProduct(brief.facts)
+    .map((facts) => line(facts, facts.item?.display ?? ''))
+    .filter((text) => text !== null)
+    .join('\n');
+}
+
+function composeSeveral(brief: ReplyBrief): Composed {
+  const sq = brief.language === 'sq';
+  const total = brief.facts.find((fact) => fact.key === 'quote_total');
+  const day = dayWord(brief.facts.find((fact) => fact.key === 'deadline')?.display);
+  const count = byProduct(brief.facts).length;
+  const prices = productLines(brief, (f, name) => {
+    const units = known(f.requested_units) ? `${f.requested_units.display} \u00d7 ` : '';
+    if (known(f.unit_price) && known(f.subtotal)) return `${units}${name}: ${f.unit_price.display} ${sq ? 'për njësi' : 'each'}, ${f.subtotal.display}`;
+    if (known(f.unit_price)) return `${name}: ${f.unit_price.display} ${sq ? 'për njësi' : 'each'}`;
+    return sq ? `${units}${name}: çmimin nuk e kam ende të konfirmuar` : `${units}${name}: I do not yet have a confirmed price`;
+  });
+  const stock = productLines(brief, (f, name) => {
+    if (!known(f.available_units)) return null;
+    const short = known(f.shortage) && f.shortage.display !== '0' ? f.shortage.display : null;
+    if (sq) return `${name}: ${f.available_units.display} njësi në dispozicion${short ? `, mungojnë ${short}` : ''}`;
+    return `${name}: ${f.available_units.display} units available${short ? `, ${short} short` : ''}`;
+  });
+  const dates = productLines(brief, (f, name) => (known(f.confirmed_delivery) ? `${name}: ${sq ? 'data e konfirmuar e dorëzimit është' : 'the confirmed delivery date is'} ${f.confirmed_delivery.display}` : null));
+  const someShort = byProduct(brief.facts).some((f) => known(f.shortage) && f.shortage.display !== '0');
+  const undated = byProduct(brief.facts).some((f) => !known(f.confirmed_delivery));
+  return assemble(brief, brief.subjectHint ?? (sq ? `Ofertë për ${count} produkte` : `Quotation for ${count} products`), [
+    `${prices}${known(total) ? `\n${sq ? 'Gjithsej' : 'Total'}: ${total.display}${vat(brief)}` : ''}`,
+    stock || null,
+    dates || null,
+    undated ? (sq ? `${dates ? 'Për pjesën tjetër nuk' : 'Nuk'} mund ta konfirmoj ende dorëzimin.` : `I cannot currently confirm ${day ? `${day} ` : ''}delivery${dates ? ' for the rest' : ''}.`) : null,
+    someShort ? (sq ? 'A dëshironi të kontrolloj dorëzimin e pjesshëm për sasitë që mungojnë?' : 'Would you like me to check partial delivery and the earliest availability for the missing quantities?') : null,
+  ]);
+}
+
 function byKey(brief: ReplyBrief): Facts {
   return Object.fromEntries(brief.facts.map((fact) => [fact.key, fact]));
 }
@@ -19,7 +57,8 @@ const known = (fact: BriefFact | undefined): fact is BriefFact =>
 
 /** Says whether VAT is included only when the price list does. */
 function vat(brief: ReplyBrief): string {
-  const basis = brief.facts.find((fact) => fact.key === 'tax_basis' && fact.status === 'verified')?.value;
+  const stated = new Set(brief.facts.filter((fact) => splitFactKey(fact.key).key === 'tax_basis').map((fact) => (fact.status === 'verified' ? fact.value : undefined)));
+  const basis = stated.size === 1 ? [...stated][0] : undefined;
   if (basis !== 'excl' && basis !== 'incl') return '';
   if (brief.language === 'sq') return basis === 'excl' ? ' pa TVSH' : ' me TVSH';
   return basis === 'excl' ? ' excluding VAT' : ' including VAT';
@@ -62,6 +101,7 @@ function dayWord(deadline: string | undefined): string | null {
 }
 
 function composeQuote(brief: ReplyBrief): Composed {
+  if (byProduct(brief.facts).length > 1) return composeSeveral(brief);
   const f = byKey(brief);
   const item = f.item?.display ?? 'the requested item';
   const label = f.item_label?.display ?? 'units';
@@ -147,6 +187,7 @@ function composeReplyFollowUp(brief: ReplyBrief): Composed {
   const f = byKey(brief);
   const item = f.item?.display ?? 'the item';
   const units = f.first_shipment_units?.display ?? '';
+  if (byProduct(brief.facts).length > 1) return composeSeveralFollowUp(brief);
   const subject = brief.subjectHint ?? `Partial shipment of ${item}`;
   if (brief.language === 'sq') {
     return assemble(brief, brief.subjectHint ?? `Dërgesa e pjesshme e ${item}`, [
@@ -165,6 +206,19 @@ function composeReplyFollowUp(brief: ReplyBrief): Composed {
     known(f.shipping_cost)
       ? `Shipping would be ${f.shipping_cost?.display}.`
       : 'I am confirming the shipping cost and will send you the total as soon as I have it.',
+  ]);
+}
+
+function composeSeveralFollowUp(brief: ReplyBrief): Composed {
+  const sq = brief.language === 'sq';
+  const total = brief.facts.find((fact) => fact.key === 'first_shipment_total');
+  const shipping = brief.facts.find((fact) => fact.key === 'shipping_cost');
+  const lines = productLines(brief, (f, name) => (known(f.first_shipment_units) && known(f.first_shipment_subtotal) ? `${f.first_shipment_units.display} \u00d7 ${name}: ${f.first_shipment_subtotal.display}` : null));
+  return assemble(brief, brief.subjectHint ?? (sq ? 'Dërgesa e pjesshme' : 'Partial shipment'), [
+    lines ? `${sq ? 'Dërgesa e parë do të përmbante:' : 'A first shipment would contain:'}\n${lines}${known(total) ? `\n${sq ? 'Gjithsej' : 'Total'}: ${total.display}${vat(brief)}` : ''}` : null,
+    known(shipping)
+      ? sq ? `Kostoja e transportit është ${shipping.display}.` : `Shipping would be ${shipping.display}.`
+      : sq ? "Po e konfirmoj koston e transportit dhe do t'ju dërgoj totalin sapo ta kem." : 'I am confirming the shipping cost and will send you the total as soon as I have it.',
   ]);
 }
 

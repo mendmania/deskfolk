@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { columnChoiceSchema, type ColumnOverview } from './columns.ts';
+import { MAX_QUOTE_ITEMS, quoteItemSchema } from './quote.ts';
 import {
   ASSISTANT_IDS,
   CASE_STATUSES,
@@ -106,6 +107,7 @@ export const API = {
   'cases.setStatus': z.strictObject({ id, status: z.enum(['completed', 'cancelled', 'in_progress']) }),
   'cases.prepareReply': z.strictObject({ id, mode: z.enum(['full', 'recompose', 'nudge']).optional(), level: z.enum(['strong', 'top']).optional() }),
   'cases.revise': z.strictObject({ id, instruction: reviseInstruction }),
+  'cases.setItems': z.strictObject({ id, items: z.array(quoteItemSchema).min(1).max(MAX_QUOTE_ITEMS) }),
   'cases.saveDraft': z.strictObject({ id, subject: text(300), body: text(8000) }),
   'cases.restoreDraft': z.strictObject({ versionId: id }),
   'cases.resolveConflict': z.strictObject({ conflictId: id, chosenIndex: z.number().int().min(0).max(20), note: text(500).nullable().optional() }),
@@ -240,6 +242,7 @@ export interface ApiOutputs {
   'cases.setStatus': CaseSummary;
   'cases.prepareReply': null;
   'cases.revise': null;
+  'cases.setItems': null;
   'cases.saveDraft': DraftVersion;
   'cases.restoreDraft': DraftVersion;
   'cases.resolveConflict': null;

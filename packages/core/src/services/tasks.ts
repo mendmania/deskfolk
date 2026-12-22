@@ -31,6 +31,24 @@ export class TaskService {
     return this.insert(input, 'proposed', 'assistant');
   }
 
+  /**
+   * Keeps an assistant's suggestions for a case in step with the facts: new ones
+   * appear, wording follows the numbers, and ones that no longer apply go away.
+   * What the employee accepted or dismissed is left alone. Returns the new ones.
+   */
+  suggest(caseId: string, wanted: { key: string; title: string }[]): Task[] {
+    const current = this.ctx.db.all<TaskRow>(`${SELECT} WHERE t.caseId = ? AND t.status = 'proposed' AND t.dedupeKey LIKE 'suggested/%'`, [caseId]);
+    const keyOf = (key: string) => `suggested/${key}:${caseId}`;
+    const keep = new Map(wanted.map((task) => [keyOf(task.key), task.title.slice(0, 240)]));
+    for (const task of current) {
+      const title = keep.get(task.dedupeKey ?? '');
+      if (title === undefined) this.ctx.db.run('DELETE FROM tasks WHERE id = ?', [task.id]);
+      else if (title !== task.title) this.ctx.db.run('UPDATE tasks SET title = ? WHERE id = ?', [title, task.id]);
+      if (title !== task.title) this.ctx.emit('tasks');
+    }
+    return wanted.map((task) => this.propose({ caseId, title: task.title, dedupeKey: keyOf(task.key) })).filter((task) => task !== null);
+  }
+
   add(input: NewTask): Task {
     this.ctx.policy.enforce('create-local-task', { actor: 'employee' });
     const task = this.insert(input, 'open', 'employee');

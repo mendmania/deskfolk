@@ -1,42 +1,15 @@
-import type { CaseDetail, Conflict, EvidenceRef, Fact } from '@deskfolk/core/contracts';
-import { FileSpreadsheet, MessageSquareQuote, Scale } from 'lucide-react';
+import { PRODUCT_FACTS, byProduct, splitFactKey, type CaseDetail, type Conflict, type Fact } from '@deskfolk/core/contracts';
+import { Scale } from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../../lib/i18n';
 import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, TextInput } from '../../ui/controls';
 import { Notice, Pill, Section, type Tone } from '../../ui/feedback';
+import { ChangeProductsButton, QuoteProducts } from './QuoteProducts';
+import { SourceLink } from './SourceLink';
 
 const FACT_TONE: Record<Fact['status'], Tone> = { verified: 'ok', computed: 'accent', stated: 'neutral', missing: 'attention', conflict: 'block' };
-
-function SourceLink({ evidence, caseId }: { evidence: EvidenceRef; caseId: string }) {
-  const t = useT();
-  const showEvidence = useUi((state) => state.showEvidence);
-  const where = evidence.rowNo ? `${evidence.filename}, ${t('row {n}', { n: evidence.rowNo })}` : evidence.filename;
-  return (
-    <button
-      type="button"
-      onClick={() =>
-        showEvidence({
-          versionId: evidence.versionId,
-          messageId: evidence.messageId,
-          caseId,
-          sheet: evidence.sheet,
-          rowNo: evidence.rowNo,
-          columnName: evidence.columnName,
-          quote: evidence.quote,
-          filename: evidence.filename,
-        })
-      }
-      className="inline-flex max-w-full items-center gap-1 rounded-xs text-sm text-accent underline decoration-accent-line underline-offset-2 hover:decoration-accent"
-      title={t('Open the source')}
-    >
-      {evidence.messageId ? <MessageSquareQuote className="size-3.5 shrink-0" aria-hidden /> : <FileSpreadsheet className="size-3.5 shrink-0" aria-hidden />}
-      <span className="truncate">{where}</span>
-      {!evidence.isCurrentVersion ? <Pill tone="attention">{t('older version')}</Pill> : null}
-    </button>
-  );
-}
 
 function ConflictResolver({ conflict }: { conflict: Conflict }) {
   const t = useT();
@@ -82,6 +55,9 @@ export function EvidencePanel({ detail }: { detail: CaseDetail }) {
   const t = useT();
   const open = detail.conflicts.filter((c) => c.status === 'open');
   const decided = detail.conflicts.filter((c) => c.status === 'resolved');
+  // With several products the table shows these facts side by side; listing them again would bury the rest.
+  const tabled = byProduct(detail.facts).length > 1 ? new Set<string>([...PRODUCT_FACTS, 'quote_total', 'first_shipment_total']) : new Set<string>();
+  const listed = detail.facts.filter((fact) => !tabled.has(splitFactKey(fact.key).key));
   if (detail.facts.length === 0 && open.length === 0) return null;
   const statusText: Record<Fact['status'], string> = {
     verified: t('From source'),
@@ -91,7 +67,7 @@ export function EvidencePanel({ detail }: { detail: CaseDetail }) {
     conflict: t('Conflict'),
   };
   return (
-    <Section title={t('What we know')} count={detail.facts.length}>
+    <Section title={t('What we know')} count={detail.facts.length} action={<ChangeProductsButton detail={detail} />}>
       <div className="flex flex-col gap-3">
         {open.map((conflict) => (
           <ConflictResolver key={conflict.id} conflict={conflict} />
@@ -101,9 +77,10 @@ export function EvidencePanel({ detail }: { detail: CaseDetail }) {
             {t('These belong to a different client and were left out: {files}', { files: detail.refusedSources.join(', ') })}
           </Notice>
         ) : null}
+        <QuoteProducts detail={detail} />
         <table className="w-full border-collapse">
           <tbody>
-            {detail.facts.map((fact) => (
+            {listed.map((fact) => (
               <tr key={fact.id} className="border-b border-line align-top last:border-0">
                 <th scope="row" className="w-[34%] py-1.5 pr-3 text-left font-normal text-muted">
                   {fact.label}
