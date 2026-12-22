@@ -1,0 +1,70 @@
+import { z } from 'zod';
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/**
+ * Local application settings. Unlike the profile these never leave the
+ * computer and are never part of a reusable employee template.
+ */
+export const appSettingsSchema = z.strictObject({
+  view: z.enum(['office', 'queue']).nullable(),
+  theme: z.enum(['light', 'dark', 'system']),
+  reducedMotion: z.enum(['system', 'on', 'off']),
+  automationsPaused: z.boolean(),
+  notifications: z.strictObject({
+    enabled: z.boolean(),
+    quietStart: time,
+    quietEnd: time,
+  }),
+  holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60),
+  runtime: z.strictObject({
+    kind: z.enum(['demo', 'openclaw']),
+    baseUrl: z.string().max(200),
+    agentId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/),
+    declaredModel: z.string().max(120).nullable(),
+    declaredLocation: z.enum(['this-computer', 'remote-provider', 'unknown']),
+    timeoutSeconds: z.number().int().min(5).max(600),
+    maxRequestKb: z.number().int().min(16).max(2048),
+    maxRetries: z.number().int().min(0).max(3),
+    dailyRequestLimit: z.number().int().min(1).max(5000),
+    localOnlyRequired: z.boolean(),
+  }),
+  demoPacingMs: z.number().int().min(0).max(5000),
+  background: z.strictObject({ tray: z.boolean(), startAtLogin: z.boolean() }),
+  approvalExpiryDays: z.number().int().min(1).max(30),
+  /** The employee's mailbox, for placing approved replies there as drafts. Set up by IT; holds no secrets. */
+  mailbox: z.strictObject({
+    provider: z.enum(['none', 'gmail']),
+    /** OAuth client id of the company's internal Google Cloud app (not a secret). */
+    clientId: z.string().max(200),
+    /** The Google account that granted access; set by the sign-in, not typed. */
+    account: z.string().max(200).nullable(),
+  }),
+});
+
+export type AppSettings = z.infer<typeof appSettingsSchema>;
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  view: null,
+  theme: 'system',
+  reducedMotion: 'system',
+  automationsPaused: false,
+  notifications: { enabled: true, quietStart: '18:00', quietEnd: '08:00' },
+  holidays: [],
+  runtime: {
+    kind: 'demo',
+    baseUrl: 'http://127.0.0.1:19789',
+    agentId: 'deskfolk',
+    declaredModel: null,
+    declaredLocation: 'unknown',
+    timeoutSeconds: 60,
+    maxRequestKb: 256,
+    maxRetries: 1,
+    dailyRequestLimit: 300,
+    localOnlyRequired: false,
+  },
+  demoPacingMs: 0,
+  background: { tray: false, startAtLogin: false },
+  approvalExpiryDays: 7,
+  mailbox: { provider: 'none', clientId: '', account: null },
+};

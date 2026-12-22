@@ -1,0 +1,126 @@
+# Deskfolk
+
+A personal, local-first digital office for each employee. A small team of assistants prepares work — replies with
+evidence, follow-ups, briefings, tasks from meeting notes — and the employee reviews, approves and decides. Nothing is
+ever sent on the employee's behalf.
+
+The office can be used as an animated pixel-art building or as a plain, keyboard-first work queue. Both views show the
+same work.
+
+> **Status:** working pilot build. The B2B sales scenario runs end to end in the real app and is covered by automated
+> tests. Not production-ready: no signed installer, no real OpenClaw gateway tested, no Windows test run yet. See
+> [STATUS.md](STATUS.md).
+
+## What it does
+
+- **Cases, not chats.** Each request becomes a case with its messages, evidence, drafts, approvals, tasks, reminders and
+  a timeline.
+- **Evidence for every number.** Prices, stock and order status are looked up by exact key in files you chose, and every
+  figure links to its row and column. Totals and shortages are calculated in code, never by the model.
+- **Conflicts are yours to decide.** When two sources disagree, nothing can be approved until you choose; the decision is
+  recorded.
+- **Approval is bound to the exact text.** Editing the draft, replacing a source or changing a decision invalidates an
+  earlier approval. Approving is not sending; copying is not sending; only "I sent it" moves a case to waiting.
+- **Follow-ups that survive restarts.** Business-day, time-zone and DST-correct reminders, recovered exactly once after
+  the computer was off.
+- **Scoped memory.** Lasting client facts are proposed, confirmed by you, used only for that client, and can be forgotten
+  completely.
+- **Deterministic briefing.** "Good morning" is built from your own records and works with no AI connection.
+- **Two roles out of the box**, more by configuration: B2B sales (English) and operations (Albanian) run on the same
+  engine. Meeting notes become proposed tasks with resolved — or flagged ambiguous — dates.
+- **Per-employee customisation** through a validated profile file; an administrator editor and CLI create them.
+- **Dedicated OpenClaw gateway** as the AI runtime, called only from the trusted process, with a diagnostic that separates
+  what the app verified from what only IT can confirm. An offline demo runtime powers the demo and the tests.
+
+## Prerequisites
+
+- Node.js **22.12+** (`.nvmrc` pins 22.16.0) and **pnpm 9** (`corepack enable`).
+- macOS (Apple Silicon tested) or Windows 11 x64 (configured, not yet tested — see STATUS).
+- No database server, no Docker, no network access needed for development or the demo.
+
+## Run it
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm demo
+```
+
+`pnpm demo` opens the **demo office**: fictional clients, a simulated clock fixed at Monday 21 December 2026 09:15
+Europe/Belgrade, and the built-in demo assistant. The amber bar at the top marks it; "Next day" moves the demo clock
+(the computer's clock is never changed). Demo data lives in its own folder, separate from real work.
+
+`pnpm dev` opens the normal (live) office. On first launch it asks for a profile file and an AI connection.
+
+### Try the sales scenario (two minutes)
+
+1. `pnpm demo`, pick **Arta Demo** on the welcome screen, click through, then **Try the sample request**.
+2. Choose **Sales inquiry (Lisi Studio)** → **Start**. On the case, under *Sources for this case*, add `prices.csv` and
+   `stock.csv` from *Sample files*.
+3. Read the draft; click any `prices.csv, row 2` link to see the exact cell.
+4. Add `prices-conflict.csv` — the case blocks until you choose a price.
+5. Approve, **Copy approved reply**, **I sent it**. A follow-up appears for Wednesday 09:15.
+6. **Record client reply** and paste `fixtures/sales/reply.txt`: the follow-up is cancelled, shipping cost is flagged as
+   missing, and "preferred currency: EUR" waits for your confirmation.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` / `pnpm demo` | Run the desktop app (live / demo office) with hot reload |
+| `pnpm build` | Production build into `apps/desktop/out` |
+| `pnpm lint` | ESLint, including architectural boundary rules |
+| `pnpm typecheck` | TypeScript in every package |
+| `pnpm test` | Unit and integration tests (Vitest) |
+| `pnpm test:e2e` | Builds, then drives the real Electron app with Playwright |
+| `pnpm db:migrate` / `pnpm db:seed` | Migrate / seed a development database at `.dev/deskfolk.sqlite` |
+| `pnpm package:mac` / `pnpm package:win` | Build installers (see the deployment guides for signing) |
+| `node tools/create-profile.mjs --help` | Create or check an employee profile |
+| `node tools/prepare-gateway.mjs --help` | Generate a reviewable OpenClaw gateway configuration |
+| `node tools/measure/measure.mjs [exe]` | Measure startup, memory, CPU and workflow latency |
+| `node tools/i18n-extract.mjs --missing` | List interface text without an Albanian translation |
+| `node tools/i18n-core.mjs --missing` | List text written by the core without an Albanian translation |
+
+## Repository
+
+```
+apps/desktop/            Electron app
+  src/main/              trusted process: window, IPC, OS secrets, dialogs, notifications
+  src/preload/           the single bridge object exposed to the interface
+  src/renderer/          React interface (sandboxed, no Node)
+    office/              pixel-art office renderer (pure view, Canvas 2D)
+    screens/ shell/ ui/  screens, app chrome, design-system components
+packages/core/           everything that is not presentation or host
+  src/contracts/         types and schemas shared with the interface
+  src/domain/            business rules: money, matching, time, state machines, policy, claim checking
+  src/services/          use cases: cases, documents, research, drafts, approvals, reminders, memory, …
+  src/runtime/           AgentRuntime: DemoRuntime, OpenClawRuntime
+  src/documents/         CSV, XLSX, PDF and text readers
+  src/infra/             SQLite wrapper, migrations, clock, ids
+  src/tools/             administrator CLIs (launched from tools/)
+  test/                  unit and integration tests, fake OpenClaw gateway
+e2e/                     end-to-end tests against the built app
+fixtures/                fictional sample data and example profiles
+tools/                   CLI launchers, measurement, i18n extraction
+docs/                    product, architecture, deployment, security and employee documents
+```
+
+## Troubleshooting
+
+- **`node:sqlite` ExperimentalWarning** in test output is expected: Node's built-in SQLite is used on purpose (no native
+  module to rebuild). It is stable in the Electron runtime the app ships with.
+- **Blank window after a build change**: run `pnpm build` again; `pnpm test:e2e` always rebuilds first.
+- **Reset the demo**: quit the app and delete the `demo-workspace` folder inside the app data folder
+  (Settings → Diagnostics → Open data folder shows it).
+- **"The AI gateway is not running"** in live mode: see [docs/OPENCLAW-SETUP.md](docs/OPENCLAW-SETUP.md).
+
+## Documents
+
+[Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) ·
+[Decisions](docs/DECISIONS.md) · [Status](STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
+[OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail drafts setup](docs/GMAIL-SETUP.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
+[Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
+[Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
+[VPS migration](docs/VPS-MIGRATION.md)

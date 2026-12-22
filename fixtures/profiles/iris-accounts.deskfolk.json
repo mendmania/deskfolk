@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "brand": {
+    "company": "Northline Supply",
+    "workspace": "Iris — Key Accounts",
+    "accent": "#6A4C8C",
+    "monogram": "NS"
+  },
+  "employee": {
+    "displayName": "Iris Demo",
+    "role": "account-management",
+    "avatar": "iris",
+    "signature": "Iris Demo\nKey Accounts\nNorthline Supply"
+  },
+  "preferences": {
+    "uiLanguage": "en",
+    "replyLanguage": "match-client",
+    "tone": "warm",
+    "timeZone": "Europe/Belgrade",
+    "morningBriefLocal": "08:45",
+    "followUpBusinessDays": 3,
+    "defaultView": "queue"
+  }
+}

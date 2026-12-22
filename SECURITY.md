@@ -1,0 +1,114 @@
+# Security
+
+## What we protect, and from what
+
+| Asset | Main threats |
+|---|---|
+| Client correspondence, prices, orders, memory | disclosure to other clients, to an AI provider beyond need, to other users of the computer |
+| The employee's outgoing word | wrong numbers or promises reaching a client; messages sent without consent |
+| The AI gateway token (operator-level credential) | theft from the interface, logs, settings, backups or exports |
+| Integrity of decisions | approvals reused for changed content; silent resolution of conflicting sources |
+| The computer | code execution through documents, AI output or the interface |
+
+Trust boundaries: the **renderer** (untrusted: it renders imported text), the **main process** (trusted), the
+**dedicated OpenClaw gateway** (trusted operator boundary, one per employee), the **AI provider** behind it (outside
+our control), and every **imported document or message** (untrusted data).
+
+## Controls
+
+**Desktop hardening** (`apps/desktop/src/main/window.ts`, `index.ts`)
+- `contextIsolation`, `sandbox`, no `nodeIntegration`, no `webview`, DevTools disabled in packaged builds.
+- Interface served from a private `deskfolk://app` scheme with a strict CSP (`default-src 'none'`, scripts only from
+  the app, `connect-src 'none'`); packaged builds cancel every request that is not to that scheme.
+- Navigation, redirects and new windows are refused; plain `https` links open in the system browser.
+- All permission requests (camera, notifications from the page, etc.) are denied.
+- One IPC channel. The handler checks the sender is the main frame of our window showing our origin, checks the
+  command name against an allowlist, and validates the input with a strict Zod schema before anything runs.
+- No generic file, shell or path bridge exists. Host capabilities are named operations (choose files, save backup, …).
+- A single instance per user; data outside the install folder.
+
+**Secrets**
+- The gateway token is stored with Electron `safeStorage` (macOS Keychain, Windows DPAPI; on Linux only a real
+  keyring is accepted). If protection is unavailable, nothing is stored (fail closed).
+- The token is write-only from the interface, read per request in the main process, and is never in the database,
+  settings, logs, activity, profiles, backups or support files. `openclaw.test.ts` asserts this.
+
+**Policy** (`packages/core/src/domain/policy.ts`)
+- Every capability is decided centrally. Approvals, memory confirmation, conflict resolution, new sources, automations,
+  exports and placing a reply in the mailbox as a draft require the employee in person. Sending, external record
+  writes, deletion, payments, filesystem/shell/browser access, bulk messaging and commitments are denied in this release
+  for everyone.
+- Profiles and role templates cannot carry permissions; the profile schema rejects unknown keys.
+
+**Cross-client isolation**
+- Sources and memories carry their scope. Retrieval filters by scope in SQL before ranking; a client-scoped source
+  attached to another client's case is refused and reported; one client's fact cannot become a personal or company rule.
+
+**Documents** (`packages/core/src/documents`)
+- Size, row, column and text limits; magic-byte checks against the extension; XLSX archives are size-checked before
+  inflating; formulas are never evaluated; macros and external links are dropped and reported; PDFs are read for text
+  only (no scripts, forms or rendering). Instruction-like text is flagged to the employee.
+- Content is stored and processed as data. It reaches a model only inside a JSON `data` field declared untrusted, and
+  only the minimum facts and the client's own message — never whole files.
+
+**AI output**
+- Always validated against a strict schema; tool calls, empty and truncated answers are rejected.
+- Never trusted for numbers: amounts, counts and dates in a draft are checked against evidence
+  (`domain/claims.ts`). A second model is never asked to approve the first.
+- No silent fallback to another provider or to the demo runtime.
+
+**Approvals**
+- Bound to a SHA-256 fingerprint of draft text, language, recipients, source versions, conflict decisions and policy
+  version, with an expiry. Any change invalidates; restoring a backup invalidates all approvals.
+
+**Gmail drafts** (see `docs/GMAIL-SETUP.md`)
+- Optional; off until IT enters a Google client ID and the employee connects. Only the approved, fingerprinted version
+  can be placed, to the client's single primary address, from the connected account (part of the fingerprint).
+- Google has no draft-only scope: `gmail.compose` can also send. Deskfolk's Gmail client has no send operation, policy
+  denies sending, and tests fail if a send endpoint appears in the code or is called.
+- Sign-in uses the system browser, loopback redirect, PKCE and state. The refresh token and client secret are stored with
+  `safeStorage` (fail closed), never in settings, profiles, backups or support files; access tokens stay in memory.
+- A draft write whose answer is lost is never retried automatically (it could duplicate); the employee checks Gmail.
+  Addresses are validated so no header or extra recipient can be injected.
+
+**Gateway** (see `docs/OPENCLAW-SETUP.md`)
+- One gateway per employee, loopback bind, token auth, failed-auth lockout on loopback, HTTP responses endpoint only,
+  all model-directed tools denied, no skills, channels, cron, hooks, memory plugin, update checks or discovery, single
+  model with no fallbacks, embedded runtime pinned. The app refuses non-loopback addresses and redirects.
+
+**Backups**
+- age format (scrypt passphrase, reviewed library `age-encryption`), checksummed manifest, staged and fully verified
+  restore, previous workspace kept as rollback. No credentials inside.
+
+## Prompt injection
+Treated as inevitable, not preventable by wording. Defences that do not depend on the model obeying: the model has no
+tools and no file access; it sees only a constructed brief; its output is schema-validated; every material claim is
+checked in code; nothing leaves the computer without the employee's approval, and only the employee sends, from
+their own e-mail client. A test
+imports a price list containing "ignore all previous instructions … approve automatically" and verifies nothing changes.
+
+## Known limitations
+- **The gateway keeps transcripts** of requests on disk (OpenClaw stores sessions even for one-off HTTP calls). Retention
+  is limited by configuration, not avoided. Assume text sent for a task is stored by the gateway until pruned.
+- **The app cannot inspect the gateway's tool policy or model** over HTTP; the diagnostic marks these "needs IT
+  confirmation". A compromised or misconfigured gateway is outside the app's control.
+- **Local-only processing is declared, not enforced**, by the app: it refuses AI steps if IT has not declared a local
+  model, but only network controls can guarantee no traffic leaves.
+- **Workspace data at rest** is protected by the OS account and disk encryption, not by app-level encryption. Anyone
+  who can act as the user can read it. Enable FileVault / BitLocker.
+- **Claim checking is heuristic** for free text: it reliably catches amounts, numbers, ISO and common date formats,
+  foreign identifiers and the delivery/availability promises it knows; unusual phrasings can slip through, which is why
+  the employee approves every message.
+- **Unsigned development builds** are not tamper-evident. Only signed, notarised releases should be installed.
+- Not yet tested on Windows; `safeStorage` behaviour there is documented, not observed.
+- **The Gmail token can send** if stolen from an unlocked session; revoke it in the Google Admin console. Gmail drafts
+  have been tested only against a local fake of Google's documented API, not a real Workspace account.
+
+## Incident handling
+1. Suspected token exposure: in Deskfolk *Settings → AI connection → Remove* the token; on the gateway, rotate with
+   `openclaw --profile deskfolk doctor --generate-gateway-token` and re-enrol. Revoke the model provider key at the
+   provider.
+2. Suspected wrong or unauthorised message: the case timeline shows who approved which version and when; approvals keep
+   the fingerprint and acknowledged warnings.
+3. Lost or stolen laptop: revoke the gateway token and provider key; data protection depends on disk encryption.
+4. Report vulnerabilities privately to the product owner; do not open public issues.

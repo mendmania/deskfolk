@@ -1,0 +1,39 @@
+import type { Briefing } from '@deskfolk/core/contracts';
+import type { Translate } from './i18n';
+
+export function sectionTitle(t: Translate, id: Briefing['sections'][number]['id']): string {
+  const titles = { high: t('Needs you first'), review: t('Ready for review'), followups: t('Follow-ups'), tasks: t('Tasks and open questions'), waiting: t('Waiting on clients') };
+  return titles[id];
+}
+
+/** Builds the briefing sentences from real counts, in the interface language. */
+export function headlineOf(t: Translate, briefing: Briefing): string[] {
+  const count = (id: Briefing['sections'][number]['id']) => briefing.sections.find((s) => s.id === id)?.items ?? [];
+  const lines: string[] = [];
+  const review = count('review').length;
+  const follow = count('followups').length;
+  const conflicts = count('high').filter((i) => i.kind === 'conflict').length;
+  const overdue = [...count('high'), ...count('followups'), ...count('tasks')].filter((i) => i.kind === 'overdue').length;
+  const info = count('tasks').filter((i) => i.kind === 'blocked').length;
+  const waiting = count('waiting').length;
+  if (review === 1) lines.push(t('One reply is ready for your review.'));
+  else if (review > 1) lines.push(t('{n} replies are ready for your review.', { n: review }));
+  if (follow === 1) lines.push(t('One follow-up is due today.'));
+  else if (follow > 1) lines.push(t('{n} follow-ups are due today.', { n: follow }));
+  if (conflicts === 1) lines.push(t('One case needs a decision from you.'));
+  else if (conflicts > 1) lines.push(t('{n} cases need a decision from you.', { n: conflicts }));
+  if (overdue > 0) lines.push(t('{n} overdue.', { n: overdue }));
+  if (info === 1) lines.push(t('One case is waiting for information.'));
+  else if (info > 1) lines.push(t('{n} cases are waiting for information.', { n: info }));
+  if (waiting === 1) lines.push(t('One client has yet to reply.'));
+  else if (waiting > 1) lines.push(t('{n} clients have yet to reply.', { n: waiting }));
+  if (lines.length === 0) lines.push(t('Nothing needs you right now.'));
+  return lines;
+}
+
+export function greetingOf(t: Translate, briefing: Briefing): string {
+  const name = briefing.greetingName;
+  if (briefing.partOfDay === 'morning') return t('Good morning, {name}.', { name });
+  if (briefing.partOfDay === 'afternoon') return t('Good afternoon, {name}.', { name });
+  return t('Good evening, {name}.', { name });
+}

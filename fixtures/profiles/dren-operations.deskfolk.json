@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "brand": {
+    "company": "Northline Supply",
+    "workspace": "Zyra e Drenit",
+    "accent": "#2F5D8A",
+    "monogram": "NS"
+  },
+  "employee": {
+    "displayName": "Dren Demo",
+    "role": "operations",
+    "avatar": "sky",
+    "signature": "Dren Demo\nOperacionet\nNorthline Supply"
+  },
+  "preferences": {
+    "uiLanguage": "sq",
+    "replyLanguage": "match-client",
+    "tone": "concise",
+    "timeZone": "Europe/Belgrade",
+    "morningBriefLocal": "08:30",
+    "followUpBusinessDays": 1,
+    "defaultView": "queue"
+  }
+}

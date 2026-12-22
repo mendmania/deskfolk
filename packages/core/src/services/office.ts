@@ -1,0 +1,708 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { z } from 'zod';
+import {
+  API,
+  type ApiName,
+  type ApiOutput,
+  type AppState,
+  type ClientDetail,
+  type ClientListItem,
+  type CommandResult,
+} from '../contracts/api.ts';
+import type { CaseDetail } from '../contracts/domain.ts';
+import { DEFAULT_PROFILE, employeeProfileSchema, parseProfileJson, type EmployeeProfile } from '../contracts/profile.ts';
+import { ROLE_TEMPLATES } from '../contracts/roles.ts';
+import { DEFAULT_SETTINGS, appSettingsSchema, type AppSettings } from '../contracts/settings.ts';
+import type { Topic } from '../contracts/topics.ts';
+import { PolicyDeniedError, PolicyEngine } from '../domain/policy.ts';
+import { DEFAULT_CALENDAR, fromLocal, parseLocalString, type WorkCalendar } from '../domain/time.ts';
+import type { PdfExtractor } from '../documents/extract.ts';
+import { extractPdf } from '../documents/pdf.ts';
+import { DEMO_CLOCK_START, ManualClock, systemClock, type Clock } from '../infra/clock.ts';
+import { Db, parseJson } from '../infra/db.ts';
+import { newId } from '../infra/ids.ts';
+import { currentSchemaVersion, migrate } from '../infra/migrations.ts';
+import { DemoRuntime } from '../runtime/demo.ts';
+import { OPENCLAW_TESTED_VERSION, OpenClawRuntime, type FetchLike } from '../runtime/openclaw.ts';
+import type { AgentRuntime } from '../runtime/types.ts';
+import { LocalizedError, translator, type Tr, type Vars } from '../i18n/index.ts';
+import { ApprovalService } from './approvals.ts';
+import { AssistantService } from './assistants.ts';
+import { AutomationService } from './automations.ts';
+import { BackupService } from './backup.ts';
+import { BriefingService } from './briefing.ts';
+import { CaseService } from './cases.ts';
+import { ClientService } from './clients.ts';
+import { NotFoundError, RuleError, type LogEntry, type NotificationRequest, type OfficeContext } from './context.ts';
+import { DocumentService } from './documents.ts';
+import { DraftService } from './drafts.ts';
+import { FactStore } from './facts.ts';
+import { IntakeService } from './intake.ts';
+import { MailboxService } from './mailbox.ts';
+import { MemoryService } from './memory.ts';
+import { GmailMailbox, type MailboxProvider } from '../integrations/gmail.ts';
+import { ReminderService } from './reminders.ts';
+import { ResearchService } from './research.ts';
+import { RunQueue } from './runs.ts';
+import { SearchService } from './search.ts';
+import { TaskService } from './tasks.ts';
+import { WorkflowService } from './workflows.ts';
+
+export interface OfficeOptions {
+  dbPath: string;
+  /** Folder for managed document snapshots. Null keeps extracted content in the database only. */
+  documentsDir: string | null;
+  mode: 'demo' | 'live';
+  clock?: Clock;
+  /** Folder holding the bundled fictional sample files. */
+  fixturesDir?: string | null;
+  /** Reads the gateway token from OS-protected storage. */
+  getGatewayToken?: () => Promise<string | null>;
+  /** Replaces the runtime entirely. For tests. */
+  runtimeOverride?: AgentRuntime;
+  fetch?: FetchLike;
+  pdf?: PdfExtractor;
+  /** Access to the employee's mailbox. Provided by the host, which holds the Google sign-in. */
+  mailbox?: { getAccessToken: () => Promise<string>; fetch?: FetchLike; baseUrl?: string };
+  initialProfile?: EmployeeProfile;
+  onChange?: (topics: Topic[]) => void;
+  onNotify?: (request: NotificationRequest) => void;
+}
+
+type Handlers = { [K in ApiName]: (input: z.output<(typeof API)[K]>) => ApiOutput<K> | Promise<ApiOutput<K>> };
+
+const SAMPLE_FILES: Record<string, string> = {
+  'prices.csv': 'sales/prices.csv',
+  'stock.csv': 'sales/stock.csv',
+  'prices-conflict.csv': 'sales/prices-conflict.csv',
+  'orders.csv': 'operations/orders.csv',
+};
+const SAMPLE_TEXTS: { name: string; kind: 'message' | 'notes'; path: string }[] = [
+  { name: 'Sales inquiry (Lisi Studio)', kind: 'message', path: 'sales/inquiry.txt' },
+  { name: 'Client reply (Lisi Studio)', kind: 'message', path: 'sales/reply.txt' },
+  { name: 'Order question (Drini Office)', kind: 'message', path: 'operations/request.txt' },
+  { name: 'Supplier meeting notes', kind: 'notes', path: 'general/meeting-notes.txt' },
+];
+
+/**
+ * The composition root: one employee's office.
+ *
+ * Hosts (the desktop app today, a private server later) create an Office and
+ * talk to it only through `execute`. Nothing in here knows about Electron.
+ */
+export class Office {
+  readonly db: Db;
+  readonly clock: Clock;
+  readonly policy = new PolicyEngine();
+  readonly mode: 'demo' | 'live';
+
+  readonly search: SearchService;
+  readonly clients: ClientService;
+  readonly cases: CaseService;
+  readonly documents: DocumentService;
+  readonly facts: FactStore;
+  readonly research: ResearchService;
+  readonly drafts: DraftService;
+  readonly approvals: ApprovalService;
+  readonly reminders: ReminderService;
+  readonly memory: MemoryService;
+  readonly tasks: TaskService;
+  readonly runs: RunQueue;
+  readonly workflows: WorkflowService;
+  readonly briefing: BriefingService;
+  readonly automations: AutomationService;
+  readonly assistants: AssistantService;
+  readonly intake: IntakeService;
+  readonly backup: BackupService;
+  readonly mailbox: MailboxService;
+
+  private profileCache!: EmployeeProfile;
+  private settingsCache!: AppSettings;
+  private runtimeCache: AgentRuntime | null = null;
+  private pendingTopics = new Set<Topic>();
+  private flushScheduled = false;
+  private readonly handlers: Handlers;
+  private readonly ctx: OfficeContext;
+
+  constructor(private readonly options: OfficeOptions) {
+    this.mode = options.mode;
+    this.db = Db.open(options.dbPath);
+    const bootTime = (options.clock ?? systemClock).now().toISOString();
+    migrate(this.db, bootTime);
+    this.clock = options.clock ?? (options.mode === 'demo' ? this.restoreDemoClock() : systemClock);
+    this.initialiseWorkspace(options.initialProfile);
+
+    const ctx: OfficeContext = {
+      db: this.db,
+      clock: this.clock,
+      policy: this.policy,
+      documentsDir: options.documentsDir,
+      runtime: () => this.runtime(),
+      profile: () => this.profileCache,
+      settings: () => this.settingsCache,
+      calendar: () => this.calendar(),
+      now: () => this.clock.now().toISOString(),
+      tr: (phrase, vars) => this.tr(phrase, vars),
+      emit: (...topics) => this.emit(topics),
+      log: (entry) => this.log(entry),
+      notify: (request) => options.onNotify?.(request),
+    };
+    this.ctx = ctx;
+
+    this.search = new SearchService(ctx);
+    this.clients = new ClientService(ctx, this.search);
+    this.cases = new CaseService(ctx, this.search);
+    this.documents = new DocumentService(ctx, this.search, options.pdf ?? extractPdf);
+    this.facts = new FactStore(ctx);
+    this.research = new ResearchService(ctx, this.cases, this.documents, this.facts);
+    this.drafts = new DraftService(ctx, this.cases, this.clients, this.facts);
+    this.approvals = new ApprovalService(ctx, this.cases, this.clients, this.drafts, this.facts);
+    this.reminders = new ReminderService(ctx);
+    this.memory = new MemoryService(ctx, this.search);
+    this.tasks = new TaskService(ctx, this.search);
+    this.runs = new RunQueue(ctx, 2, (id) => this.assistants.isPaused(id));
+    this.assistants = new AssistantService(ctx, this.runs);
+    this.workflows = new WorkflowService(ctx, {
+      cases: this.cases,
+      clients: this.clients,
+      documents: this.documents,
+      facts: this.facts,
+      research: this.research,
+      drafts: this.drafts,
+      approvals: this.approvals,
+      reminders: this.reminders,
+      memory: this.memory,
+      tasks: this.tasks,
+      runs: this.runs,
+    });
+    this.briefing = new BriefingService(ctx, {
+      cases: this.cases,
+      clients: this.clients,
+      approvals: this.approvals,
+      reminders: this.reminders,
+      tasks: this.tasks,
+      facts: this.facts,
+      memory: this.memory,
+    });
+    this.automations = new AutomationService(ctx, {
+      briefing: this.briefing,
+      cases: this.cases,
+      drafts: this.drafts,
+      tasks: this.tasks,
+      workflows: this.workflows,
+    });
+    this.intake = new IntakeService(ctx, {
+      cases: this.cases,
+      clients: this.clients,
+      documents: this.documents,
+      reminders: this.reminders,
+      briefing: this.briefing,
+      runs: this.runs,
+      workflows: this.workflows,
+    });
+    this.backup = new BackupService(ctx);
+    this.mailbox = new MailboxService(ctx, { cases: this.cases, clients: this.clients, drafts: this.drafts, approvals: this.approvals }, () => this.mailboxProvider());
+    this.automations.seed();
+    this.handlers = this.buildHandlers();
+  }
+
+  /** Recovers interrupted work and anything that became due while the app was closed. */
+  start(): void {
+    if (this.approvals.invalidateOtherPolicyVersions() > 0) this.emit(['approvals']);
+    this.runs.recover();
+    this.tick();
+    this.runs.pump();
+  }
+
+  /**
+   * One scheduler pass. Idempotent, so the host may call it on a timer, on
+   * launch and on wake from sleep without risking duplicate reminders.
+   */
+  tick(): void {
+    this.workflows.remindersDue(this.reminders.collectDue());
+    this.automations.runDue();
+    this.runs.pump();
+  }
+
+  async close(): Promise<void> {
+    this.runs.stop();
+    this.db.close();
+  }
+
+  /** Translates into the employee's current interface language. */
+  tr(phrase: string, vars?: Vars): string {
+    return translator(this.profileCache.preferences.uiLanguage)(phrase, vars);
+  }
+
+  /** Turns any error into a message for the employee, in their language. Internal details never leave the core. */
+  describeError(error: unknown): { kind: 'validation' | 'rule' | 'policy' | 'not-found' | 'internal'; message: string } {
+    return toCommandError(error, (phrase, vars) => this.tr(phrase, vars));
+  }
+
+  /** The single entry point for presentation layers. Validates, executes, and never leaks internals. */
+  async execute<K extends ApiName>(name: K, rawInput: unknown): Promise<CommandResult<ApiOutput<K>>> {
+    const schema = API[name] as z.ZodType | undefined;
+    if (!schema) return { ok: false, error: { kind: 'validation', message: this.tr('Unknown command.') } };
+    const parsed = schema.safeParse(rawInput ?? {});
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return { ok: false, error: { kind: 'validation', message: this.tr('Invalid request: {detail}.', { detail: issue ? `${issue.path.join('.')} ${issue.message}` : '' }) } };
+    }
+    try {
+      const handler = this.handlers[name] as (input: unknown) => ApiOutput<K> | Promise<ApiOutput<K>>;
+      return { ok: true, value: await handler(parsed.data) };
+    } catch (error) {
+      return { ok: false, error: this.describeError(error) };
+    }
+  }
+
+  state(): AppState {
+    return {
+      mode: this.mode,
+      onboarded: this.db.get<{ onboardedAt: string | null }>('SELECT onboardedAt FROM workspace LIMIT 1')?.onboardedAt !== null,
+      profile: this.profileCache,
+      role: ROLE_TEMPLATES[this.profileCache.employee.role],
+      settings: this.settingsCache,
+      now: this.clock.now().toISOString(),
+      clockIsSimulated: this.clock instanceof ManualClock,
+      timeZone: this.profileCache.preferences.timeZone,
+      policyVersion: this.policy.version,
+      runtime: this.runtime().name,
+      openclawTestedVersion: OPENCLAW_TESTED_VERSION,
+      schemaVersion: currentSchemaVersion(this.db),
+    };
+  }
+
+  runtime(): AgentRuntime {
+    if (this.options.runtimeOverride) return this.options.runtimeOverride;
+    if (this.runtimeCache) return this.runtimeCache;
+    const settings = this.settingsCache.runtime;
+    this.runtimeCache =
+      settings.kind === 'demo'
+        ? new DemoRuntime({ pacingMs: this.settingsCache.demoPacingMs, tr: (phrase, vars) => this.tr(phrase, vars) })
+        : new OpenClawRuntime(
+            {
+              baseUrl: settings.baseUrl,
+              agentId: settings.agentId,
+              declaredModel: settings.declaredModel,
+              declaredLocation: settings.declaredLocation,
+              timeoutMs: settings.timeoutSeconds * 1000,
+              maxRequestBytes: settings.maxRequestKb * 1024,
+              maxRetries: settings.maxRetries,
+            },
+            { getToken: this.options.getGatewayToken ?? (async () => null), fetch: this.options.fetch, tr: (phrase, vars) => this.tr(phrase, vars) },
+          );
+    return this.runtimeCache;
+  }
+
+  /** The mailbox connection, when IT configured one and the employee signed in. */
+  mailboxProvider(): MailboxProvider | null {
+    const host = this.options.mailbox;
+    const settings = this.settingsCache.mailbox;
+    if (!host || settings.provider !== 'gmail' || !settings.account) return null;
+    return new GmailMailbox({ getAccessToken: host.getAccessToken, fetch: host.fetch, baseUrl: host.baseUrl });
+  }
+
+  /** Set only by the host after a successful Google sign-in (or null after disconnecting). Re-checks approvals bound to the old account. */
+  setMailboxAccount(account: string | null): void {
+    this.updateSettings({ mailbox: { ...this.settingsCache.mailbox, account } });
+    this.log({
+      actor: 'employee',
+      kind: account ? 'mailbox.connected' : 'mailbox.disconnected',
+      summary: account ? this.tr('Connected Gmail account {account}', { account }) : this.tr('Disconnected Gmail'),
+    });
+    this.emit(['activity']);
+    for (const { caseId } of this.db.all<{ caseId: string }>("SELECT DISTINCT caseId FROM approvals WHERE status IN ('pending','approved')")) {
+      this.approvals.revalidate(caseId, this.tr('The e-mail account changed.'));
+      this.workflows.settle(caseId);
+    }
+  }
+
+  calendar(): WorkCalendar {
+    const preferences = this.profileCache.preferences;
+    return {
+      timeZone: preferences.timeZone,
+      workdays: preferences.workdays ?? DEFAULT_CALENDAR.workdays,
+      holidays: this.settingsCache.holidays,
+      dayStart: preferences.workdayStart ?? DEFAULT_CALENDAR.dayStart,
+      dayEnd: preferences.workdayEnd ?? DEFAULT_CALENDAR.dayEnd,
+    };
+  }
+
+  setProfile(profile: EmployeeProfile): void {
+    const valid = employeeProfileSchema.parse(profile);
+    this.db.run('UPDATE workspace SET profile = ?', [JSON.stringify(valid)]);
+    this.profileCache = valid;
+    this.emit(['workspace']);
+  }
+
+  updateSettings(patch: Partial<Omit<AppSettings, 'runtime' | 'notifications' | 'background' | 'mailbox'>> & { runtime?: Partial<AppSettings['runtime']>; notifications?: Partial<AppSettings['notifications']>; background?: Partial<AppSettings['background']>; mailbox?: Partial<AppSettings['mailbox']> }): AppSettings {
+    const merged = appSettingsSchema.parse({
+      ...this.settingsCache,
+      ...patch,
+      runtime: { ...this.settingsCache.runtime, ...patch.runtime },
+      notifications: { ...this.settingsCache.notifications, ...patch.notifications },
+      background: { ...this.settingsCache.background, ...patch.background },
+      mailbox: { ...this.settingsCache.mailbox, ...patch.mailbox },
+    });
+    this.db.run(
+      "INSERT INTO settings (key, value, updatedAt) VALUES ('app', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt",
+      [JSON.stringify(merged), this.clock.now().toISOString()],
+    );
+    this.settingsCache = merged;
+    this.runtimeCache = null;
+    this.emit(['workspace']);
+    return merged;
+  }
+
+  caseDetail(id: string): CaseDetail {
+    const summary = this.cases.get(id);
+    const context = this.cases.context(id);
+    const client = summary.clientId ? this.clients.get(summary.clientId) : null;
+    return {
+      summary,
+      client,
+      contacts: client ? this.clients.contacts(client.id) : [],
+      messages: this.cases.messages(id),
+      facts: this.facts.list(id),
+      conflicts: this.facts.conflicts(id),
+      drafts: this.drafts.versions(id),
+      approvals: this.approvals.list({ caseId: id }),
+      tasks: this.tasks.list({ caseId: id }),
+      reminders: this.reminders.list({ caseId: id }),
+      documents: this.documents.list({ caseId: id }),
+      runs: this.runs.list({ caseId: id, limit: 20 }),
+      timeline: this.cases.timeline(id),
+      memoryProposals: client ? this.memory.list({ state: ['proposed'], clientId: client.id }) : [],
+      notes: context.notes ? { text: context.notes.text, meetingDate: context.notes.meetingDate, summary: context.notes.result?.summary ?? null } : null,
+      documentSummary: context.summary ? { title: context.summary.title, summary: context.summary.summary, keyPoints: context.summary.keyPoints } : null,
+      refusedSources: context.refusedSources ?? [],
+      mailboxDraft: this.mailbox.latest(id),
+      canCopy: this.ctx.db.get("SELECT 1 FROM approvals WHERE caseId = ? AND status = 'approved'", [id]) !== undefined && this.approvals.validApproved(id) !== null,
+    };
+  }
+
+  // ------------------------------------------------------------------
+
+  private buildHandlers(): Handlers {
+    const done = null;
+    return {
+      'app.state': () => this.state(),
+      'app.completeOnboarding': () => {
+        this.db.run('UPDATE workspace SET onboardedAt = COALESCE(onboardedAt, ?)', [this.clock.now().toISOString()]);
+        this.emit(['workspace']);
+        return this.state();
+      },
+      'profile.import': ({ json }) => {
+        const result = parseProfileJson(json);
+        if (result.ok) {
+          this.setProfile(result.profile);
+          this.log({ actor: 'employee', kind: 'profile.imported', summary: this.tr('Applied the profile for {name}', { name: result.profile.employee.displayName }) });
+        }
+        return result;
+      },
+      'profile.validate': ({ json }) => parseProfileJson(json),
+      'profile.update': ({ profile }) => {
+        this.setProfile(profile);
+        return this.state();
+      },
+      'settings.update': ({ patch }) => {
+        this.updateSettings(patch);
+        return this.state();
+      },
+      'policy.describe': () => this.policy.describe().map((row) => ({ ...row, reason: this.tr(row.reason) })),
+      'runtime.status': () => this.runtime().checkHealth(),
+      'usage.summary': () => this.assistants.usage(),
+
+      'briefing.daily': () => this.briefing.daily(),
+      'office.snapshot': () => ({
+        assistants: this.assistants.views(),
+        rooms: this.assistants.roomSignals(),
+        activeRuns: this.runs.list({ active: true, limit: 20 }),
+      }),
+
+      'capture.analyze': ({ text, clientId }) => this.intake.analyze(text, { clientId }),
+      'capture.start': (request) => this.intake.start(request),
+
+      'cases.list': (filter) => this.cases.list(filter),
+      'cases.get': ({ id }) => this.caseDetail(id),
+      'cases.update': ({ id, patch }) => this.cases.update(id, patch),
+      'cases.setStatus': ({ id, status }) => {
+        if (status !== 'in_progress') {
+          this.reminders.cancelFollowUps(id, status === 'completed' ? this.tr('The case was completed.') : this.tr('The case was cancelled.'));
+          for (const approval of this.approvals.list({ caseId: id, pendingOnly: true })) this.approvals.close(approval.id, 'cancelled', null);
+          for (const run of this.runs.list({ caseId: id, active: true })) this.runs.cancel(run.id);
+        }
+        return this.cases.move(id, status, status === 'in_progress' ? this.tr('Reopened') : '', 'employee');
+      },
+      'cases.prepareReply': ({ id, mode }) => {
+        this.workflows.requestReply(id, mode ?? 'full');
+        return done;
+      },
+      'cases.revise': ({ id, instruction }) => {
+        this.workflows.requestRevision(id, instruction);
+        return done;
+      },
+      'cases.saveDraft': ({ id, subject, body }) => this.workflows.saveDraftEdit(id, { subject, body }),
+      'cases.restoreDraft': ({ versionId }) => {
+        const version = this.drafts.restore(versionId);
+        this.approvals.revalidate(version.caseId, this.tr('An earlier draft version was restored.'));
+        this.workflows.settle(version.caseId);
+        return version;
+      },
+      'cases.resolveConflict': ({ conflictId, chosenIndex, note }) => {
+        this.workflows.resolveConflict(conflictId, chosenIndex, note ?? null);
+        return done;
+      },
+      'cases.copyApproved': ({ id }) => this.workflows.copyApproved(id),
+      'cases.confirmSent': ({ id, scheduleFollowUp }) => {
+        const result = this.workflows.confirmSent(id, { scheduleFollowUp });
+        this.mailbox.markSent(id);
+        return result;
+      },
+      'mailbox.placeDraft': ({ caseId }) => this.mailbox.placeDraft(caseId),
+      'mailbox.check': ({ caseId }) => this.mailbox.check(caseId),
+      'mailbox.resolve': ({ caseId, outcome }) => this.mailbox.resolve(caseId, outcome),
+      'cases.recordReply': ({ id, text }) => {
+        this.workflows.recordClientReply(id, text);
+        return done;
+      },
+      'cases.linkDocument': ({ id, documentId }) => {
+        this.documents.link(id, documentId);
+        this.workflows.refresh(id, this.tr('A source was added to the case.'));
+        return done;
+      },
+      'cases.unlinkDocument': ({ id, documentId }) => {
+        this.documents.unlink(id, documentId);
+        this.workflows.refresh(id, this.tr('A source was removed from the case.'));
+        return done;
+      },
+      'runs.cancel': ({ id }) => this.runs.cancel(id),
+      'runs.retry': ({ id }) => this.runs.retry(id),
+
+      'approvals.list': ({ pendingOnly }) => this.approvals.list({ pendingOnly }),
+      'approvals.approve': ({ id, acknowledged, note }) => {
+        this.workflows.approve(id, acknowledged, note ?? null);
+        return done;
+      },
+      'approvals.reject': ({ id, note }) => {
+        this.workflows.reject(id, note ?? null);
+        return done;
+      },
+      'approvals.cancel': ({ id }) => {
+        this.approvals.close(id, 'cancelled', null);
+        return done;
+      },
+      'approvals.snooze': ({ id, hours }) =>
+        this.approvals.snooze(id, hours === 0 ? null : new Date(this.clock.now().getTime() + hours * 3_600_000).toISOString()),
+
+      'clients.list': () => this.clientList(),
+      'clients.get': ({ id }) => this.clientDetail(id),
+      'clients.create': (input) => this.clients.create(input),
+      'clients.update': ({ id, patch }) => this.clients.update(id, patch),
+      'clients.addContact': ({ clientId, ...contact }) => this.clients.addContact(clientId, contact),
+      'clients.removeContact': ({ contactId }) => {
+        this.clients.removeContact(contactId);
+        return done;
+      },
+      'clients.briefing': ({ id }) => this.briefing.clientBriefing(id),
+
+      'documents.list': (filter) => this.documents.list(filter),
+      'documents.get': ({ id }) => ({ document: this.documents.get(id), versions: this.documents.versions(id) }),
+      'documents.content': ({ versionId, offset, limit }) => this.documents.content(versionId, { offset, limit }),
+      'documents.update': ({ id, patch }) => {
+        const document = this.documents.update(id, patch);
+        this.workflows.sourcesChanged(this.tr('A source was reclassified.'));
+        return document;
+      },
+      'documents.archive': ({ id }) => {
+        this.documents.archive(id);
+        this.workflows.sourcesChanged(this.tr('A source was removed.'));
+        return done;
+      },
+      'documents.importText': async ({ filename, text, scope, clientId, caseId }) => {
+        const name = /\.(txt|md)$/i.test(filename) ? filename : `${filename}.txt`;
+        return this.importDocument({ filename: name, bytes: new TextEncoder().encode(text), scope, clientId, caseId });
+      },
+
+      'memory.list': (filter) => this.memory.list(filter),
+      'memory.add': (input) => this.memory.add(input),
+      'memory.confirm': ({ id, value, category }) => this.memory.confirm(id, { value, category }),
+      'memory.dismiss': ({ id }) => {
+        this.memory.dismiss(id);
+        return done;
+      },
+      'memory.update': ({ id, patch }) => this.memory.update(id, patch),
+      'memory.delete': ({ id }) => {
+        this.memory.delete(id);
+        return done;
+      },
+      'memory.uses': ({ id }) => this.memory.uses(id),
+
+      'tasks.list': (filter) => this.tasks.list(filter),
+      'tasks.add': (input) => this.tasks.add(input),
+      'tasks.confirm': ({ id, ...patch }) => this.tasks.confirm(id, patch),
+      'tasks.setStatus': ({ id, status }) => this.tasks.setStatus(id, status),
+
+      'reminders.list': (filter) => this.reminders.list(filter),
+      'reminders.create': (input) => this.intake.createReminder(input),
+      'reminders.snooze': ({ id, local, minutes }) => {
+        const reminder = local ? this.reminders.snooze(id, local) : this.reminders.snoozeByMinutes(id, minutes ?? 60);
+        this.restoreWaitingAfterSnooze(reminder.caseId);
+        return reminder;
+      },
+      'reminders.complete': ({ id }) => this.reminders.complete(id),
+      'reminders.cancel': ({ id }) => this.reminders.cancel(id, this.tr('Cancelled by you.')),
+
+      'assistants.setPaused': ({ id, paused }) => {
+        this.assistants.setPaused(id, paused);
+        return done;
+      },
+
+      'automations.list': () => this.automations.list(),
+      'automations.setEnabled': ({ id, enabled }) => this.automations.setEnabled(id, enabled),
+      'automations.setSchedule': ({ id, localTime, weekday }) => this.automations.setSchedule(id, localTime, weekday),
+      'automations.runNow': ({ id }) => this.automations.runNow(id),
+
+      'activity.list': (options) => this.cases.activity(options),
+      'search.query': ({ text }) => this.search.query(text, { limit: 40 }),
+
+      'demo.advanceClock': ({ hours, toLocal }) => {
+        if (!(this.clock instanceof ManualClock)) throw new RuleError('The clock can only be moved in demo mode.');
+        if (toLocal) {
+          const local = parseLocalString(toLocal);
+          if (!local) throw new RuleError('That is not a valid date and time.');
+          const target = fromLocal(local, this.calendar().timeZone);
+          if (target.getTime() < this.clock.now().getTime()) throw new RuleError('The demo clock only moves forward.');
+          this.clock.set(target.toISOString());
+        } else {
+          this.clock.advanceMs((hours ?? 1) * 3_600_000);
+        }
+        this.db.run(
+          "INSERT INTO settings (key, value, updatedAt) VALUES ('demoClock', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt",
+          [JSON.stringify(this.clock.now().toISOString()), this.clock.now().toISOString()],
+        );
+        this.tick();
+        this.emit(['workspace', 'reminders', 'cases']);
+        return this.state();
+      },
+      'demo.samples': () => {
+        const dir = this.options.fixturesDir;
+        if (!dir) return [];
+        const texts = SAMPLE_TEXTS.filter((s) => existsSync(join(dir, s.path))).map((s) => ({ name: s.name, kind: s.kind, text: readFileSync(join(dir, s.path), 'utf8') }));
+        const files = Object.keys(SAMPLE_FILES).filter((name) => existsSync(join(dir, SAMPLE_FILES[name] ?? ''))).map((name) => ({ name, kind: 'file' as const, text: null }));
+        return [...texts, ...files];
+      },
+      'demo.profiles': () => {
+        const dir = this.options.fixturesDir ? join(this.options.fixturesDir, 'profiles') : null;
+        if (!dir || !existsSync(dir)) return [];
+        return readdirSync(dir)
+          .filter((file) => file.endsWith('.deskfolk.json'))
+          .sort()
+          .map((file) => ({ name: file.replace('.deskfolk.json', ''), json: readFileSync(join(dir, file), 'utf8') }));
+      },
+      'demo.importSample': async ({ name, caseId }) => {
+        const dir = this.options.fixturesDir;
+        const relative = SAMPLE_FILES[name];
+        if (!dir || !relative) throw new RuleError('Sample files are not available in this build.');
+        return this.importDocument({ filename: name, bytes: readFileSync(join(dir, relative)), scope: caseId ? 'case' : 'organization', caseId });
+      },
+    };
+  }
+
+  /** Imports a source and brings every affected case up to date. Used by commands and by the desktop host. */
+  async importDocument(request: Parameters<DocumentService['import']>[0]) {
+    const { document, unchanged } = await this.documents.import(request);
+    if (!unchanged) this.workflows.sourcesChanged(request.replaceDocumentId ? this.tr('A source was replaced with a new version.') : this.tr('A new source was added.'));
+    return document;
+  }
+
+  private restoreWaitingAfterSnooze(caseId: string | null): void {
+    if (!caseId) return;
+    const summary = this.cases.get(caseId);
+    if (summary.status === 'follow_up_due') this.cases.move(caseId, 'waiting_for_customer', this.tr('Follow-up snoozed'), 'employee');
+  }
+
+  private clientList(): ClientListItem[] {
+    return this.clients.list().map((client) => ({
+      ...client,
+      openCases: this.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM cases WHERE clientId = ? AND status NOT IN ('completed','cancelled')", [client.id])?.n ?? 0,
+      lastActivityAt: this.db.get<{ at: string | null }>('SELECT MAX(updatedAt) AS at FROM cases WHERE clientId = ?', [client.id])?.at ?? null,
+      primaryContact: this.clients.primaryContact(client.id)?.name ?? null,
+    }));
+  }
+
+  private clientDetail(id: string): ClientDetail {
+    return {
+      client: this.clients.get(id),
+      contacts: this.clients.contacts(id),
+      cases: this.cases.list({ clientId: id, limit: 100 }),
+      documents: this.documents.list({ clientId: id }),
+      memory: this.memory.list({ clientId: id }),
+      reminders: this.reminders.list({ status: ['scheduled', 'due'] }).filter((r) => r.clientId === id),
+      briefing: this.briefing.storedClientBriefing(id),
+      activity: this.cases.activity({ clientId: id, limit: 40 }),
+    };
+  }
+
+  private initialiseWorkspace(initialProfile: EmployeeProfile | undefined): void {
+    const now = (this.options.clock ?? this.clock).now().toISOString();
+    const row = this.db.get<{ profile: string }>('SELECT profile FROM workspace LIMIT 1');
+    if (!row) {
+      const profile = initialProfile ?? DEFAULT_PROFILE;
+      this.db.run('INSERT INTO workspace (id, mode, profile, createdAt) VALUES (?, ?, ?, ?)', [newId('wsp'), this.options.mode, JSON.stringify(profile), now]);
+      this.profileCache = profile;
+    } else {
+      const parsed = employeeProfileSchema.safeParse(parseJson<unknown>(row.profile, null));
+      this.profileCache = parsed.success ? parsed.data : DEFAULT_PROFILE;
+    }
+    const stored = this.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'app'");
+    const defaults: AppSettings = { ...DEFAULT_SETTINGS, runtime: { ...DEFAULT_SETTINGS.runtime, kind: this.options.mode === 'demo' ? 'demo' : 'openclaw' } };
+    const parsedSettings = appSettingsSchema.safeParse({ ...defaults, ...parseJson<object>(stored?.value, {}) });
+    this.settingsCache = parsedSettings.success ? parsedSettings.data : defaults;
+  }
+
+  private restoreDemoClock(): ManualClock {
+    const stored = this.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'demoClock'");
+    return new ManualClock(parseJson<string>(stored?.value, DEMO_CLOCK_START));
+  }
+
+  private log(entry: LogEntry): void {
+    const clientId = entry.clientId ?? (entry.caseId ? (this.db.get<{ clientId: string | null }>('SELECT clientId FROM cases WHERE id = ?', [entry.caseId])?.clientId ?? null) : null);
+    this.db.run('INSERT INTO events (at, caseId, clientId, actor, kind, summary, data) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+      this.clock.now().toISOString(),
+      entry.caseId ?? null,
+      clientId,
+      entry.actor,
+      entry.kind,
+      entry.summary.slice(0, 500),
+      entry.data === undefined ? null : JSON.stringify(entry.data),
+    ]);
+  }
+
+  private emit(topics: Topic[]): void {
+    for (const topic of topics) this.pendingTopics.add(topic);
+    if (this.flushScheduled) return;
+    this.flushScheduled = true;
+    queueMicrotask(() => {
+      this.flushScheduled = false;
+      const batch = [...this.pendingTopics];
+      this.pendingTopics.clear();
+      if (batch.length > 0) this.options.onChange?.(batch);
+    });
+  }
+}
+
+function toCommandError(error: unknown, tr: Tr): { kind: 'validation' | 'rule' | 'policy' | 'not-found' | 'internal'; message: string } {
+  if (error instanceof PolicyDeniedError) return { kind: 'policy', message: tr(error.decision.reason) };
+  if (error instanceof NotFoundError) return { kind: 'not-found', message: error.localized(tr) };
+  if (error instanceof LocalizedError) return { kind: 'rule', message: error.localized(tr) };
+  // Internal details stay in the trusted process log; the interface gets a neutral message.
+  console.error('[deskfolk] unexpected error', error);
+  return { kind: 'internal', message: tr('Something went wrong. Nothing was lost; please try again.') };
+}
+
+export function createOffice(options: OfficeOptions): Office {
+  return new Office(options);
+}

@@ -1,0 +1,225 @@
+import type { Language } from '../contracts/domain.ts';
+import type { Tone } from '../contracts/profile.ts';
+import type { BriefFact, Composed, ReplyBrief, ReviseInstruction } from './types.ts';
+
+/**
+ * Template composer for the demo runtime. It can only restate facts it was
+ * given; anything missing is said to be missing.
+ */
+
+type Facts = Record<string, BriefFact | undefined>;
+
+function byKey(brief: ReplyBrief): Facts {
+  return Object.fromEntries(brief.facts.map((fact) => [fact.key, fact]));
+}
+
+const known = (fact: BriefFact | undefined): fact is BriefFact =>
+  fact !== undefined && fact.status !== 'missing' && fact.status !== 'conflict';
+
+function greeting(brief: ReplyBrief): string {
+  const name = brief.recipientFirstName;
+  if (brief.language === 'sq') {
+    if (brief.tone === 'formal') return name ? `I/E nderuar ${name},` : 'Të nderuar,';
+    return name ? `Përshëndetje ${name},` : 'Përshëndetje,';
+  }
+  if (brief.tone === 'formal') return name ? `Dear ${name},` : 'Dear Sir or Madam,';
+  return name ? `Hi ${name},` : 'Hello,';
+}
+
+function closing(brief: ReplyBrief): string {
+  const signature = brief.tone === 'formal' && brief.signature.trim() ? brief.signature.trim() : brief.senderFirstName;
+  const phrase: Record<Language, Record<Tone, string>> = {
+    en: { concise: 'Kind regards,', formal: 'Yours sincerely,', warm: 'Warm regards,' },
+    sq: { concise: 'Faleminderit,', formal: 'Me respekt,', warm: 'Me të mira,' },
+  };
+  return `${phrase[brief.language][brief.tone]}\n${signature}`;
+}
+
+function assemble(brief: ReplyBrief, subject: string, paragraphs: (string | null)[]): Composed {
+  const warm =
+    brief.tone === 'warm'
+      ? brief.language === 'sq'
+        ? 'Faleminderit për mesazhin.'
+        : 'Thank you for getting in touch.'
+      : null;
+  const body = [greeting(brief), warm, ...paragraphs, closing(brief)].filter((p): p is string => Boolean(p)).join('\n\n');
+  return { subject, body };
+}
+
+function dayWord(deadline: string | undefined): string | null {
+  if (!deadline) return null;
+  const match = /(monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i.exec(deadline);
+  return match ? (match[1] ?? '').charAt(0).toUpperCase() + (match[1] ?? '').slice(1).toLowerCase() : null;
+}
+
+function composeQuote(brief: ReplyBrief): Composed {
+  const f = byKey(brief);
+  const item = f.item?.display ?? 'the requested item';
+  const label = f.item_label?.display ?? 'units';
+  const units = f.requested_units?.display ?? '';
+  const day = dayWord(f.deadline?.display);
+  const priced = known(f.unit_price) && known(f.subtotal);
+  const subject = brief.subjectHint ?? `Quotation for ${units} ${item} ${label}`.replace(/\s+/g, ' ').trim();
+
+  if (brief.language === 'sq') {
+    return assemble(brief, brief.subjectHint ?? `Ofertë për ${units} ${item}`, [
+      priced
+        ? `Me çmim ${f.unit_price?.display} për njësi, ${units} ${item} do të kushtonin ${f.subtotal?.display} pa TVSH.`
+        : f.unit_price?.status === 'conflict'
+          ? `Po e verifikoj çmimin aktual për ${item} dhe do t'ju dërgoj ofertën sapo ta konfirmoj.`
+          : `Nuk kam ende një çmim të konfirmuar për ${item}.`,
+      known(f.available_units) ? `Lista jonë e fundit e stokut tregon ${f.available_units?.display} njësi në dispozicion.` : null,
+      known(f.confirmed_delivery)
+        ? `Data e konfirmuar e dorëzimit është ${f.confirmed_delivery?.display}.`
+        : `Për momentin nuk mund ta konfirmoj dorëzimin${day ? '' : ''} për të gjitha ${units} njësitë.`,
+      known(f.shortage) && f.shortage?.display !== '0'
+        ? `A dëshironi të kontrolloj mundësinë e dorëzimit të pjesshëm dhe disponueshmërinë më të hershme për ${f.shortage?.display} njësitë e mbetura?`
+        : null,
+    ]);
+  }
+
+  return assemble(brief, subject, [
+    priced
+      ? `At ${f.unit_price?.display} per unit, ${units} ${item} ${label} would cost ${f.subtotal?.display} excluding VAT.`
+      : f.unit_price?.status === 'conflict'
+        ? `I am confirming the current price for ${item} and will send the quotation as soon as it is verified.`
+        : `I do not yet have a confirmed price for ${item}.`,
+    known(f.available_units) ? `Our latest stock list shows ${f.available_units?.display} units available.` : null,
+    known(f.confirmed_delivery)
+      ? `The confirmed delivery date is ${f.confirmed_delivery?.display}.`
+      : `I cannot currently confirm ${day ? `${day} ` : ''}delivery for all ${units} units.`,
+    known(f.shortage) && f.shortage?.display !== '0'
+      ? `Would you like me to check partial delivery options and the earliest possible availability for the remaining ${f.shortage?.display} units?`
+      : null,
+  ]);
+}
+
+const STATUS_SQ: Record<string, string> = {
+  packed: 'janë paketuar',
+  shipped: 'janë nisur',
+  delivered: 'janë dorëzuar',
+  processing: 'janë në përpunim',
+  pending: 'janë në pritje',
+};
+
+function composeOrderStatus(brief: ReplyBrief): Composed {
+  const f = byKey(brief);
+  const order = f.order_id?.display ?? '';
+  const boxes = f.boxes?.display ?? '';
+  const status = (f.order_status?.display ?? '').toLowerCase();
+  const tomorrowMorning = /nesër|tomorrow/i.test(f.deadline?.display ?? '');
+  const confirmed = known(f.confirmed_delivery);
+
+  if (brief.language === 'sq') {
+    return assemble(brief, brief.subjectHint ?? `Porosia ${order}`, [
+      known(f.order_status)
+        ? `Të ${boxes} kutitë e porosisë ${order} ${STATUS_SQ[status] ?? `kanë statusin "${status}"`}.`
+        : `Nuk e gjeta ende statusin e porosisë ${order}.`,
+      confirmed
+        ? `Dorëzimi është konfirmuar për ${f.confirmed_delivery?.display}.`
+        : `Ende nuk kemi konfirmim për nisjen ose dorëzimin${tomorrowMorning ? '\nnesër në mëngjes' : ''}.`,
+      confirmed ? null : 'Do ta verifikoj me ekipin e dërgesave.',
+    ]);
+  }
+  return assemble(brief, brief.subjectHint ?? `Order ${order}`, [
+    known(f.order_status)
+      ? `All ${boxes} boxes of order ${order} are ${status}.`
+      : `I could not yet find the status of order ${order}.`,
+    confirmed
+      ? `Delivery is confirmed for ${f.confirmed_delivery?.display}.`
+      : `We do not yet have confirmation of dispatch or delivery${tomorrowMorning ? ' for tomorrow morning' : ''}.`,
+    confirmed ? null : 'I will verify this with the dispatch team.',
+  ]);
+}
+
+function composeReplyFollowUp(brief: ReplyBrief): Composed {
+  const f = byKey(brief);
+  const item = f.item?.display ?? 'the item';
+  const units = f.first_shipment_units?.display ?? '';
+  const subject = brief.subjectHint ?? `Partial shipment of ${item}`;
+  if (brief.language === 'sq') {
+    return assemble(brief, brief.subjectHint ?? `Dërgesa e pjesshme e ${item}`, [
+      known(f.first_shipment_subtotal)
+        ? `Për një dërgesë të parë prej ${units} njësish, mallrat do të kushtonin ${f.first_shipment_subtotal?.display} pa TVSH.`
+        : null,
+      known(f.shipping_cost)
+        ? `Kostoja e transportit është ${f.shipping_cost?.display}.`
+        : 'Po e konfirmoj koston e transportit dhe do t\'ju dërgoj totalin sapo ta kem.',
+    ]);
+  }
+  return assemble(brief, subject, [
+    known(f.first_shipment_subtotal)
+      ? `For a first shipment of ${units} units, the goods would cost ${f.first_shipment_subtotal?.display} excluding VAT.`
+      : null,
+    known(f.shipping_cost)
+      ? `Shipping would be ${f.shipping_cost?.display}.`
+      : 'I am confirming the shipping cost and will send you the total as soon as I have it.',
+  ]);
+}
+
+function composeNudge(brief: ReplyBrief): Composed {
+  const topic = brief.subjectHint?.replace(/^(re:\s*)+/i, '') ?? '';
+  if (brief.language === 'sq') {
+    return assemble(brief, topic ? `Re: ${topic}` : 'Ndjekje', [
+      'Po ju shkruaj për të ndjekur mesazhin tim të mëparshëm.',
+      'A keni ndonjë pyetje, apo të vazhdoj me hapat e radhës?',
+    ]);
+  }
+  return assemble(brief, topic ? `Re: ${topic}` : 'Following up', [
+    'I am following up on my earlier message.',
+    'Do you have any questions, or shall I go ahead with the next steps?',
+  ]);
+}
+
+function composeGeneral(brief: ReplyBrief): Composed {
+  const facts = brief.facts.filter(known).map((fact) => `${fact.label}: ${fact.display}`);
+  const missing = brief.facts.filter((fact) => fact.status === 'missing').map((fact) => fact.label.toLowerCase());
+  if (brief.language === 'sq') {
+    return assemble(brief, brief.subjectHint ? `Re: ${brief.subjectHint}` : 'Përgjigje', [
+      'E mora mesazhin tuaj.',
+      facts.length > 0 ? facts.join('\n') : null,
+      missing.length > 0 ? `Po verifikoj ende: ${missing.join(', ')}.` : 'Do t\'ju kthej përgjigje së shpejti.',
+    ]);
+  }
+  return assemble(brief, brief.subjectHint ? `Re: ${brief.subjectHint}` : 'Reply', [
+    'I have received your message.',
+    facts.length > 0 ? facts.join('\n') : null,
+    missing.length > 0 ? `I am still checking: ${missing.join(', ')}.` : 'I will come back to you shortly.',
+  ]);
+}
+
+export function composeReply(brief: ReplyBrief): Composed {
+  switch (brief.intent) {
+    case 'quote':
+      return composeQuote(brief);
+    case 'order-status':
+      return composeOrderStatus(brief);
+    case 'reply-follow-up':
+      return composeReplyFollowUp(brief);
+    case 'follow-up-nudge':
+      return composeNudge(brief);
+    case 'general':
+      return composeGeneral(brief);
+  }
+}
+
+/** Returns null for instructions a template cannot honestly follow. */
+export function reviseDraft(brief: ReplyBrief, draft: Composed, instruction: ReviseInstruction): Composed | null {
+  switch (instruction.kind) {
+    case 'tone':
+      return composeReply({ ...brief, tone: instruction.tone });
+    case 'translate':
+      return composeReply({ ...brief, language: instruction.language, subjectHint: null });
+    case 'shorten': {
+      const paragraphs = draft.body.split(/\n{2,}/);
+      if (paragraphs.length <= 4) return draft;
+      // Keep the greeting, the first two substantive paragraphs and the closing.
+      const kept = [paragraphs[0], paragraphs[1], paragraphs[2], paragraphs[paragraphs.length - 1]];
+      return { subject: draft.subject, body: kept.filter(Boolean).join('\n\n') };
+    }
+    case 'clarify':
+      return composeReply(brief);
+    case 'custom':
+      return null;
+  }
+}

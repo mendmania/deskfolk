@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "brand": {
+    "company": "Northline Supply",
+    "workspace": "Koral's Desk",
+    "accent": "#A8502F",
+    "monogram": "NS"
+  },
+  "employee": {
+    "displayName": "Koral Demo",
+    "role": "general",
+    "avatar": "coral",
+    "signature": "Koral Demo\nNorthline Supply"
+  },
+  "preferences": {
+    "uiLanguage": "sq",
+    "replyLanguage": "sq",
+    "tone": "formal",
+    "timeZone": "Europe/Belgrade",
+    "morningBriefLocal": "09:00",
+    "followUpBusinessDays": 2,
+    "defaultView": "office"
+  }
+}

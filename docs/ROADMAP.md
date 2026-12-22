@@ -1,0 +1,30 @@
+# Roadmap
+
+Ordered by business value and dependency. Each step must keep every existing test green.
+
+## Next: pilot readiness (weeks)
+1. **Real gateway validation** on one Mac and one Windows laptop: run `docs/OPENCLAW-SETUP.md`, record the unverified
+   points, adjust `tools/prepare-gateway.mjs` to the schema, run the opt-in smoke test.
+2. **Windows build and test run**: installer, DPAPI token storage, notifications, startup item, the e2e suite.
+3. **Signing**: Developer ID + notarisation; Authenticode. Clean-account install tests on both.
+4. **Albanian review** by a native speaker; then make Albanian the default for operations profiles.
+5. **App icon and installer artwork** (original pixel monogram).
+6. **Gmail acceptance test** with a real Workspace test user (`docs/GMAIL-SETUP.md`).
+7. **Pilot measurement kit**: a local, opt-in export of case timings for the three pilot sellers (no automatic upload).
+
+## Then: daily value
+8. Shipping-rate lookups (the reply scenario's missing piece) and generic "rate table" sources.
+9. End-of-day summary; scheduled automatic backups with rotation.
+10. Better PDF evidence (page + paragraph locators), DOCX import.
+11. Gmail: pick the client's message from Gmail instead of pasting it, and reply in the same thread (needs a read
+    scope, e.g. `gmail.readonly`; IT decision). That would also let Deskfolk tell "sent" from "deleted".
+12. Character customisation beyond the four presets (hair, clothing, accessories).
+
+## Later
+13. E-mail step 2: a *Send* button on approved replies, bound to the exact recipients, account and attachments, with
+    no automatic retry after an unknown outcome. Only after step 1 has run in the pilot and policy allows it.
+14. Shared organisational knowledge (approved, versioned company sources distributed to offices).
+15. More role templates: marketing, finance, HR, management.
+16. Private server host per employee (`docs/VPS-MIGRATION.md`) and browser access.
+17. Semantic search, only if full-text search measurably fails on real pilot data.
+18. Controlled automatic actions for low-risk, high-volume steps, each separately approved by policy.

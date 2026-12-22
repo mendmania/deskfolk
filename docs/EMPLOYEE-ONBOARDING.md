@@ -1,0 +1,77 @@
+# Preparing a new employee's office
+
+For the administrator or IT. One installer serves everyone; each person differs only by a profile file, their own data
+sources, and their own AI gateway.
+
+## 1. Choose the role
+| Role id | Use for | Starts with |
+|---|---|---|
+| `b2b-sales` | quotes, availability, client replies | price/availability replies, client briefings, meeting notes |
+| `operations` | orders, sellers, dispatch | order status replies, document summaries |
+| `account-management` | existing accounts, follow-ups | client briefings, meeting notes; 3-day follow-ups |
+| `general` | anyone else | meeting notes, summaries, replies |
+
+Roles suggest workflows and defaults. They never change permissions.
+
+## 2. Create the profile
+Either in the app — *Settings → For administrators → Prepare a profile for a colleague* (live preview, validation,
+export) — or on the command line:
+```bash
+node tools/create-profile.mjs --name "Arta Demo" --company "Northline Supply" --role b2b-sales --workspace "Arta Sales Office" --monogram NS --accent "#16685A" --avatar cedar --ui en --reply match-client --tone concise --days 2 --out private/arta.deskfolk.json
+```
+```bash
+node tools/create-profile.mjs --check private/arta.deskfolk.json
+```
+Keep profiles in `private/` (ignored by git). A profile contains no credentials, endpoints, permissions, customer data
+or history — and an edited file that tries to add them is rejected on import.
+
+## 3. Branding
+Company name, office name, a 1–3 letter monogram and an accent colour (`#RRGGBB`). Choose an accent with enough
+contrast on white; the app picks readable text colour automatically.
+
+## 4. Install the app
+macOS: see `docs/DEPLOYMENT-MACOS.md`. Windows: see `docs/DEPLOYMENT-WINDOWS.md`. Install as the employee's own user.
+
+## 5. Provision the AI gateway
+Follow `docs/OPENCLAW-SETUP.md` on the employee's computer and account. Keep the gateway token for step 7; never send it
+by e-mail or chat.
+
+## 6. First launch (with the employee)
+1. Welcome → **Import my profile** → choose the file. The office appears in their name and colours.
+2. Confirm name, role and signature; language and tone; Office or Queue view.
+3. AI connection: shows red until step 7 — continue.
+4. Data sources: choose their current price list, stock list or order export (CSV or Excel). Only these are read.
+5. Permissions: read through "who decides what" together.
+6. Notifications and background mode. Recommend *Keep running in the background* so reminders still appear.
+
+## 7. Connect AI
+*Settings → AI connection → Connection settings*: address `http://127.0.0.1:19789`, agent `deskfolk`, declared model and
+location, paste the token, **Store token**, **Check again**. Every line verified by the app should be green.
+
+## 8. Guided example
+In *Settings → For administrators* switch to the demo office and run the sales sample together (README, "Try the sales
+scenario"). It shows evidence links, a conflict decision, approval, copy, "I sent it", a follow-up and a recorded reply,
+on fictional data. Switch back afterwards; demo and real data are separate.
+
+## Handover checklist
+- [ ] App installed from a signed installer; opens without security warnings.
+- [ ] Profile imported; name, language, signature, accent correct.
+- [ ] Gateway: status `--deep --require-rpc` OK; security audit reviewed; diagnostic in the app green where verified.
+- [ ] Model and processing location declared in the app match what IT configured.
+- [ ] At least one real source added and its rows visible (*Library → See what was read*).
+- [ ] Notifications allowed by the OS; background mode decided.
+- [ ] Employee completed the demo case and knows: approve ≠ sent; "I sent it"; "Record client reply".
+- [ ] Employee knows how to pause assistants and where Memory is.
+- [ ] Backup passphrase chosen by the employee and a first backup saved to the agreed location.
+- [ ] Support contact and `Save support file` explained.
+
+## Offboarding
+1. Stop scheduled work: *Automations → Pause all*; quit the app.
+2. Preserve required records: the employee or IT creates an encrypted backup to the company archive, per retention policy.
+3. Revoke AI access: at the provider, revoke the employee's model key; on the computer,
+   `openclaw --profile deskfolk gateway uninstall`, then remove `~/.openclaw-deskfolk` per policy.
+4. Remove the token: Deskfolk *Settings → AI connection → Remove* (or delete the app data `secure/` folder).
+5. Transfer specific cases only if authorised: today this means exporting the text of those cases and recreating them
+   for the new owner. Never hand over a whole workspace.
+6. Remove local data according to policy: the app data folder (see *Settings → Diagnostics*).
+7. A new employee always starts from a new profile and an empty workspace.

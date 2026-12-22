@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "brand": {
+    "company": "Northline Supply",
+    "workspace": "Arta's Sales Office",
+    "accent": "#16685A",
+    "monogram": "NS"
+  },
+  "employee": {
+    "displayName": "Arta Demo",
+    "role": "b2b-sales",
+    "avatar": "cedar",
+    "signature": "Arta Demo\nB2B Sales\nNorthline Supply"
+  },
+  "preferences": {
+    "uiLanguage": "en",
+    "replyLanguage": "match-client",
+    "tone": "concise",
+    "timeZone": "Europe/Belgrade",
+    "morningBriefLocal": "09:00",
+    "followUpBusinessDays": 2,
+    "defaultView": "office"
+  }
+}

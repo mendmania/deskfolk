@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+release/
+.vite/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
+# Employee profiles, gateway patches and anything else prepared per person stay out of git.
+private/*
+!private/.gitkeep
+*.deskfolk-backup
+.env
+.env.*
+.dev/

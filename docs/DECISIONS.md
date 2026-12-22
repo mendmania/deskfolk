@@ -1,0 +1,94 @@
+# Decisions
+
+Each entry: what was decided, the alternatives, and why. Newest last.
+
+### D1 — Cases, not conversations, are the unit of work
+A chat transcript cannot carry evidence, approvals, reminders and status. A case can, and gives every piece of work a
+visible next action. Chat-style capture is kept for input only.
+
+### D2 — Two packages instead of eleven
+The brief sketched `core`, `database`, `workflows`, `memory`, `permissions`, … Separate packages would add build
+plumbing without a second consumer. One `packages/core` with folders by layer, plus `apps/desktop`; boundaries are
+enforced by lint rules instead.
+
+### D3 — Node's built-in SQLite, not better-sqlite3 + Drizzle
+Electron 45 ships Node 24 with `node:sqlite` (SQLite 3.54, FTS5). Using it removes native-module rebuilds per Electron
+version and per OS — the most common cause of broken Electron installers. Drizzle was not needed: the schema is
+explicit SQL in one migration list, services own their queries, and a thin `Db` wrapper isolates the driver.
+Trade-off: the API is marked experimental in Node 22 (dev/test only); verified working in the shipped Electron.
+
+### D4 — Canvas 2D instead of PixiJS
+A 480×270 scene with seven characters does not need WebGL. Canvas 2D with a pre-rendered background, integer scaling and
+a 30 fps cap is smaller, simpler and runs on any laptop GPU. DOM buttons over the canvas give focus, keyboard and screen
+reader support for free.
+
+### D5 — Six assistants are responsibilities, not six AI sessions
+Only understanding and wording call a model. Research, quality review, scheduling and operations are deterministic code.
+This is cheaper, faster, testable, and means the numbers are always right.
+
+### D6 — OpenResponses HTTP endpoint, not the gateway WebSocket protocol
+OpenClaw's embedding guide recommends WebSocket RPC for control-plane hosts. Deskfolk needs one thing: a bounded text
+completion. The HTTP endpoint is documented, stateless by default, easy to fake in tests and to restrict. Deskfolk does
+not spawn or manage the gateway; IT runs it as a per-profile service. Revisit if streaming or richer health data is
+needed.
+
+### D7 — No structured-output mode; validate JSON ourselves
+`/v1/responses` in v2026.12.17 accepts only `text.format = text`. The adapter asks for JSON in the instructions, accepts
+only a bare object (or one fenced block), and validates with Zod. Malformed output is an error, never "best effort".
+
+### D8 — Deterministic claim checking instead of a reviewer model
+A second model approving the first shares its failure modes and adds cost. Amounts, numbers, dates, identifiers, client
+names and known promise patterns are checked against evidence in code. Blocking findings require the employee's
+explicit personal check.
+
+### D9 — Approval as a fingerprint, with explicit invalidation
+Comparing a hash of everything that matters (text, recipients, source versions, decisions, policy version) is simpler
+and stricter than tracking individual change events. `revalidate` runs after every relevant change.
+
+### D10 — Conflicts stop the case
+When active sources disagree on a value, the case is blocked and the employee chooses; the decision is logged and stays
+valid only while the same options are on the table. Picking "the newest file" automatically was rejected: dates in files
+are often wrong.
+
+### D11 — Demo runtime is explicit and visibly marked
+Demo mode uses a separate data folder, a simulated clock and an amber banner. A production failure never falls back to
+demo answers; tests assert this.
+
+### D12 — Memory needs confirmation and has tombstones
+Ordinary work state is saved automatically. Durable facts from a client's words are proposed and need confirmation.
+Deleting a memory records a tombstone of its source so the same message cannot recreate it.
+
+### D13 — Profiles carry no permissions
+Presentation and preferences only, strict schema. Permissions are code; a profile from e-mail cannot widen them.
+
+### D14 — Albanian through English-keyed dictionary
+Interface text is written in English at the call site and looked up in `locales/sq.ts`. A missing entry falls back to
+English and the extractor lists it. Avoids an i18n framework and key-naming overhead for two languages.
+
+### D14b — Core text is written in the employee's language when created
+Next steps, fact labels, history entries, suggested tasks, warnings, errors and diagnostics are produced by the core
+through a translator keyed by the English phrase, in the employee's interface language at that moment — like any other
+record. Alternative considered: store message keys and parameters and render them in the interface. Rejected for now:
+every record type would need a parallel structured form and the renderer would need the core's whole vocabulary. Cost
+of the chosen approach: entries written before a language change stay in the old language. Warnings are acknowledged by
+a language-independent key, so a language change never invalidates an employee's checks.
+
+### D15 — Backups with age, staged restore
+`age-encryption` (passphrase via scrypt) is a reviewed format with an audited JS implementation. Restores are fully
+verified in a staging folder and swapped in on the next start, keeping a rollback copy.
+
+### D16 — Fonts
+Atkinson Hyperlegible Next for all business text (designed for legibility, tabular figures); Pixelify Sans only for room
+signs, assistant names and the monogram. Both bundled, no network.
+
+### D17 — TypeScript 6, not 7
+typescript-eslint 8.76 supports TypeScript < 6.1. Pinned to 6.0.x until the linter supports 7.
+
+### D18 — Gmail: drafts in the employee's mailbox, not sending
+Step 1 of e-mail puts the approved reply into Gmail as a draft; the employee sends it from Gmail and confirms in
+Deskfolk. Alternatives: send from Deskfolk (rejected for now: the brief forbids automatic sending in the first release,
+and a separate Send needs its own approval binding and duplicate protection), or a `mailto:` link (no Workspace setup,
+but loses formatting control and long bodies). Google has no draft-only scope, so the smallest scope, `gmail.compose`,
+is used and "never sends" is enforced in code and tests, and stated to IT. Without a read scope a vanished draft cannot
+be classified, so the employee is asked; status is never guessed. Sign-in is per employee in the system browser
+(loopback + PKCE); the client ID is a setting, the secret and refresh token are OS-protected; nothing goes into profiles.

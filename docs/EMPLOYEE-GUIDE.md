@@ -1,0 +1,95 @@
+# Deskfolk — your guide / udhëzuesi juaj
+
+[English](#english) · [Shqip](#shqip)
+
+---
+
+## English
+
+Deskfolk is your office of assistants. They look things up, prepare replies and keep track of follow-ups. **You decide.
+Nothing is ever sent for you.**
+
+**Start your day.** Open Deskfolk. *Office* shows your assistants at work; the panel on the right tells you what needs
+you. *Queue* shows the same as a list. Switch with the control at the top right.
+
+**Start a task.** Click *Paste a message or say what you need* (or press ⌘N / Ctrl+N). Paste a client's e-mail, meeting
+notes, or type something like "Remind me to call Lisi Studio on Thursday at 10". Check what was understood, then
+*Start*.
+
+**Add a document.** *Library → Add files*, or *Add files* on a case. Price lists, stock lists and order exports work best
+as CSV or Excel. Only files you choose are read.
+
+**Prepare a reply.** It happens by itself after *Start*. You will see who is working on it. When it is ready, the case
+says *Ready for review*.
+
+**Check the evidence.** Under *What we know*, every number has a link such as `prices.csv, row 2`. Click it to see the
+exact cell. *Missing* means nobody knows yet — the reply will say so instead of guessing. If two files disagree, choose
+the right value; nothing can be approved until you do.
+
+**Approve.** Read and edit the draft. *Approve this version* approves exactly that text. If you change it later, approve
+again. Red *Check* notes must be ticked by you after you checked them yourself.
+
+**Send and confirm.** *Copy approved reply*, paste it into your own e-mail, send it there, then click *I sent it*.
+Approving or copying is not sending.
+If IT set up Gmail: *Put in Gmail as a draft*, then *Open Gmail*, check the draft, press Send in Gmail, and click
+*I sent it* in Deskfolk. Deskfolk never sends by itself.
+
+**Follow up.** After *I sent it*, a reminder is set (two working days by default). When the client answers, open the
+case and *Record client reply*: the reminder is cancelled and your assistants read the answer.
+
+**Reminders.** Type "Remind me to …" in the box, or use *Calendar*. If your computer was off when a reminder came due,
+it appears once when you are back.
+
+**Memory.** When a client states a lasting preference, you are asked *Worth remembering?* Only confirmed facts are kept,
+and only for that client. *Memory* shows everything; you can correct or *Forget* any of it.
+
+**Pause.** *Assistants → Pause* stops one assistant. *Automations → Pause all automations* stops recurring work.
+
+**Get help.** *Settings → Diagnostics → Save support file* and send the file to IT. It contains no messages, documents or
+client names.
+
+---
+
+## Shqip
+
+Deskfolk është zyra juaj me asistentë. Ata kërkojnë informacionin, përgatisin përgjigjet dhe mbajnë shënim
+përcjelljet. **Vendimi është juaji. Asgjë nuk dërgohet në emrin tuaj.**
+
+**Fillimi i ditës.** Hapni Deskfolk. *Zyra* tregon asistentët tuaj në punë; paneli djathtas tregon çfarë kërkon
+vëmendjen tuaj. *Radha* tregon të njëjtat gjëra si listë. Ndërroni pamjen lart djathtas.
+
+**Krijoni një detyrë.** Klikoni *Ngjitni një mesazh ose thoni çfarë ju duhet* lart (ose shtypni ⌘N / Ctrl+N). Ngjitni emailin e klientit, shënimet e
+takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 10". Kontrolloni çfarë u kuptua, pastaj
+*Nis*.
+
+**Shtoni një dokument.** *Biblioteka → Shto skedarë*, ose *Shto skedarë* te rasti. Listat e çmimeve, të stokut dhe të
+porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që zgjidhni ju.
+
+**Përgatitni përgjigjen.** Ndodh vetë pas *Nis*. Shihni kush po punon. Kur është gati, rasti shkruan *Gati për
+shqyrtim*.
+
+**Kontrolloni dëshmitë.** Te *Çfarë dimë*, çdo numër ka një lidhje, p.sh. `prices.csv, rreshti 2`. Klikojeni për të
+parë qelizën e saktë. *Mungon* do të thotë që ende nuk dihet — përgjigjja e thotë këtë në vend që të hamendësojë. Nëse
+dy skedarë nuk përputhen, zgjidhni vlerën e saktë; asgjë nuk miratohet pa vendimin tuaj.
+
+**Miratoni.** Lexoni dhe ndryshoni draftin. *Mirato këtë version* miraton pikërisht atë tekst. Nëse e ndryshoni më
+vonë, duhet ta miratoni sërish. Shënimet e kuqe *Kontrollo* duhet t'i shënoni ju pasi t'i keni kontrolluar vetë.
+
+**Dërgoni dhe konfirmoni.** *Kopjo përgjigjen e miratuar*, ngjiteni në emailin tuaj, dërgojeni nga atje, pastaj
+klikoni *E dërgova*. Miratimi ose kopjimi nuk janë dërgim.
+Nëse IT e ka konfiguruar Gmail: *Vendose në Gmail si draft*, pastaj *Hap Gmail*, kontrolloni draftin, shtypni Dërgo në
+Gmail dhe klikoni *E dërgova* në Deskfolk. Deskfolk nuk dërgon kurrë vetë.
+
+**Përcjellja.** Pas *E dërgova* vendoset një kujtesë (zakonisht pas dy ditësh pune). Kur klienti përgjigjet, hapni
+rastin dhe *Regjistro përgjigjen e klientit*: kujtesa anulohet dhe asistentët e lexojnë përgjigjen.
+
+**Kujtesat.** Shkruani "Më kujto të …" në kutinë lart, ose përdorni *Kalendarin*. Nëse kompjuteri ishte i fikur kur
+kujtesa u bë e afatshme, ajo shfaqet një herë kur ktheheni.
+
+**Memoria.** Kur një klient thotë një preferencë të qëndrueshme, pyeteni *Ia vlen ta mbani mend?* Mbahen vetëm faktet
+që i konfirmoni, dhe vetëm për atë klient. *Memoria* i tregon të gjitha; mund t'i korrigjoni ose t'i *Harroni*.
+
+**Pezullimi.** *Asistentët → Pezullo* ndal një asistent. *Automatizimet → Pezullo të gjitha automatizimet* ndal punën e përsëritur.
+
+**Ndihmë.** *Cilësimet → Diagnostikimi dhe mbështetja → Ruaj skedarin për mbështetje* dhe dërgojani IT-së. Nuk përmban mesazhe, dokumente
+apo emra klientësh.

@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "electron-vite/node"],
+    "paths": {
+      "@deskfolk/core": ["../../packages/core/src/index.ts"],
+      "@deskfolk/core/contracts": ["../../packages/core/src/contracts/index.ts"]
+    }
+  },
+  "include": ["src/main", "src/preload", "src/shared", "electron.vite.config.ts"]
+}

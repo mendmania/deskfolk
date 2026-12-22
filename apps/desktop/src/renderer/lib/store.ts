@@ -1,0 +1,133 @@
+import type { AppState, RoomId, Topic } from '@deskfolk/core/contracts';
+import { create } from 'zustand';
+
+export type Screen =
+  | 'home'
+  | 'cases'
+  | 'approvals'
+  | 'clients'
+  | 'calendar'
+  | 'library'
+  | 'memory'
+  | 'assistants'
+  | 'automations'
+  | 'activity'
+  | 'settings'
+  | 'admin';
+
+export interface Toast {
+  id: number;
+  tone: 'info' | 'ok' | 'error';
+  text: string;
+}
+
+export interface EvidenceTarget {
+  versionId: string | null;
+  messageId: string | null;
+  caseId: string | null;
+  sheet: string | null;
+  rowNo: number | null;
+  columnName: string | null;
+  quote: string;
+  filename: string;
+}
+
+export interface DraftEdit {
+  subject: string;
+  body: string;
+  /** The saved version this edit started from. */
+  baseVersionId: string | null;
+}
+
+interface UiState {
+  app: AppState | null;
+  view: 'office' | 'queue';
+  screen: Screen;
+  caseId: string | null;
+  /** Whether the selected case is shown in the side drawer (it is shown in place on the Cases screen). */
+  caseDrawer: boolean;
+  clientId: string | null;
+  room: RoomId | null;
+  evidence: EvidenceTarget | null;
+  capture: { open: boolean; text: string; clientId: string | null };
+  paletteOpen: boolean;
+  caseFilter: 'attention' | 'open' | 'waiting' | 'closed';
+  /** Unsaved draft text per case. Lives here so it survives switching views and screens. */
+  draftEdits: Record<string, DraftEdit>;
+  toasts: Toast[];
+  /** Monotonic counters per topic; a query refetches when one it watches moves. */
+  versions: Record<Topic, number>;
+
+  setApp(app: AppState): void;
+  setView(view: 'office' | 'queue'): void;
+  go(screen: Screen): void;
+  openCase(caseId: string | null): void;
+  openClient(clientId: string | null): void;
+  selectRoom(room: RoomId | null): void;
+  showEvidence(target: EvidenceTarget | null): void;
+  openCapture(text?: string, clientId?: string | null): void;
+  closeCapture(): void;
+  setPalette(open: boolean): void;
+  setCaseFilter(filter: UiState['caseFilter']): void;
+  setDraftEdit(caseId: string, edit: DraftEdit | null): void;
+  toast(tone: Toast['tone'], text: string): void;
+  dismissToast(id: number): void;
+  bump(topics: Topic[]): void;
+}
+
+const TOPIC_LIST: Topic[] = ['workspace', 'cases', 'clients', 'documents', 'approvals', 'reminders', 'memory', 'tasks', 'runs', 'automations', 'activity'];
+let toastId = 0;
+
+export const useUi = create<UiState>((set, get) => ({
+  app: null,
+  view: 'office',
+  screen: 'home',
+  caseId: null,
+  caseDrawer: false,
+  clientId: null,
+  room: null,
+  evidence: null,
+  capture: { open: false, text: '', clientId: null },
+  paletteOpen: false,
+  caseFilter: 'attention',
+  draftEdits: {},
+  toasts: [],
+  versions: Object.fromEntries(TOPIC_LIST.map((t) => [t, 0])) as Record<Topic, number>,
+
+  setApp: (app) => set({ app }),
+  // Only the presentation changes: selection, filters and unsaved edits stay exactly as they are.
+  setView: (view) => set({ view }),
+  // Moving to another screen keeps the selected case but closes its drawer.
+  go: (screen) => set({ screen, caseDrawer: false }),
+  openCase: (caseId) =>
+    set((state) => {
+      const screen = caseId && state.view === 'queue' ? 'cases' : state.screen;
+      return { caseId, screen, caseDrawer: caseId !== null && screen !== 'cases' };
+    }),
+  openClient: (clientId) => set({ clientId, screen: 'clients', caseDrawer: false }),
+  selectRoom: (room) => set({ room }),
+  showEvidence: (evidence) => set({ evidence }),
+  openCapture: (text, clientId) => set({ capture: { open: true, text: text ?? get().capture.text, clientId: clientId ?? null } }),
+  closeCapture: () => set({ capture: { open: false, text: '', clientId: null } }),
+  setPalette: (paletteOpen) => set({ paletteOpen }),
+  setCaseFilter: (caseFilter) => set({ caseFilter }),
+  setDraftEdit: (caseId, edit) =>
+    set((state) => {
+      const next = { ...state.draftEdits };
+      if (edit) next[caseId] = edit;
+      else delete next[caseId];
+      return { draftEdits: next };
+    }),
+  toast: (tone, text) => {
+    const id = ++toastId;
+    set((state) => ({ toasts: [...state.toasts.slice(-3), { id, tone, text }] }));
+    window.setTimeout(() => get().dismissToast(id), tone === 'error' ? 9000 : 4500);
+  },
+  dismissToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  bump: (topics) =>
+    set((state) => {
+      const versions = { ...state.versions };
+      for (const topic of topics) versions[topic] = (versions[topic] ?? 0) + 1;
+      return { versions };
+    }),
+}));

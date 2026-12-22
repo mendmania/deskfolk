@@ -1,0 +1,255 @@
+import type { CaptureAnalysis, CaseSummary, DocumentCategory, Reminder, WorkflowKind } from '../contracts/domain.ts';
+import { ROLE_TEMPLATES } from '../contracts/roles.ts';
+import { parseReminderIntent } from '../domain/reminder-intent.ts';
+import { localDateString, localString, toLocal } from '../domain/time.ts';
+import { newId } from '../infra/ids.ts';
+import { phrase } from '../i18n/index.ts';
+import { detectLanguage } from '../runtime/language.ts';
+import type { Understanding } from '../runtime/types.ts';
+import type { BriefingService } from './briefing.ts';
+import type { CaseService } from './cases.ts';
+import type { ClientService } from './clients.ts';
+import { RuleError, type OfficeContext } from './context.ts';
+import type { DocumentService } from './documents.ts';
+import type { ReminderService } from './reminders.ts';
+import type { RunQueue } from './runs.ts';
+import type { WorkflowService } from './workflows.ts';
+
+interface Services {
+  cases: CaseService;
+  clients: ClientService;
+  documents: DocumentService;
+  reminders: ReminderService;
+  briefing: BriefingService;
+  runs: RunQueue;
+  workflows: WorkflowService;
+}
+
+export interface StartRequest {
+  text: string;
+  workflow: WorkflowKind;
+  title?: string;
+  clientId?: string | null;
+  /** Creates the client first; only ever on the employee's explicit confirmation. */
+  newClient?: { name: string; contactName?: string | null; contactEmail?: string | null } | null;
+  documentIds?: string[];
+  /** For meeting notes: the date the meeting took place (YYYY-MM-DD), confirmed by the employee. */
+  meetingDate?: string | null;
+  /** For document summaries. */
+  versionId?: string | null;
+}
+
+const NEEDED_SOURCES: Partial<Record<WorkflowKind, DocumentCategory[]>> = {
+  'quote-reply': ['price-list', 'stock-list'],
+  'order-status-reply': ['order-list'],
+};
+
+/**
+ * Universal task capture: turns one free-text input into a suggested piece
+ * of work, asking at most a couple of focused questions.
+ */
+export class IntakeService {
+  constructor(
+    private readonly ctx: OfficeContext,
+    private readonly s: Services,
+  ) {}
+
+  async analyze(text: string, options: { clientId?: string | null } = {}): Promise<CaptureAnalysis> {
+    const input = text.trim();
+    if (!input) throw new RuleError('Describe what you need, or paste a message.');
+    const tr = this.ctx.tr;
+    const base: CaptureAnalysis = {
+      kind: 'unknown',
+      suggestedWorkflow: null,
+      title: input.split('\n')[0]?.slice(0, 80) ?? tr('New work'),
+      language: detectLanguage(input),
+      understood: '',
+      client: null,
+      newClient: null,
+      similarClients: [],
+      reminder: null,
+      answer: null,
+      questions: [],
+      missingSources: [],
+    };
+
+    if (/^\s*(?:please\s+)?(?:remind me|më kujto|set a reminder|follow up (?:in|if))\b/i.test(input)) {
+      const intent = parseReminderIntent(input, this.ctx.clock.now(), this.ctx.calendar(), tr);
+      if (!intent) return { ...base, kind: 'reminder', understood: tr('A reminder, but no date was given.'), questions: [tr('When should I remind you?')] };
+      return {
+        ...base,
+        kind: 'reminder',
+        title: intent.title,
+        understood: tr('A reminder for {date} at {time}.', { date: localString(intent.local).slice(0, 10), time: localString(intent.local).slice(11) }),
+        reminder: { title: intent.title, local: localString(intent.local), rule: intent.rule, recurring: intent.recurrence !== null, ambiguity: intent.ambiguity },
+        questions: intent.ambiguity ? [intent.ambiguity] : [],
+      };
+    }
+
+    const answer = this.answerQuestion(input, options.clientId ?? null);
+    if (answer) return { ...base, kind: 'question', title: answer.title, understood: answer.title, answer };
+
+    if (looksLikeMeetingNotes(input)) {
+      return {
+        ...base,
+        kind: 'notes',
+        suggestedWorkflow: 'meeting-notes',
+        title: tr('Meeting notes'),
+        understood: tr('Meeting notes. I can summarise them and suggest tasks for you to confirm.'),
+        questions: [tr('Which day was the meeting? Dates like "next Tuesday" are resolved from it.')],
+      };
+    }
+
+    if (/^\s*(summari[sz]e|përmblidh)\b/i.test(input) && input.length < 200) {
+      return { ...base, kind: 'unknown', suggestedWorkflow: 'document-summary', understood: tr('A document summary. Choose the document to summarise.'), questions: [tr('Which document should I summarise?')] };
+    }
+
+    const understanding = await this.s.runs.ask({ purpose: 'understand-message', runId: newId('ask'), message: input });
+    const match = options.clientId
+      ? { client: this.s.clients.get(options.clientId), matchedBy: null as 'email' | 'company-name' | null, similar: [] }
+      : this.s.clients.identify({ email: understanding.senderEmail, company: understanding.company });
+    const workflow = this.workflowFor(understanding);
+    const needed = NEEDED_SOURCES[workflow] ?? [];
+    const available = new Set(this.s.documents.list().filter((d) => d.scope === 'organization' || (match.client && d.clientId === match.client.id)).map((d) => d.category));
+    const questions: string[] = [];
+    if (!match.client && !understanding.company && !understanding.senderEmail && workflow !== 'order-status-reply') questions.push(tr('Which client is this from?'));
+    if (workflow === 'quote-reply' && understanding.items.some((i) => i.quantity === null)) questions.push(tr('How many units does the client need?'));
+
+    return {
+      ...base,
+      kind: 'message',
+      suggestedWorkflow: workflow,
+      language: understanding.language,
+      title: titleFor(understanding, match.client?.name ?? understanding.company, this.ctx.profile().preferences.uiLanguage),
+      understood: understanding.summary,
+      client: match.client ? { id: match.client.id, name: match.client.name, matchedBy: match.matchedBy ?? 'company-name' } : null,
+      newClient:
+        !match.client && understanding.company
+          ? { name: understanding.company, contactName: understanding.senderName, contactEmail: understanding.senderEmail }
+          : null,
+      similarClients: match.similar.map((c) => ({ id: c.id, name: c.name })),
+      questions: questions.slice(0, 2),
+      missingSources: needed.filter((category) => !available.has(category)),
+    };
+  }
+
+  /** Opens a case and queues the work. Returns immediately; nothing waits on a model. */
+  start(request: StartRequest): CaseSummary {
+    const text = request.text.trim();
+    let clientId = request.clientId ?? null;
+    if (!clientId && request.newClient?.name.trim()) {
+      clientId = this.s.clients.create({
+        name: request.newClient.name,
+        contact: request.newClient.contactName ? { name: request.newClient.contactName, email: request.newClient.contactEmail } : undefined,
+      }).id;
+    }
+
+    return this.ctx.db.tx(() => {
+      const workflow = request.workflow;
+      const summary = this.s.cases.create({
+        title: request.title?.trim() || text.split('\n')[0]?.slice(0, 80) || this.ctx.tr('New case'),
+        objective: this.ctx.tr(OBJECTIVES[workflow]),
+        workflow,
+        clientId,
+        assistantId: 'chief-of-staff',
+      });
+      for (const documentId of request.documentIds ?? []) this.s.documents.link(summary.id, documentId);
+
+      if (workflow === 'meeting-notes') {
+        this.s.cases.patchContext(summary.id, { notes: { text, meetingDate: request.meetingDate ?? null } });
+        this.s.runs.enqueue({ caseId: summary.id, kind: 'process-notes', assistantId: 'chief-of-staff', idempotencyKey: `process-notes:${summary.id}` });
+        return this.s.cases.move(summary.id, 'in_progress', this.ctx.tr('Your assistants are reading the notes'), 'employee');
+      }
+      if (workflow === 'document-summary') {
+        if (!request.versionId) throw new RuleError('Choose the document to summarise.');
+        this.s.runs.enqueue({ caseId: summary.id, kind: 'summarize-document', assistantId: 'research', input: { versionId: request.versionId }, idempotencyKey: `summarize:${summary.id}:${request.versionId}` });
+        return this.s.cases.move(summary.id, 'in_progress', this.ctx.tr('Your assistants are reading the document'), 'employee');
+      }
+      if (workflow === 'personal-task' || workflow === 'client-briefing') {
+        return this.s.cases.move(summary.id, 'in_progress', text.slice(0, 160), 'employee');
+      }
+      this.s.cases.addMessage({ caseId: summary.id, direction: 'inbound', body: text, language: detectLanguage(text) });
+      this.s.workflows.requestReply(summary.id, 'full');
+      return this.s.cases.get(summary.id);
+    });
+  }
+
+  createReminder(input: { title: string; local: string; rule?: string | null; caseId?: string | null; clientId?: string | null; recurring?: { every: 'day' | 'weekday' | 'week' | 'month'; weekday?: number; localTime: string } | null }): Reminder {
+    return this.s.reminders.schedule({
+      caseId: input.caseId ?? null,
+      clientId: input.clientId ?? null,
+      kind: 'reminder',
+      title: input.title,
+      local: input.local,
+      rule: input.rule ?? null,
+      recurrence: input.recurring ?? null,
+      dedupeKey: `manual:${input.caseId ?? ''}:${input.title.toLowerCase()}:${input.local}`,
+    }).reminder;
+  }
+
+  private workflowFor(understanding: Understanding): WorkflowKind {
+    const allowed = ROLE_TEMPLATES[this.ctx.profile().employee.role].workflows;
+    const wanted: WorkflowKind = understanding.intent === 'quote' ? 'quote-reply' : understanding.intent === 'order-status' ? 'order-status-reply' : 'general-reply';
+    // Any role may still handle any message; the template only sets what is suggested first.
+    return allowed.includes(wanted) || wanted !== 'general-reply' ? wanted : 'general-reply';
+  }
+
+  /** Questions about the employee's own work are answered from local records, without a model. */
+  private answerQuestion(input: string, clientId: string | null): CaptureAnalysis['answer'] {
+    const lower = input.toLowerCase();
+    const waiting =
+      /waiting (?:for )?(?:more than|over|longer than)\s+(\d+|one|two|three|four|five|six|seven)\s+days?/.exec(lower) ??
+      /presin (?:më shumë se|mbi)\s+(\d+|një|dy|tre|katër|pesë|gjashtë|shtatë)\s+ditë/u.exec(lower);
+    if (waiting) {
+      const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, një: 1, dy: 2, tre: 3, katër: 4, pesë: 5, gjashtë: 6, shtatë: 7 };
+      const days = words[waiting[1] ?? ''] ?? Number(waiting[1]);
+      const items = this.s.briefing.waitingLongerThan(days);
+      return { title: this.ctx.tr('Cases waiting more than {days} days: {n}', { days, n: items.length }), items };
+    }
+    if (/(unfinished|open|pending) (work|cases|tasks)|what should i do next|çfarë kam për të bërë/.test(lower)) {
+      const briefing = this.s.briefing.daily();
+      const items = briefing.sections.flatMap((section) => section.items);
+      return { title: this.ctx.tr('Open items: {n}', { n: items.length }), items };
+    }
+    if (/(what (?:did )?i promise|promised|my commitments|çfarë (?:i )?kam premtuar)/.test(lower)) {
+      const items = this.s.briefing.commitments(clientId ?? undefined);
+      return { title: this.ctx.tr('Open commitments: {n}', { n: items.length }), items };
+    }
+    return null;
+  }
+
+  /** Default meeting date offered to the employee for confirmation: today, in their time zone. */
+  todayLocalDate(): string {
+    return localDateString(toLocal(this.ctx.clock.now(), this.ctx.calendar().timeZone));
+  }
+}
+
+const OBJECTIVES: Record<WorkflowKind, string> = {
+  'quote-reply': phrase('Answer the client\u2019s price and availability request with evidence.'),
+  'order-status-reply': phrase('Tell the client the verified status of their order.'),
+  'general-reply': phrase('Prepare a reply for review.'),
+  'meeting-notes': phrase('Summarise the meeting and agree the follow-up tasks.'),
+  'document-summary': phrase('Summarise the selected document.'),
+  'client-briefing': phrase('Understand where things stand with this client.'),
+  'personal-task': phrase('Personal task.'),
+};
+
+function looksLikeMeetingNotes(text: string): boolean {
+  const lower = text.toLowerCase();
+  const cues = [/\bmeeting\b|\btakim/, /\bwe agreed\b|\bagreed to\b/, /\b[\p{Lu}][\p{L}]+ will\b/u, /\baction items?\b|\bnotes?\b/].filter((cue) => cue.test(lower) || cue.test(text)).length;
+  return cues >= 2 && !/^from:/im.test(text);
+}
+
+/** Case titles are the employee's own records, so they follow the interface language. */
+function titleFor(understanding: Understanding, client: string | null, language: 'en' | 'sq'): string {
+  const who = client ? ` \u2014 ${client}` : '';
+  const item = understanding.items[0];
+  if (understanding.intent === 'quote' && item) {
+    return `${language === 'sq' ? 'Ofertë' : 'Quote'}: ${item.quantity ?? ''} ${item.identifier}`.replace(/\s+/g, ' ').trim() + who;
+  }
+  if (understanding.intent === 'order-status' && understanding.orderIds[0]) {
+    const id = understanding.orderIds[0];
+    return (language === 'sq' ? `Porosia ${id}: statusi i dorëzimit` : `Order ${id}: delivery status`) + who;
+  }
+  return (understanding.subject ?? understanding.summary.slice(0, 60)) + who;
+}

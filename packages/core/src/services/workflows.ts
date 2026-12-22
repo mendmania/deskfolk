@@ -1,0 +1,696 @@
+import type { CaseSummary, DraftVersion, Language, Reminder } from '../contracts/domain.ts';
+import { followUpAfter, fromLocal, localString, parseTime, resolveRelativeDate } from '../domain/time.ts';
+import { hasBlockingWarnings } from '../domain/claims.ts';
+import type { BriefFact, ReplyBrief, ReviseInstruction, Understanding } from '../runtime/types.ts';
+import { phrase, type Tr } from '../i18n/index.ts';
+import type { ApprovalService } from './approvals.ts';
+import type { CaseService } from './cases.ts';
+import type { ClientService } from './clients.ts';
+import { RuleError, type OfficeContext } from './context.ts';
+import type { DocumentService } from './documents.ts';
+import type { DraftService } from './drafts.ts';
+import type { FactStore } from './facts.ts';
+import type { MemoryService } from './memory.ts';
+import type { ReminderService } from './reminders.ts';
+import type { ResearchOutcome, ResearchService } from './research.ts';
+import type { RunQueue, RunTools } from './runs.ts';
+import type { TaskService } from './tasks.ts';
+
+interface Services {
+  cases: CaseService;
+  clients: ClientService;
+  documents: DocumentService;
+  facts: FactStore;
+  research: ResearchService;
+  drafts: DraftService;
+  approvals: ApprovalService;
+  reminders: ReminderService;
+  memory: MemoryService;
+  tasks: TaskService;
+  runs: RunQueue;
+}
+
+const CLOSED_OR_SENT = ['completed', 'cancelled', 'waiting_for_customer', 'follow_up_due'];
+
+/**
+ * Coordinates the specialist responsibilities for a case.
+ *
+ * The employee sees distinct assistants; internally this is one bounded,
+ * event-driven pipeline per request. Only two steps call a model
+ * (understanding and wording). Research, review and scheduling are code.
+ */
+export class WorkflowService {
+  constructor(
+    private readonly ctx: OfficeContext,
+    private readonly s: Services,
+  ) {
+    s.runs.register('prepare-reply', (tools) => this.prepareReply(tools));
+    s.runs.register('revise-draft', (tools) => this.reviseDraft(tools));
+    s.runs.register('process-reply', (tools) => this.processReply(tools));
+    s.runs.register('process-notes', (tools) => this.processNotes(tools));
+    s.runs.register('summarize-document', (tools) => this.summarizeDocument(tools));
+  }
+
+  // ------------------------------------------------------------------
+  // Employee-initiated commands
+  // ------------------------------------------------------------------
+
+  /** Queues preparation of a reply. Double clicks collapse into one run. */
+  requestReply(caseId: string, mode: 'full' | 'recompose' | 'nudge' = 'full'): void {
+    const base = this.s.drafts.current(caseId);
+    this.s.runs.enqueue({
+      caseId,
+      kind: 'prepare-reply',
+      assistantId: 'chief-of-staff',
+      input: { mode, baseVersionId: base?.id ?? null },
+      idempotencyKey: `prepare-reply:${caseId}:${mode}:${base?.id ?? 'none'}:${this.s.facts.sourceVersions(caseId).map((v) => v.versionId).join(',')}:${this.s.cases.messages(caseId).length}`,
+    });
+    const summary = this.s.cases.get(caseId);
+    if (summary.status === 'new') this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a reply'));
+    if (mode === 'nudge' && summary.status === 'follow_up_due') {
+      this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a follow-up'), 'employee');
+    }
+  }
+
+  requestRevision(caseId: string, instruction: ReviseInstruction): void {
+    const base = this.s.drafts.current(caseId);
+    if (!base) throw new RuleError('There is no draft to revise yet.');
+    this.s.runs.enqueue({
+      caseId,
+      kind: 'revise-draft',
+      assistantId: 'communication',
+      input: { instruction, baseVersionId: base.id },
+      idempotencyKey: `revise:${caseId}:${base.id}:${JSON.stringify(instruction)}`,
+    });
+  }
+
+  /** Employee edits the draft. Any earlier approval stops matching and is invalidated. */
+  saveDraftEdit(caseId: string, edit: { subject: string; body: string }): DraftVersion {
+    const before = this.s.drafts.current(caseId);
+    const version = this.s.drafts.saveEdit(caseId, edit);
+    if (version.id !== before?.id) {
+      this.s.approvals.revalidate(caseId, this.ctx.tr('You edited the draft after it was reviewed.'));
+      this.settle(caseId);
+    }
+    return version;
+  }
+
+  resolveConflict(conflictId: string, chosenIndex: number, note: string | null): void {
+    const conflict = this.s.facts.resolve(conflictId, chosenIndex, note);
+    this.refresh(conflict.caseId, this.ctx.tr('A source conflict was decided.'));
+  }
+
+  /**
+   * Sources changed (new file, new version, re-scoped, removed). Facts are
+   * recomputed, the draft is re-checked and approvals are re-verified for
+   * every case that could be affected.
+   */
+  sourcesChanged(reason: string): void {
+    const affected = this.ctx.db.all<{ id: string }>(
+      "SELECT DISTINCT c.id FROM cases c JOIN facts f ON f.caseId = c.id WHERE c.status NOT IN ('completed','cancelled')",
+    );
+    for (const { id } of affected) this.refresh(id, reason);
+  }
+
+  refresh(caseId: string, reason: string): void {
+    const summary = this.s.cases.get(caseId);
+    if (!this.s.cases.context(caseId).understanding) return;
+    const previousAmounts = amountsOf(this.s.facts.list(caseId));
+    this.s.research.run(caseId);
+    const draft = this.s.drafts.revalidateCurrent(caseId);
+    this.s.approvals.revalidate(caseId, reason);
+    if (CLOSED_OR_SENT.includes(summary.status)) return;
+
+    const amountsChanged = previousAmounts !== amountsOf(this.s.facts.list(caseId));
+    const conflictsOpen = this.s.facts.openConflicts(caseId).length > 0;
+    if (draft && draft.author === 'assistant' && amountsChanged && !conflictsOpen) {
+      // The assistant's own wording is now out of date; rewrite it rather than leave stale numbers.
+      this.requestReply(caseId, 'recompose');
+      return;
+    }
+    this.settle(caseId);
+  }
+
+  approve(approvalId: string, acknowledged: string[], note: string | null): void {
+    const approval = this.s.approvals.approve(approvalId, { acknowledged, note });
+    const contact = this.contactName(approval.caseId);
+    this.s.cases.move(approval.caseId, 'approved_for_copy', contact ? this.ctx.tr('Copy the approved reply into your email to {name}, then confirm you sent it', { name: contact }) : this.ctx.tr('Copy the approved reply into your email, then confirm you sent it'), 'employee');
+  }
+
+  reject(approvalId: string, note: string | null): void {
+    const approval = this.s.approvals.close(approvalId, 'rejected', note);
+    const summary = this.s.cases.get(approval.caseId);
+    if (!CLOSED_OR_SENT.includes(summary.status)) {
+      this.s.cases.move(approval.caseId, 'in_progress', this.ctx.tr('Edit the draft or ask for a revision'), 'employee');
+    }
+  }
+
+  /** Returns the approved text for copying. Copying is recorded, and is not sending. */
+  copyApproved(caseId: string): { subject: string; body: string } {
+    this.ctx.policy.enforce('copy-approved-draft', { actor: 'employee' });
+    const approval = this.s.approvals.validApproved(caseId);
+    if (!approval) {
+      this.settle(caseId);
+      throw new RuleError('Only the exact approved version can be copied. Review and approve the current draft first.');
+    }
+    const draft = this.s.drafts.get(approval.draftVersionId);
+    this.ctx.log({ caseId, actor: 'employee', kind: 'draft.copied', summary: this.ctx.tr('Copied approved version {n} (not yet confirmed as sent)', { n: draft.versionNo }) });
+    this.ctx.emit('activity');
+    return { subject: draft.subject, body: draft.body };
+  }
+
+  /**
+   * The employee states that they sent the approved message themselves.
+   * This is the only path into "waiting for customer". Idempotent.
+   */
+  confirmSent(caseId: string, options: { scheduleFollowUp: boolean }): { reminder: Reminder | null } {
+    this.ctx.policy.enforce('confirm-sent-manually', { actor: 'employee' });
+    const summary = this.s.cases.get(caseId);
+    const approval = this.s.approvals.validApproved(caseId);
+    if (!approval) {
+      if (summary.status === 'waiting_for_customer') return { reminder: this.openFollowUp(caseId) };
+      throw new RuleError('Approve the exact draft before confirming it was sent.');
+    }
+    const draft = this.s.drafts.get(approval.draftVersionId);
+    const already = this.ctx.db.get<{ id: string }>("SELECT id FROM messages WHERE caseId = ? AND direction = 'outbound' AND draftVersionId = ?", [caseId, draft.id]);
+    let reminder: Reminder | null = null;
+
+    this.ctx.db.tx(() => {
+      if (!already) {
+        this.s.cases.addMessage({
+          caseId,
+          direction: 'outbound',
+          subject: draft.subject,
+          body: draft.body,
+          language: draft.language,
+          senderName: this.ctx.profile().employee.displayName,
+          sentConfirmedAt: this.ctx.now(),
+          draftVersionId: draft.id,
+        });
+        this.ctx.log({ caseId, clientId: summary.clientId, actor: 'employee', kind: 'sent.confirmed', summary: this.ctx.tr('You confirmed sending version {n}', { n: draft.versionNo }) });
+      }
+      if (options.scheduleFollowUp) {
+        const days = this.ctx.profile().preferences.followUpBusinessDays;
+        const due = followUpAfter(this.ctx.clock.now(), days, this.ctx.calendar());
+        const contact = this.contactName(caseId);
+        reminder = this.s.reminders.schedule({
+          caseId,
+          clientId: summary.clientId,
+          kind: 'follow-up',
+          title: this.ctx.tr('Follow up with {name}: {title}', { name: contact ?? summary.clientName ?? this.ctx.tr('the client'), title: summary.title }),
+          local: localString(due.local),
+          rule: days === 1 ? this.ctx.tr('1 business day after sending') : this.ctx.tr('{n} business days after sending', { n: days }),
+          dedupeKey: `follow-up:${caseId}:${draft.id}`,
+        }).reminder;
+      }
+      const when = reminder ? ` ${this.ctx.tr('Follow-up on {date} at {time}.', { date: reminder.localIntent.local.slice(0, 10), time: reminder.localIntent.local.slice(11) })}` : '';
+      if (summary.status !== 'waiting_for_customer') {
+        this.s.cases.move(caseId, 'waiting_for_customer', this.ctx.tr('Waiting for {name} to reply.', { name: this.contactName(caseId) ?? this.ctx.tr('the client') }) + when, 'employee');
+      }
+    });
+    return { reminder: reminder ?? this.openFollowUp(caseId) };
+  }
+
+  /** The employee pastes the client's reply. There is no mailbox connection, so this is always manual. */
+  recordClientReply(caseId: string, text: string): void {
+    const body = text.trim();
+    if (!body) throw new RuleError('Paste the reply you received.');
+    const summary = this.s.cases.get(caseId);
+    this.ctx.db.tx(() => {
+      const message = this.s.cases.addMessage({ caseId, direction: 'inbound', body, senderName: this.contactName(caseId) });
+      this.ctx.log({ caseId, clientId: summary.clientId, actor: 'employee', kind: 'reply.recorded', summary: this.ctx.tr('Recorded a reply from the client') });
+      this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('The client replied.'));
+      this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are reading the reply'), 'employee');
+      this.s.runs.enqueue({
+        caseId,
+        kind: 'process-reply',
+        assistantId: 'chief-of-staff',
+        input: { messageId: message.id },
+        idempotencyKey: `process-reply:${message.id}`,
+      });
+    });
+  }
+
+  /** Called by the scheduler when reminders have become due. */
+  remindersDue(fired: Reminder[]): void {
+    for (const reminder of fired) {
+      if (reminder.kind === 'follow-up' && reminder.caseId) {
+        const summary = this.s.cases.get(reminder.caseId);
+        if (summary.status === 'waiting_for_customer') {
+          this.s.cases.move(reminder.caseId, 'follow_up_due', this.ctx.tr('No reply yet. Follow up with {name}', { name: this.contactName(reminder.caseId) ?? this.ctx.tr('the client') }), 'scheduling');
+        }
+      }
+      this.ctx.notify({ title: reminder.kind === 'follow-up' ? this.ctx.tr('Follow-up due') : this.ctx.tr('Reminder'), body: reminder.title, caseId: reminder.caseId });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Run handlers
+  // ------------------------------------------------------------------
+
+  private async prepareReply(tools: RunTools): Promise<void> {
+    const caseId = requireCase(tools);
+    const mode = (tools.input.mode as 'full' | 'recompose' | 'nudge' | undefined) ?? 'full';
+    const baseVersionId = (tools.input.baseVersionId as string | null | undefined) ?? null;
+
+    if (mode !== 'nudge') {
+      await this.understand(tools, caseId);
+      tools.step('research', this.ctx.tr('Checking your sources'));
+      const outcome = this.s.research.run(caseId);
+      this.reportFindings(caseId, outcome);
+      this.linkClientFromSource(caseId, outcome);
+      this.proposeTasks(caseId, outcome);
+    }
+
+    if (this.s.facts.openConflicts(caseId).length > 0) {
+      this.s.drafts.revalidateCurrent(caseId);
+      this.settle(caseId);
+      return;
+    }
+
+    tools.step('communication', this.ctx.tr('Writing the reply'));
+    const brief = this.buildBrief(caseId, mode === 'nudge' ? 'follow-up-nudge' : undefined);
+    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief });
+    const { version, applied } = this.s.drafts.addFromAssistant({
+      caseId,
+      runId: tools.runId,
+      subject: composed.subject,
+      body: composed.body,
+      language: brief.language,
+      note: mode === 'recompose' ? this.ctx.tr('Rewritten after the facts changed') : null,
+      baseVersionId,
+    });
+    this.ctx.log({
+      caseId,
+      actor: 'communication',
+      kind: 'draft.prepared',
+      summary: applied
+        ? this.ctx.tr('Prepared draft version {n}', { n: version.versionNo })
+        : this.ctx.tr('Prepared an alternative draft (version {n}); your edit was kept', { n: version.versionNo }),
+    });
+
+    tools.step('quality', this.ctx.tr('Checking every claim against the evidence'));
+    this.reportReview(caseId, version);
+    this.settle(caseId);
+    if (applied) this.ctx.notify({ title: this.ctx.tr('Reply ready for review'), body: this.s.cases.get(caseId).title, caseId });
+  }
+
+  private async reviseDraft(tools: RunTools): Promise<void> {
+    const caseId = requireCase(tools);
+    const instruction = tools.input.instruction as ReviseInstruction;
+    const baseVersionId = (tools.input.baseVersionId as string | null) ?? null;
+    const base = baseVersionId ? this.s.drafts.get(baseVersionId) : this.s.drafts.current(caseId);
+    if (!base) throw new RuleError('There is no draft to revise.');
+
+    tools.step('communication', revisionLabel(instruction, this.ctx.tr));
+    const brief = this.buildBrief(caseId);
+    const revised = await tools.ask({
+      purpose: 'revise-draft',
+      runId: tools.runId,
+      brief,
+      draft: { subject: base.subject, body: base.body },
+      instruction,
+    });
+    const language: Language = instruction.kind === 'translate' ? instruction.language : base.language;
+    const { version, applied } = this.s.drafts.addFromAssistant({
+      caseId,
+      runId: tools.runId,
+      subject: revised.subject,
+      body: revised.body,
+      language,
+      note: revisionLabel(instruction, this.ctx.tr),
+      baseVersionId,
+    });
+    this.ctx.log({ caseId, actor: 'communication', kind: 'draft.revised', summary: this.ctx.tr('{change} (version {n})', { change: revisionLabel(instruction, this.ctx.tr), n: version.versionNo }) });
+    tools.step('quality', this.ctx.tr('Checking every claim against the evidence'));
+    this.reportReview(caseId, version);
+    if (applied) {
+      this.s.approvals.revalidate(caseId, this.ctx.tr('The draft was revised.'));
+      this.settle(caseId);
+    }
+  }
+
+  private async processReply(tools: RunTools): Promise<void> {
+    const caseId = requireCase(tools);
+    const messageId = String(tools.input.messageId ?? '');
+    const message = this.s.cases.messages(caseId).find((m) => m.id === messageId);
+    if (!message) throw new RuleError('The recorded reply could not be found.');
+    const summary = this.s.cases.get(caseId);
+
+    tools.step('chief-of-staff', this.ctx.tr('Reading the reply'));
+    const reply = await tools.ask({ purpose: 'understand-message', runId: tools.runId, message: message.body });
+    this.s.cases.patchContext(caseId, { latestReply: reply, latestReplyMessageId: messageId });
+
+    if (summary.clientId) {
+      for (const preference of reply.statedPreferences) {
+        const proposed = this.s.memory.propose({
+          scope: 'client',
+          clientId: summary.clientId,
+          caseId,
+          category: preference.category,
+          value: preference.value,
+          sourceKind: 'message',
+          sourceLabel: this.ctx.tr('Reply in "{title}"', { title: summary.title }),
+          sourceQuote: preference.quote,
+          sourceCaseId: caseId,
+          sourceId: messageId,
+        });
+        if (proposed) {
+          this.ctx.log({ caseId, clientId: summary.clientId, actor: 'chief-of-staff', kind: 'memory.proposed', summary: this.ctx.tr('Suggested remembering: {category} = {value}', { category: preference.category, value: preference.value }) });
+        }
+      }
+    }
+
+    tools.step('research', this.ctx.tr('Checking your sources'));
+    const outcome = this.s.research.run(caseId);
+    this.reportFindings(caseId, outcome);
+    this.proposeTasks(caseId, outcome);
+    this.s.drafts.revalidateCurrent(caseId);
+    this.s.approvals.revalidate(caseId, this.ctx.tr('The client replied.'));
+
+    const blockers = this.s.facts.list(caseId).filter((f) => f.key === 'shipping_cost' && f.status === 'missing');
+    if (blockers.length > 0) {
+      this.s.cases.move(caseId, 'waiting_for_information', this.ctx.tr('Check the shipping rate for the first shipment, then prepare the reply'), 'chief-of-staff');
+      this.ctx.notify({ title: this.ctx.tr('Reply read: information needed'), body: this.ctx.tr('Shipping cost is missing.'), caseId });
+      return;
+    }
+    tools.step('communication', this.ctx.tr('Writing the reply'));
+    const brief = this.buildBrief(caseId);
+    const composed = await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief });
+    const { version } = this.s.drafts.addFromAssistant({
+      caseId,
+      runId: tools.runId,
+      subject: composed.subject,
+      body: composed.body,
+      language: brief.language,
+      note: this.ctx.tr('Reply to the client\u2019s latest message'),
+      baseVersionId: null,
+    });
+    tools.step('quality', this.ctx.tr('Checking every claim against the evidence'));
+    this.reportReview(caseId, version);
+    this.settle(caseId);
+  }
+
+  private async processNotes(tools: RunTools): Promise<void> {
+    const caseId = requireCase(tools);
+    const notes = this.s.cases.context(caseId).notes;
+    if (!notes) throw new RuleError('This case has no meeting notes.');
+
+    tools.step('chief-of-staff', this.ctx.tr('Reading the meeting notes'));
+    const result = await tools.ask({ purpose: 'understand-notes', runId: tools.runId, notes: notes.text, language: this.ctx.profile().preferences.uiLanguage });
+    this.s.cases.patchContext(caseId, { notes: { ...notes, result } });
+
+    tools.step('operations', this.ctx.tr('Turning action items into suggested tasks'));
+    const calendar = this.ctx.calendar();
+    const dayEnd = parseTime(calendar.dayEnd) ?? { hour: 17, minute: 0 };
+    const reference = notes.meetingDate ? parseDate(notes.meetingDate) : null;
+    let ambiguous = 0;
+
+    result.actionItems.forEach((item, index) => {
+      let dueAt: string | null = null;
+      let dueNote: string | null = null;
+      if (item.dueText && reference) {
+        const resolved = resolveRelativeDate(item.dueText, reference);
+        const date = resolved.date ? parseDate(resolved.date) : null;
+        if (date) dueAt = fromLocal({ ...date, ...dayEnd }, calendar.timeZone).toISOString();
+        if (resolved.ambiguous) {
+          ambiguous += 1;
+          dueNote = this.ctx.tr('"{phrase}" could mean {first} or {second}. Confirm which one is meant.', { phrase: item.dueText.trim(), first: resolved.alternatives[0] ?? '', second: resolved.date ?? '' });
+        } else if (resolved.mode === 'by' && resolved.date) {
+          dueNote = this.ctx.tr('"{phrase}" read as no later than {date}.', { phrase: item.dueText, date: resolved.date });
+        }
+      } else if (item.dueText) {
+        dueNote = this.ctx.tr('"{phrase}" cannot be resolved until the meeting date is confirmed.', { phrase: item.dueText });
+      }
+      this.s.tasks.propose({
+        caseId,
+        title: item.title,
+        assignee: item.assignee,
+        dueAt,
+        dueNote,
+        dedupeKey: `notes:${caseId}:${index}:${item.title.toLowerCase()}`,
+      });
+    });
+
+    this.s.facts.replace(
+      caseId,
+      result.missing.map((text, index) => ({
+        key: `missing_${index + 1}`,
+        label: this.ctx.tr('Still needed'),
+        display: text,
+        raw: null,
+        unit: 'text' as const,
+        status: 'missing' as const,
+      })),
+    );
+    this.ctx.log({
+      caseId,
+      actor: 'operations',
+      kind: 'notes.processed',
+      summary:
+        this.ctx.tr('Suggested {n} task(s)', { n: result.actionItems.length }) +
+        (ambiguous > 0 ? this.ctx.tr(', {n} with an ambiguous date', { n: ambiguous }) : '') +
+        (result.missing.length > 0 ? this.ctx.tr('; {n} item(s) still needed', { n: result.missing.length }) : ''),
+    });
+    this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Confirm, edit or dismiss the suggested tasks'), 'chief-of-staff');
+    this.ctx.emit('tasks');
+  }
+
+  private async summarizeDocument(tools: RunTools): Promise<void> {
+    const caseId = requireCase(tools);
+    const versionId = String(tools.input.versionId ?? '');
+    const content = this.s.documents.content(versionId, { limit: 1 });
+    tools.step('research', this.ctx.tr('Reading {title}', { title: content.title }));
+    const text = this.s.documents.text(versionId, 40_000);
+    const result = await tools.ask({ purpose: 'summarize', runId: tools.runId, title: content.title, text, language: this.ctx.profile().preferences.uiLanguage });
+    this.s.cases.patchContext(caseId, { summary: { title: content.title, summary: result.summary, keyPoints: result.keyPoints, versionId } });
+    this.ctx.log({ caseId, actor: 'research', kind: 'document.summarized', summary: this.ctx.tr('Summarised {title}', { title: content.title }) });
+    this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Read the summary'), 'research');
+  }
+
+  // ------------------------------------------------------------------
+  // Shared steps
+  // ------------------------------------------------------------------
+
+  private async understand(tools: RunTools, caseId: string): Promise<Understanding | null> {
+    const context = this.s.cases.context(caseId);
+    const request = this.s.cases.messages(caseId).find((m) => m.direction === 'inbound');
+    if (!request) return context.understanding ?? null;
+    let understanding = context.understanding;
+    if (!understanding || context.understoodMessageId !== request.id) {
+      tools.step('chief-of-staff', this.ctx.tr('Reading the request'));
+      understanding = await tools.ask({ purpose: 'understand-message', runId: tools.runId, message: request.body });
+    }
+    const summary = this.s.cases.get(caseId);
+    if (!summary.clientId) {
+      const match = this.s.clients.identify({ email: understanding.senderEmail, company: understanding.company });
+      if (match.client) {
+        this.s.cases.update(caseId, { clientId: match.client.id });
+        this.ctx.log({ caseId, clientId: match.client.id, actor: 'chief-of-staff', kind: 'client.identified', summary: match.matchedBy === 'email'
+            ? this.ctx.tr('Identified the client as {client} (matched by e-mail address)', { client: match.client.name })
+            : this.ctx.tr('Identified the client as {client} (matched by company name)', { client: match.client.name }) });
+      }
+    }
+    const client = this.s.cases.get(caseId).clientId ? this.s.clients.get(this.s.cases.get(caseId).clientId as string) : null;
+    const preference = this.ctx.profile().preferences.replyLanguage;
+    const replyLanguage: Language = preference === 'match-client' ? (client?.preferredLanguage ?? understanding.language) : preference;
+    const contact = client ? this.s.clients.primaryContact(client.id) : null;
+    const recipient = understanding.senderName ?? contact?.name ?? null;
+    this.s.cases.patchContext(caseId, {
+      understanding,
+      understoodMessageId: request.id,
+      replyLanguage,
+      recipientFirstName: recipient ? (recipient.trim().split(/\s+/)[0] ?? null) : null,
+    });
+    return understanding;
+  }
+
+  private reportFindings(caseId: string, outcome: ResearchOutcome): void {
+    for (const finding of outcome.findings) this.ctx.log({ caseId, actor: 'research', kind: 'research.finding', summary: finding });
+    if (outcome.missing.length > 0) {
+      this.ctx.log({ caseId, actor: 'research', kind: 'research.missing', summary: this.ctx.tr('Could not confirm: {items}', { items: outcome.missing.join('; ') }) });
+    }
+  }
+
+  private reportReview(caseId: string, version: DraftVersion): void {
+    const blocks = version.warnings.filter((w) => w.severity === 'block').length;
+    const warns = version.warnings.length - blocks;
+    this.ctx.log({
+      caseId,
+      actor: 'quality',
+      kind: 'review.checked',
+      summary:
+        version.warnings.length === 0
+          ? this.ctx.tr('Checked draft version {n}: every amount and claim is supported by evidence', { n: version.versionNo })
+          : this.ctx.tr('Checked draft version {n}: {blocks} point(s) need your verification, {notes} note(s)', { n: version.versionNo, blocks, notes: warns }),
+    });
+  }
+
+  /** When the matched source row names the customer and the case has none, link an exactly matching client. */
+  private linkClientFromSource(caseId: string, outcome: ResearchOutcome): void {
+    const summary = this.s.cases.get(caseId);
+    if (summary.clientId || !outcome.companyFromSource) return;
+    const match = this.s.clients.identify({ company: outcome.companyFromSource });
+    if (!match.client) return;
+    this.s.cases.update(caseId, { clientId: match.client.id });
+    this.ctx.log({ caseId, clientId: match.client.id, actor: 'research', kind: 'client.identified', summary: this.ctx.tr('Identified the client as {client} from the order record', { client: match.client.name }) });
+    if (!this.s.cases.context(caseId).recipientFirstName) {
+      const contact = this.s.clients.primaryContact(match.client.id);
+      if (contact) this.s.cases.patchContext(caseId, { recipientFirstName: contact.name.split(/\s+/)[0] ?? null });
+    }
+  }
+
+  /** The Operations Specialist suggests concrete next steps. Suggestions only: the employee confirms them. */
+  private proposeTasks(caseId: string, _outcome: ResearchOutcome): void {
+    const facts = this.s.facts.list(caseId);
+    const value = (key: string) => facts.find((f) => f.key === key);
+    const proposals: { key: string; title: string }[] = [];
+    const order = value('order_id');
+    const item = value('item');
+    if (order && value('dispatch')?.status === 'missing') {
+      proposals.push({ key: 'dispatch', title: this.ctx.tr('Confirm dispatch of {order} with the dispatch team', { order: order.display }) });
+    }
+    const shortage = value('shortage');
+    if (item && shortage && shortage.raw !== null && shortage.raw !== '0') {
+      proposals.push({ key: 'availability', title: this.ctx.tr('Check earliest availability for the remaining {n} {item} units', { n: shortage.display, item: item.display }) });
+    }
+    if (value('shipping_cost')?.status === 'missing') {
+      proposals.push({ key: 'shipping', title: this.ctx.tr('Check the shipping rate for the first shipment') });
+    }
+    for (const proposal of proposals) {
+      const task = this.s.tasks.propose({ caseId, title: proposal.title, dedupeKey: `${proposal.key}:${caseId}` });
+      if (task) this.ctx.log({ caseId, actor: 'operations', kind: 'task.proposed', summary: this.ctx.tr('Suggested task: {title}', { title: proposal.title }) });
+    }
+  }
+
+  /**
+   * Derives the case's business status from what is true now. Called after
+   * every change so status never drifts from the underlying records.
+   */
+  settle(caseId: string): CaseSummary {
+    const summary = this.s.cases.get(caseId);
+    if (CLOSED_OR_SENT.includes(summary.status)) return summary;
+    const draft = this.s.drafts.current(caseId);
+    const conflicts = this.s.facts.openConflicts(caseId);
+    const contact = this.contactName(caseId);
+
+    if (conflicts.length > 0) {
+      return this.s.cases.move(caseId, 'blocked', this.ctx.tr('Decide {what}: two sources disagree', { what: conflicts[0]?.label ?? this.ctx.tr('which value applies') }));
+    }
+    if (!draft) return summary;
+    if (this.s.approvals.validApproved(caseId)) {
+      return summary.status === 'approved_for_copy'
+        ? summary
+        : this.s.cases.move(caseId, 'approved_for_copy', contact ? this.ctx.tr('Copy the approved reply into your email to {name}, then confirm you sent it', { name: contact }) : this.ctx.tr('Copy the approved reply into your email, then confirm you sent it'));
+    }
+    this.s.approvals.request(caseId);
+    const needsCheck = hasBlockingWarnings(draft.warnings);
+    return this.s.cases.move(
+      caseId,
+      'awaiting_review',
+      needsCheck
+        ? contact
+          ? this.ctx.tr('Review the reply to {name}: some points need your verification', { name: contact })
+          : this.ctx.tr('Review the reply: some points need your verification')
+        : contact
+          ? this.ctx.tr('Review the reply to {name}', { name: contact })
+          : this.ctx.tr('Review the reply'),
+    );
+  }
+
+  /** The brief is the *only* thing a model sees: stated facts, directives, confirmed memory, the client's words. */
+  buildBrief(caseId: string, intentOverride?: ReplyBrief['intent']): ReplyBrief {
+    const summary = this.s.cases.get(caseId);
+    const context = this.s.cases.context(caseId);
+    const profile = this.ctx.profile();
+    const facts = this.s.facts.list(caseId);
+    const inbound = this.s.cases.latestInbound(caseId);
+    const request = this.s.cases.messages(caseId).find((m) => m.direction === 'inbound');
+    const memories = this.s.memory.retrieveForCase(caseId, summary.clientId, this.ctx.tr('Preparing a reply'));
+
+    const intent: ReplyBrief['intent'] =
+      intentOverride ??
+      (context.latestReply
+        ? 'reply-follow-up'
+        : summary.workflow === 'quote-reply'
+          ? 'quote'
+          : summary.workflow === 'order-status-reply'
+            ? 'order-status'
+            : 'general');
+
+    const briefFacts: BriefFact[] = facts.map((f) => ({ key: f.key, label: f.label, display: f.display, status: f.status }));
+    const guidance: string[] = [];
+    for (const fact of facts) {
+      if (fact.status === 'missing') guidance.push(`Do not state or imply a value for "${fact.label}". Say it is not yet confirmed.`);
+    }
+    if (facts.some((f) => f.key === 'shortage' && f.raw !== null && f.raw !== '0')) {
+      guidance.push('Do not say the full quantity is available. Offer to check partial delivery and earliest availability for the remainder.');
+    }
+    if (facts.some((f) => f.key === 'confirmed_delivery' && f.status === 'missing')) {
+      guidance.push('Do not give or promise any delivery or dispatch date.');
+    }
+    const foreign = context.foreignIdentifiers ?? [];
+    if (foreign.length > 0) guidance.push(`Do not mention these other records: ${foreign.slice(0, 12).join(', ')}.`);
+
+    return {
+      language: context.replyLanguage ?? context.understanding?.language ?? 'en',
+      tone: profile.preferences.tone,
+      intent,
+      recipientFirstName: context.recipientFirstName ?? null,
+      senderFirstName: profile.employee.displayName.trim().split(/\s+/)[0] ?? profile.employee.displayName,
+      signature: profile.employee.signature,
+      subjectHint: intent === 'follow-up-nudge' ? (request?.subject ?? summary.title) : null,
+      facts: briefFacts,
+      guidance,
+      inboundMessage: (inbound?.body ?? '').slice(0, 6000),
+      memory: memories.map((m) => `${m.category}: ${m.value}`),
+    };
+  }
+
+  private openFollowUp(caseId: string): Reminder | null {
+    return this.s.reminders.list({ caseId, status: ['scheduled'] }).find((r) => r.kind === 'follow-up') ?? null;
+  }
+
+  private contactName(caseId: string): string | null {
+    const first = this.s.cases.context(caseId).recipientFirstName;
+    if (first) return first;
+    const clientId = this.s.cases.get(caseId).clientId;
+    return clientId ? (this.s.clients.primaryContact(clientId)?.name.split(/\s+/)[0] ?? null) : null;
+  }
+}
+
+function requireCase(tools: RunTools): string {
+  if (!tools.caseId) throw new RuleError('This work is not attached to a case.');
+  return tools.caseId;
+}
+
+function amountsOf(facts: { unit: string; raw: string | null; status: string }[]): string {
+  return facts
+    .filter((f) => f.unit === 'money' || f.unit === 'count')
+    .map((f) => `${f.status}:${f.raw ?? ''}`)
+    .join('|');
+}
+
+function parseDate(text: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  return match ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) } : null;
+}
+
+/** Tone words used in revision labels. */
+export const TONE_WORDS = [phrase('concise'), phrase('formal'), phrase('warm')];
+
+function revisionLabel(instruction: ReviseInstruction, tr: Tr): string {
+  switch (instruction.kind) {
+    case 'shorten':
+      return tr('Shortened the draft');
+    case 'clarify':
+      return tr('Improved clarity');
+    case 'tone':
+      return tr('Changed tone to {tone}', { tone: tr(instruction.tone) });
+    case 'translate':
+      return instruction.language === 'sq' ? tr('Translated to Albanian') : tr('Translated to English');
+    case 'custom':
+      return tr('Revised as instructed');
+  }
+}
+

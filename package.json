@@ -1,0 +1,40 @@
+{
+  "name": "deskfolk",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Deskfolk — a local-first digital office of AI assistants for each employee.",
+  "type": "module",
+  "packageManager": "pnpm@9.14.4",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @deskfolk/desktop dev",
+    "demo": "pnpm --filter @deskfolk/desktop demo",
+    "build": "pnpm --filter @deskfolk/desktop build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "pnpm build && playwright test",
+    "db:migrate": "node tools/db.mjs migrate",
+    "db:seed": "node tools/db.mjs seed",
+    "profile": "node tools/create-profile.mjs",
+    "package:mac": "pnpm build && pnpm --filter @deskfolk/desktop package:mac",
+    "package:win": "pnpm build && pnpm --filter @deskfolk/desktop package:win"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

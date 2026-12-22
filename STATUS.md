@@ -1,0 +1,105 @@
+# Status — 22 December 2026
+
+**Stage:** working pilot build. The first business scenario (B2B sales) runs end to end in the real desktop app and is
+covered by automated tests; the second (operations, Albanian) and third (meeting notes) run on the same engine.
+**Not production-ready:** no signed installer, no run against a real OpenClaw gateway, nothing run on Windows.
+
+## Implemented
+- Electron desktop app (macOS verified), sandboxed renderer, strict CSP, one validated IPC channel, OS-protected token.
+- SQLite workspace with migrations, FTS search, transactions, crash and sleep recovery; separate demo workspace with a
+  simulated clock.
+- Cases, clients, contacts, messages, timeline, activity, search, command palette (⌘/Ctrl+K), capture (⌘/Ctrl+N).
+- Documents: CSV, XLSX (values only, no formulas/macros/links), text, Markdown, text PDF; versions, fingerprints,
+  scoping (company / client / case), "see what was read", replacement history.
+- Research: exact key lookups, code-computed totals and shortages, missing-information facts, row/column evidence,
+  conflict detection and recorded decisions.
+- Drafts: compose, revise (shorten, clarity, tone, translate, free-form with a real AI), history with word diff, restore,
+  late-AI-result protection; deterministic claim checking with personal acknowledgement of blocking findings.
+- Approvals bound to fingerprints, invalidation on any relevant change, expiry, snooze, reject; copy approved; "I sent
+  it"; manual reply recording.
+- Reminders: business days, working hours, holidays, IANA time zones, DST, recurrence, snooze, exactly-once recovery,
+  follow-up cancellation on reply; notifications with quiet hours; tray and login item.
+- Memory: proposals, confirmation, scopes, expiry, uses, correction, deletion with tombstones and stale summaries.
+- Daily briefing (deterministic), client briefing, "waiting more than N days", "what did I promise".
+- Meeting notes → proposed tasks with assignees and resolved/ambiguous dates; document summary.
+- Six assistants with pause/resume, real activity, usage counters; four opt-in automations with pause-all.
+- Policy engine with a read-only permissions view.
+- AgentRuntime with DemoRuntime and OpenClawRuntime; connection diagnostic separating verified checks from IT
+  declarations; daily request limit; local-only requirement.
+- Office view: original pixel-art two-floor office, six assistants and the owner, nav-graph walking, real status
+  bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
+- Queue view with Today briefing; both views share selection, filters and unsaved draft text.
+- Onboarding (9 steps), profile import, administrator profile editor with live preview, four example profiles.
+- Interface in English and Albanian (715 entries); Albanian dates formatted explicitly.
+- Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 518 phrases, Albanian
+  complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
+- Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
+  as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
+  writes never retried, account bound into approvals. Deskfolk cannot send. Setup: `docs/GMAIL-SETUP.md`.
+- Encrypted backup and staged, verified restore with rollback copy.
+- CLI: `create-profile`, `prepare-gateway` (with schema check), `db`, `measure`, `i18n-extract`.
+- Packaging configuration for macOS (DMG/ZIP, hardened runtime, notarisation hook) and Windows (NSIS per user).
+- Documentation set listed in README.
+
+## Test results (this machine: macOS, Apple Silicon)
+| Suite | Result |
+|---|---|
+| `pnpm lint` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` (Vitest) | **163 passed**, 3 skipped (opt-in live gateway) across 14 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **8 passed**: sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
+
+Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
+external links, decompression bomb, another client's document, similar client names, invented price, invented date and
+promise, tool request from the model, profile with unknown permissions, gateway redirect, non-loopback destination,
+draft edited after approval, source replaced after approval, result after cancellation, double click, crash during a
+run, computer off across a due time, wrong/damaged backup, provider unavailable (no demo fallback), token never stored
+outside OS storage.
+
+## Measured (packaged unsigned build, demo runtime, 3 runs, `tools/measure/measure.mjs`)
+| Measure | Result |
+|---|---|
+| Launch to first screen | median 418 ms (first-ever launch 1.6 s) |
+| Paste inquiry → draft ready for review | median 14 ms (demo runtime; excludes model latency) |
+| Memory, idle office view, all Electron processes | ~500 MB working set (main ≈ 210, renderer ≈ 155, GPU ≈ 90, utility ≈ 47) |
+| CPU, office view idle / window hidden | 0.5% / ~1% |
+OpenClaw gateway and model resources are not included and have not been measured.
+
+## Not verified
+- **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
+  The generated gateway configuration has not been validated against a real `openclaw config schema`.
+- **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
+- **Signing and notarisation**: configured, not exercised (no credentials).
+- **Intel Mac, Windows ARM**: not tested; not claimed.
+- **Low-end hardware and 8 GB machines**: not measured.
+- **IPC sender-frame check**: implemented, not covered by an automated test.
+- **Albanian wording**: machine-produced; needs a native speaker's review (see list below).
+- **Clean-account install, upgrade from a previous version**: not performed.
+- **Gmail with a real Google Workspace account**: not performed. Sign-in and the Gmail API were tested only against a
+  local fake following Google's documentation; the acceptance test in `docs/GMAIL-SETUP.md` is still to be run.
+
+## Known issues and limitations
+- Core-written records are stored in the language in use when they were written; history entries from before a
+  language change stay in the old language (see DECISIONS D14b).
+- The demo runtime understands the sample patterns only; free-form revision needs a real AI connection.
+- Shipping cost lookup is not implemented: the reply scenario correctly reports it as missing.
+- Claim checking is heuristic for free text (see SECURITY.md).
+- OpenClaw keeps a transcript of every request on disk; retention is limited by configuration, not avoided.
+- No automatic backups; no in-app updates; default Electron icon.
+- Albanian terms to review (machine-produced). Interface: "Koordinatori" (chief of staff), "Për mua", "Koha për
+  përcjellje", "Afati {when}", "I ri", "Subjekti" (e-mail subject), "Menaxhim i klientëve", "Punë e përgjithshme".
+  Core: "U harrua një fakt nga memoria (fusha: {scope}, …)", "Përcjellje – {name}: {title}", "Në pritje të përgjigjes
+  nga {name}", "çmimin për njësi të {item}", status words in "Statusi: …", "Detyra të sugjeruara: {n}",
+  "U ndryshua toni: {tone}", "Nisja e dërgesës".
+
+## Blockers needing a decision or access
+- Signing credentials (Apple Developer ID, Authenticode) — owner: company.
+- An approved model and a test machine for the first real gateway — owner: IT.
+- A Google Cloud project with an Internal Desktop OAuth client, and a test Workspace user — owner: Workspace admin.
+- A Windows 11 machine for the first Windows run.
+
+## Next implementation step
+Validate one real dedicated gateway (`docs/OPENCLAW-SETUP.md`, then the opt-in `openclaw-live` test), then build and run
+the e2e suite on Windows 11. See `docs/ROADMAP.md`.

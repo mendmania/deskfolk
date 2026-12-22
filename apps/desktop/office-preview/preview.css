@@ -1,0 +1,13 @@
+@import '@fontsource-variable/pixelify-sans/index.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+
+.pv-app { display: flex; flex-direction: column; height: 100%; background: #efede6; color: #2b2d36; }
+.pv-app.pv-dark { background: #1f2128; color: #e9e6dc; }
+.pv-scene { flex: 1; min-height: 0; padding: 12px; }
+.pv-bare .pv-scene { padding: 0; }
+.pv-controls { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 12px; font-size: 12px; border-top: 1px solid rgba(43, 45, 54, 0.2); align-items: center; }
+.pv-controls label { display: inline-flex; gap: 4px; align-items: center; }
+.pv-controls select, .pv-controls button, .pv-controls input { font: inherit; }
+.pv-log { margin-left: auto; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.pv-sheet { padding: 16px; background: #c9d3c4; min-height: 100%; box-sizing: border-box; }
+.pv-sheet canvas { image-rendering: pixelated; display: block; }

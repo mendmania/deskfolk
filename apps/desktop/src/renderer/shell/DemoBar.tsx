@@ -1,0 +1,33 @@
+import { FastForward, FlaskConical } from 'lucide-react';
+import { formatLongDate, formatTime } from '../lib/format';
+import { useLocale, useT } from '../lib/i18n';
+import { useAction } from '../lib/query';
+
+/**
+ * Always visible in the demo office so nobody mistakes sample data for real
+ * work. The demo clock is simulated: it moves only when asked, and the
+ * computer's own clock is never touched.
+ */
+export function DemoBar() {
+  const t = useT();
+  const { language, timeZone, now } = useLocale();
+  const { run, busy } = useAction();
+  const advance = (hours: number) => run('demo.advanceClock', { hours });
+  return (
+    <div className="drag flex h-7 shrink-0 items-center gap-3 border-b border-attention/40 bg-attention-soft pr-3 pl-20 text-xs text-ink">
+      <FlaskConical className="size-3.5 text-attention" aria-hidden />
+      <span className="font-semibold">{t('Demo office')}</span>
+      <span className="text-muted">{t('Fictional data. Nothing is sent anywhere.')}</span>
+      <span className="ml-auto">
+        {t('Demo clock')}: {formatLongDate(now, language, timeZone)}, {formatTime(now, language, timeZone)}
+      </span>
+      <button type="button" disabled={busy !== null} onClick={() => advance(24)} className="no-drag inline-flex items-center gap-1 font-semibold text-attention underline-offset-2 hover:underline">
+        <FastForward className="size-3" aria-hidden />
+        {t('Next day')}
+      </button>
+      <button type="button" disabled={busy !== null} onClick={() => advance(48)} className="no-drag font-semibold text-attention underline-offset-2 hover:underline">
+        {t('+2 days')}
+      </button>
+    </div>
+  );
+}

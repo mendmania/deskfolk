@@ -1,0 +1,575 @@
+/**
+ * Shared vocabulary between the trusted core and the renderer.
+ * Pure data types only: nothing here may import Node, Electron or React.
+ */
+
+export const CASE_STATUSES = [
+  'new',
+  'in_progress',
+  'waiting_for_information',
+  'blocked',
+  'awaiting_review',
+  'approved_for_copy',
+  'waiting_for_customer',
+  'follow_up_due',
+  'completed',
+  'cancelled',
+] as const;
+export type CaseStatus = (typeof CASE_STATUSES)[number];
+
+export const RUN_STATUSES = [
+  'queued',
+  'running',
+  'waiting_for_input',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'interrupted',
+] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+
+export const WORKFLOW_KINDS = [
+  'quote-reply',
+  'order-status-reply',
+  'general-reply',
+  'meeting-notes',
+  'document-summary',
+  'client-briefing',
+  'personal-task',
+] as const;
+export type WorkflowKind = (typeof WORKFLOW_KINDS)[number];
+
+export const ASSISTANT_IDS = [
+  'chief-of-staff',
+  'research',
+  'communication',
+  'operations',
+  'quality',
+  'scheduling',
+] as const;
+export type AssistantId = (typeof ASSISTANT_IDS)[number];
+
+export const ROOM_IDS = ['intake', 'research', 'writing', 'review', 'followup', 'operations'] as const;
+export type RoomId = (typeof ROOM_IDS)[number];
+
+export type Priority = 'low' | 'normal' | 'high';
+export type Language = 'en' | 'sq';
+
+export const DOCUMENT_CATEGORIES = [
+  'price-list',
+  'stock-list',
+  'order-list',
+  'shipping-rates',
+  'policy',
+  'template',
+  'correspondence',
+  'other',
+] as const;
+export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
+
+export type DocumentScope = 'organization' | 'client' | 'case';
+export type FileType = 'csv' | 'xlsx' | 'pdf' | 'txt' | 'md';
+
+export interface Client {
+  id: string;
+  name: string;
+  preferredLanguage: Language | null;
+  communicationNotes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Contact {
+  id: string;
+  clientId: string;
+  name: string;
+  email: string | null;
+  role: string | null;
+  isPrimary: boolean;
+}
+
+export interface CaseSummary {
+  id: string;
+  clientId: string | null;
+  clientName: string | null;
+  title: string;
+  objective: string;
+  workflow: WorkflowKind;
+  status: CaseStatus;
+  priority: Priority;
+  dueAt: string | null;
+  assistantId: AssistantId;
+  nextAction: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Message {
+  id: string;
+  caseId: string;
+  direction: 'inbound' | 'outbound';
+  senderName: string | null;
+  senderEmail: string | null;
+  subject: string | null;
+  body: string;
+  language: Language | null;
+  at: string;
+  /** Outbound only: set by the employee's manual confirmation, never by copying or approving. */
+  sentConfirmedAt: string | null;
+  draftVersionId: string | null;
+}
+
+export type FactStatus = 'verified' | 'computed' | 'stated' | 'missing' | 'conflict';
+
+export interface EvidenceRef {
+  id: string;
+  factId: string;
+  /** Set when the evidence is a row or passage of an imported source. */
+  versionId: string | null;
+  documentId: string | null;
+  /** Set when the evidence is the client's own message. */
+  messageId: string | null;
+  /** Whether the cited source version is still the current one. */
+  isCurrentVersion: boolean;
+  filename: string;
+  sheet: string | null;
+  rowNo: number | null;
+  columnName: string | null;
+  locator: string | null;
+  quote: string;
+}
+
+export interface Fact {
+  id: string;
+  caseId: string;
+  key: string;
+  label: string;
+  display: string;
+  /** Canonical machine value: integer minor units for money, integer for counts, ISO date, or text. */
+  raw: string | null;
+  unit: 'money' | 'count' | 'date' | 'text';
+  currency: string | null;
+  status: FactStatus;
+  detail: string | null;
+  evidence: EvidenceRef[];
+}
+
+export interface ConflictOption {
+  display: string;
+  raw: string;
+  versionId: string;
+  documentId: string;
+  filename: string;
+  sheet: string | null;
+  rowNo: number;
+  columnName: string;
+}
+
+export interface Conflict {
+  id: string;
+  caseId: string;
+  key: string;
+  label: string;
+  options: ConflictOption[];
+  status: 'open' | 'resolved';
+  chosenIndex: number | null;
+  note: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export type WarningSeverity = 'block' | 'warn';
+
+export interface DraftWarning {
+  /** Stable across languages; what an employee's "I checked this" refers to. */
+  key: string;
+  code:
+    | 'unresolved-conflict'
+    | 'unsupported-amount'
+    | 'unsupported-number'
+    | 'unsupported-date'
+    | 'unsupported-promise'
+    | 'foreign-identifier'
+    | 'other-client'
+    | 'wrong-recipient'
+    | 'missing-information'
+    | 'stale-source';
+  severity: WarningSeverity;
+  message: string;
+  excerpt: string | null;
+}
+
+export interface DraftVersion {
+  id: string;
+  caseId: string;
+  versionNo: number;
+  subject: string;
+  body: string;
+  language: Language;
+  author: 'assistant' | 'employee';
+  note: string | null;
+  runId: string | null;
+  warnings: DraftWarning[];
+  isCurrent: boolean;
+  createdAt: string;
+}
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'invalidated' | 'expired' | 'cancelled';
+
+export interface Approval {
+  id: string;
+  caseId: string;
+  caseTitle: string;
+  clientName: string | null;
+  actionType: 'copy-draft';
+  draftVersionId: string;
+  fingerprint: string;
+  status: ApprovalStatus;
+  invalidationReason: string | null;
+  acknowledged: string[];
+  createdAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+  snoozedUntil: string | null;
+  policyVersion: string;
+  note: string | null;
+}
+
+export type TaskStatus = 'proposed' | 'open' | 'done' | 'cancelled';
+
+export interface Task {
+  id: string;
+  caseId: string | null;
+  caseTitle: string | null;
+  title: string;
+  detail: string | null;
+  status: TaskStatus;
+  dueAt: string | null;
+  dueNote: string | null;
+  assignee: string | null;
+  origin: 'assistant' | 'employee';
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface Run {
+  id: string;
+  caseId: string | null;
+  kind: string;
+  assistantId: AssistantId;
+  status: RunStatus;
+  step: string | null;
+  attempt: number;
+  maxAttempts: number;
+  queuedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+  runtimeName: string | null;
+}
+
+export type ReminderStatus = 'scheduled' | 'due' | 'done' | 'cancelled';
+export type ReminderKind = 'follow-up' | 'reminder' | 'commitment';
+
+export interface LocalIntent {
+  /** Wall-clock time the employee meant, e.g. 2026-12-23T09:15. */
+  local: string;
+  timeZone: string;
+  /** Human rule the time was derived from, kept so it can be re-evaluated if settings change. */
+  rule: string | null;
+}
+
+export interface Recurrence {
+  every: 'day' | 'weekday' | 'week' | 'month';
+  /** ISO weekday 1-7 for weekly rules. */
+  weekday?: number;
+  localTime: string;
+}
+
+export interface Reminder {
+  id: string;
+  caseId: string | null;
+  caseTitle: string | null;
+  clientId: string | null;
+  clientName: string | null;
+  kind: ReminderKind;
+  title: string;
+  dueAt: string;
+  localIntent: LocalIntent;
+  recurrence: Recurrence | null;
+  status: ReminderStatus;
+  firedAt: string | null;
+  createdAt: string;
+  cancelReason: string | null;
+}
+
+export type MemoryScope = 'employee' | 'client' | 'case' | 'organization';
+export type MemoryState = 'proposed' | 'confirmed' | 'dismissed';
+
+export interface MemoryFact {
+  id: string;
+  scope: MemoryScope;
+  clientId: string | null;
+  clientName: string | null;
+  caseId: string | null;
+  category: string;
+  value: string;
+  sourceKind: 'message' | 'document' | 'employee' | 'profile';
+  sourceLabel: string | null;
+  sourceQuote: string | null;
+  sourceCaseId: string | null;
+  state: MemoryState;
+  sensitivity: 'normal' | 'sensitive';
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryUse {
+  caseId: string;
+  caseTitle: string;
+  usedAt: string;
+  purpose: string;
+}
+
+export interface DocumentVersion {
+  id: string;
+  documentId: string;
+  versionNo: number;
+  filename: string;
+  fileType: FileType;
+  sha256: string;
+  sizeBytes: number;
+  importedAt: string;
+  effectiveDate: string | null;
+  extractionStatus: 'ok' | 'partial' | 'failed';
+  extractionNote: string | null;
+  warnings: string[];
+  isCurrent: boolean;
+  rowCount: number;
+  chunkCount: number;
+}
+
+export interface DocumentSummary {
+  id: string;
+  title: string;
+  category: DocumentCategory;
+  scope: DocumentScope;
+  clientId: string | null;
+  clientName: string | null;
+  caseId: string | null;
+  status: 'active' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+  current: DocumentVersion;
+  versionCount: number;
+}
+
+export interface DocumentRow {
+  sheet: string | null;
+  rowNo: number;
+  cells: Record<string, string>;
+}
+
+export interface DocumentChunk {
+  ordinal: number;
+  locator: string;
+  text: string;
+}
+
+export interface DocumentContent {
+  version: DocumentVersion;
+  title: string;
+  columns: string[];
+  rows: DocumentRow[];
+  chunks: DocumentChunk[];
+  totalRows: number;
+}
+
+export interface ActivityEvent {
+  id: number;
+  at: string;
+  caseId: string | null;
+  caseTitle: string | null;
+  clientId: string | null;
+  actor: 'employee' | 'system' | AssistantId;
+  kind: string;
+  summary: string;
+}
+
+export interface TaskProposal {
+  title: string;
+  assignee: string | null;
+  dueAt: string | null;
+  dueNote: string | null;
+  ambiguous: boolean;
+}
+
+export interface AssistantView {
+  id: AssistantId;
+  room: RoomId;
+  paused: boolean;
+  activity: 'idle' | 'working' | 'waiting' | 'error' | 'paused';
+  step: string | null;
+  activeRun: Run | null;
+  activeCaseTitle: string | null;
+  recentRuns: Run[];
+  completedToday: number;
+}
+
+export interface RoomSignal {
+  room: RoomId;
+  /** Count of items that need the employee in this room right now. */
+  attention: number;
+  label: string | null;
+}
+
+export interface BriefingItem {
+  kind: 'overdue' | 'due-today' | 'review' | 'conflict' | 'blocked' | 'waiting' | 'follow-up' | 'task' | 'unfinished';
+  priority: 'high' | 'normal';
+  title: string;
+  detail: string | null;
+  caseId: string | null;
+  reminderId: string | null;
+  taskId: string | null;
+}
+
+export interface Briefing {
+  forDate: string;
+  generatedAt: string;
+  greetingName: string;
+  partOfDay: 'morning' | 'afternoon' | 'evening';
+  /** Deterministic sentences built from persisted work only. */
+  headline: string[];
+  sections: { id: 'high' | 'review' | 'followups' | 'tasks' | 'waiting'; items: BriefingItem[] }[];
+  suggestedNext: BriefingItem | null;
+  total: number;
+}
+
+export interface Automation {
+  id: string;
+  kind: 'morning-briefing' | 'overdue-followups' | 'weekly-summary' | 'stale-sources';
+  enabled: boolean;
+  localTime: string;
+  weekday: number | null;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastStatus: 'ok' | 'failed' | null;
+  lastSummary: string | null;
+  lastError: string | null;
+  history: { at: string; status: 'ok' | 'failed'; summary: string | null; error: string | null }[];
+}
+
+export interface SearchHit {
+  kind: 'case' | 'client' | 'document' | 'memory' | 'message' | 'task';
+  refId: string;
+  title: string;
+  snippet: string;
+  caseId: string | null;
+  clientId: string | null;
+}
+
+export interface RuntimeHealthCheck {
+  id: string;
+  label: string;
+  status: 'pass' | 'fail' | 'unknown' | 'info';
+  detail: string;
+  /** Whether this was technically verified by the app, or is a policy only IT can confirm. */
+  basis: 'verified' | 'needs-it-confirmation';
+  action: string | null;
+}
+
+export interface RuntimeStatus {
+  runtime: 'demo' | 'openclaw';
+  ready: boolean;
+  model: string | null;
+  inferenceLocation: 'this-computer' | 'remote-provider' | 'none' | 'unknown';
+  summary: string;
+  checks: RuntimeHealthCheck[];
+  checkedAt: string;
+}
+
+export interface UsageSummary {
+  today: { requests: number; inputTokens: number; outputTokens: number };
+  month: { requests: number; inputTokens: number; outputTokens: number };
+  dailyLimit: number;
+  failedToday: number;
+}
+
+export interface ClientBriefing {
+  clientId: string;
+  clientName: string;
+  generatedAt: string;
+  /** True when a memory this briefing relied on was changed or forgotten afterwards. */
+  stale: boolean;
+  headline: string;
+  openCases: { id: string; title: string; status: CaseStatus; nextAction: string }[];
+  lastContact: { at: string; direction: 'inbound' | 'outbound'; excerpt: string } | null;
+  commitments: { title: string; dueAt: string | null }[];
+  decisions: string[];
+  outstanding: string[];
+  memory: { category: string; value: string }[];
+}
+
+export type MailboxDraftStatus = 'creating' | 'in-mailbox' | 'uncertain' | 'gone' | 'deleted' | 'replaced' | 'sent';
+
+/** An approved reply placed in the employee's own mailbox as a draft. */
+export interface MailboxDraft {
+  id: string;
+  caseId: string;
+  approvalId: string;
+  draftVersionId: string;
+  provider: 'gmail';
+  account: string;
+  recipient: string;
+  status: MailboxDraftStatus;
+  /** True while the mailbox draft holds exactly the currently approved version. */
+  matchesApproval: boolean;
+  createdAt: string;
+  updatedAt: string;
+  checkedAt: string | null;
+}
+
+export interface CaseDetail {
+  summary: CaseSummary;
+  client: Client | null;
+  contacts: Contact[];
+  messages: Message[];
+  facts: Fact[];
+  conflicts: Conflict[];
+  drafts: DraftVersion[];
+  approvals: Approval[];
+  tasks: Task[];
+  reminders: Reminder[];
+  documents: DocumentSummary[];
+  runs: Run[];
+  timeline: ActivityEvent[];
+  memoryProposals: MemoryFact[];
+  notes: { text: string; meetingDate: string | null; summary: string | null } | null;
+  documentSummary: { title: string; summary: string; keyPoints: string[] } | null;
+  refusedSources: string[];
+  /** Whether the current draft may be copied right now (an approval matches it exactly). */
+  canCopy: boolean;
+  /** The latest mailbox draft for this case, if any. */
+  mailboxDraft: MailboxDraft | null;
+}
+
+export interface CaptureAnalysis {
+  kind: 'message' | 'notes' | 'reminder' | 'question' | 'unknown';
+  suggestedWorkflow: WorkflowKind | null;
+  title: string;
+  language: Language;
+  /** What the assistant understood, in one or two sentences. */
+  understood: string;
+  client: { id: string; name: string; matchedBy: 'email' | 'company-name' } | null;
+  /** A client named in the message that does not exist yet. Offered for creation, never auto-created. */
+  newClient: { name: string; contactName: string | null; contactEmail: string | null } | null;
+  similarClients: { id: string; name: string }[];
+  reminder: { title: string; local: string; rule: string; recurring: boolean; ambiguity: string | null } | null;
+  answer: { title: string; items: BriefingItem[] } | null;
+  /** Focused questions to ask before starting, at most two. */
+  questions: string[];
+  /** Source categories this workflow needs that are not available yet. */
+  missingSources: DocumentCategory[];
+}

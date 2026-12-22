@@ -1,0 +1,172 @@
+import type { CaseDetail } from '@deskfolk/core/contracts';
+import { BellRing, Check, Reply, RotateCw, Send, X } from 'lucide-react';
+import { useState } from 'react';
+import { formatLocal } from '../../lib/format';
+import { useLocale, useT } from '../../lib/i18n';
+import { useAction } from '../../lib/query';
+import { useUi } from '../../lib/store';
+import { Button, TextArea, TextInput } from '../../ui/controls';
+import { Dialog } from '../../ui/overlay';
+import { ApprovedActions } from './ApprovedActions';
+
+function RecordReplyDialog({ caseId, open, onClose }: { caseId: string; open: boolean; onClose: () => void }) {
+  const t = useT();
+  const { run, busy } = useAction();
+  const [text, setText] = useState('');
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('Record the client’s reply')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!text.trim()}
+            busy={busy === 'cases.recordReply'}
+            onClick={async () => {
+              const ok = await run('cases.recordReply', { id: caseId, text }, t('Reply recorded. The follow-up reminder was cancelled.'));
+              if (ok !== undefined) {
+                setText('');
+                onClose();
+              }
+            }}
+          >
+            {t('Record reply')}
+          </Button>
+        </>
+      }
+    >
+      <p className="mb-2 text-muted">{t('Deskfolk is not connected to your mailbox, so it cannot see replies. Paste what the client wrote.')}</p>
+      <TextArea data-autofocus value={text} onChange={(event) => setText(event.target.value)} rows={10} aria-label={t('Client reply')} placeholder={t('Paste the reply here')} />
+    </Dialog>
+  );
+}
+
+/**
+ * The one place a decision on a case is taken. What it offers follows the
+ * case status exactly, so approving, copying and "I sent it" can never be
+ * confused with one another.
+ */
+export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetail; dirty: boolean; acknowledged: string[] }) {
+  const t = useT();
+  const { language } = useLocale();
+  const { run, busy } = useAction();
+  const followUpDays = useUi((state) => state.app?.profile.preferences.followUpBusinessDays ?? 2);
+  const [followUp, setFollowUp] = useState(true);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+  const { summary } = detail;
+  const caseId = summary.id;
+  const pending = detail.approvals.find((a) => a.status === 'pending');
+  const current = detail.drafts.find((d) => d.isCurrent);
+  const working = detail.runs.some((r) => r.status === 'running' || r.status === 'queued');
+  const openConflicts = detail.conflicts.some((c) => c.status === 'open');
+  const unchecked = (current?.warnings ?? []).filter((w) => w.severity === 'block' && w.code !== 'unresolved-conflict' && !acknowledged.includes(w.key));
+  const followUpReminder = detail.reminders.find((r) => r.kind === 'follow-up' && (r.status === 'scheduled' || r.status === 'due'));
+
+  let content: React.ReactNode = null;
+  let hint: string | null = null;
+
+  if (summary.status === 'completed' || summary.status === 'cancelled') {
+    content = (
+      <Button icon={<RotateCw />} onClick={() => run('cases.setStatus', { id: caseId, status: 'in_progress' })}>
+        {t('Reopen case')}
+      </Button>
+    );
+  } else if (working) {
+    hint = t('Your assistants are working on this case.');
+  } else if (openConflicts) {
+    hint = t('Decide which value applies above. Until then nothing can be approved.');
+  } else if (pending && current) {
+    hint = dirty ? t('Save or discard your changes before approving.') : unchecked.length > 0 ? t('Tick the points you have checked yourself to approve.') : t('Approving covers exactly this version. Any later change needs a new approval.');
+    content = rejecting ? (
+      <>
+        <TextInput data-autofocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t('What should change? (optional)')} aria-label={t('Reason')} className="h-9 w-72" />
+        <Button variant="danger" busy={busy === 'approvals.reject'} onClick={async () => { await run('approvals.reject', { id: pending.id, note: reason || null }); setRejecting(false); }}>
+          {t('Reject draft')}
+        </Button>
+        <Button variant="ghost" onClick={() => setRejecting(false)}>
+          {t('Cancel')}
+        </Button>
+      </>
+    ) : (
+      <>
+        <Button
+          variant="primary"
+          icon={<Check />}
+          disabled={dirty || unchecked.length > 0}
+          busy={busy === 'approvals.approve'}
+          onClick={() => run('approvals.approve', { id: pending.id, acknowledged }, t('Approved. Nothing has been sent.'))}
+        >
+          {t('Approve this version')}
+        </Button>
+        <Button icon={<X />} onClick={() => setRejecting(true)}>
+          {t('Reject')}
+        </Button>
+        <Button variant="ghost" onClick={() => run('approvals.snooze', { id: pending.id, hours: 3 }, t('Snoozed for 3 hours'))}>
+          {t('Snooze')}
+        </Button>
+      </>
+    );
+  } else if (summary.status === 'approved_for_copy') {
+    content = <ApprovedActions detail={detail} followUp={followUp} onFollowUpChange={setFollowUp} followUpDays={followUpDays} />;
+  } else if (summary.status === 'waiting_for_customer' || summary.status === 'follow_up_due') {
+    hint =
+      summary.status === 'follow_up_due'
+        ? t('No reply has been recorded since you sent it.')
+        : followUpReminder
+          ? t('Follow-up reminder: {when}', { when: formatLocal(followUpReminder.localIntent.local, language) })
+          : t('No follow-up is scheduled.');
+    content = (
+      <>
+        <Button variant={summary.status === 'follow_up_due' ? 'secondary' : 'primary'} icon={<Reply />} onClick={() => setReplyOpen(true)}>
+          {t('Record client reply')}
+        </Button>
+        {summary.status === 'follow_up_due' ? (
+          <>
+            <Button variant="primary" icon={<Send />} onClick={() => run('cases.prepareReply', { id: caseId, mode: 'nudge' })}>
+              {t('Prepare a follow-up')}
+            </Button>
+            {followUpReminder ? (
+              <Button variant="ghost" icon={<BellRing />} onClick={() => run('reminders.snooze', { id: followUpReminder.id, minutes: 24 * 60 }, t('Snoozed until tomorrow'))}>
+                {t('Remind me tomorrow')}
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+      </>
+    );
+  } else if (summary.workflow === 'meeting-notes' || summary.workflow === 'document-summary' || summary.workflow === 'personal-task' || summary.workflow === 'client-briefing') {
+    content = (
+      <Button icon={<Check />} onClick={() => run('cases.setStatus', { id: caseId, status: 'completed' }, t('Case completed'))}>
+        {t('Mark case as done')}
+      </Button>
+    );
+  } else {
+    const hasDraft = Boolean(current);
+    hint = summary.status === 'waiting_for_information' ? t('Something the client asked for is not in your sources yet.') : null;
+    content = (
+      <>
+        <Button variant="primary" icon={<Send />} onClick={() => run('cases.prepareReply', { id: caseId, mode: hasDraft ? 'recompose' : 'full' })}>
+          {hasDraft ? t('Prepare a new reply') : t('Prepare reply')}
+        </Button>
+        <Button icon={<Reply />} onClick={() => setReplyOpen(true)}>
+          {t('Record client reply')}
+        </Button>
+      </>
+    );
+  }
+
+  return (
+    <div className="flex min-h-[56px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-line-strong bg-surface px-5 py-2.5">
+      {content}
+      {hint ? <p className="ml-1 min-w-[18rem] flex-1 text-sm text-muted">{hint}</p> : null}
+      <RecordReplyDialog caseId={caseId} open={replyOpen} onClose={() => setReplyOpen(false)} />
+    </div>
+  );
+}
