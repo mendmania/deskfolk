@@ -10,15 +10,29 @@ documentation. Run the check at the end before giving it to employees.
 ## One-time setup
 1. **Claude Console** (https://platform.claude.com): use a company account, not a personal one. If you can, make a
    separate workspace for Deskfolk so its spending and keys stay apart from other projects.
-2. **Set a monthly spending limit** there. Deskfolk has its own budget (below), but that is an estimate; the Console
-   limit is the one that protects the bill.
-3. **Create one API key per employee**, named after them. You can then see each person's use and switch off one key
-   without affecting anyone else. Use ordinary keys: Deskfolk refuses admin keys.
+2. **Set a monthly spending limit** on the [Spend limits](https://platform.claude.com/spending/spend-limits) page. It covers the
+   whole organization, so agree on it with other teams that use the account. Deskfolk has its own budget (below), but that is an
+   estimate; the Console limit is the one that protects the bill.
+3. **Create one API key per employee** on the [API keys](https://platform.claude.com/keys/api-keys) page, named after them. You can
+   then see each person's use and switch off one key without affecting anyone else. Use ordinary keys: Deskfolk refuses admin keys.
+   See *Choices when creating a key* below.
 4. **On the employee's computer:** *Settings → AI connection → Connection settings*, choose *Claude, with a company API
    key*, paste the key and click *Store key*. The check above it should turn green.
 
 The key is encrypted by the operating system (Keychain / DPAPI) and is never written to settings, profiles, backups,
 logs or support files. Do not put it in an employee profile; the profile format rejects it.
+
+### Choices when creating a key
+Click **Create key**. If the dialog first offers other ways to connect, click **Somewhere else**. Checked against Anthropic's
+[API key page](https://platform.claude.com/docs/en/get-api-key) on 23 December 2026.
+
+| Setting | Choose | Why |
+|---|---|---|
+| **Expires** | 30 days for a test. For daily work, a date you will remember to renew before. | It cannot be changed later. When the key expires, Deskfolk says that Claude rejected it, and you store a new one. |
+| **Linked account** | The employee's own name if they create the key themselves; otherwise a service account made for that employee (only organization admins can choose one). | A key linked to you stops working when you leave the organization. *Not linked* is the old kind, which Anthropic advises against for new uses. |
+| **Scope** | One workspace, **not Organization**. | An organization key must name a workspace in every request. Deskfolk does not do that, so such a key does not work. |
+
+The Console shows the key only once. If **Create key** is missing or disabled, ask an organization admin.
 
 ### Can an employee use their own Claude plan?
 No. Anthropic does not allow other apps to offer Claude sign-in or to send requests through Free, Pro, Max or Ultra plans
@@ -67,7 +81,8 @@ Whole price, stock or order lists are never sent. Claude gets no tools and no ac
 ## Problems the employee may see
 | Message | What to do |
 |---|---|
-| *Claude rejected the API key* | The key was removed or mistyped: create a new one. |
+| *Claude rejected the API key* | The key was removed, mistyped or has expired: create a new one. |
+| A new key does not connect, although the internet works | Check its **Scope** in the Console. If it is *Organization*, create a key for one workspace. |
 | *Your company's Claude account cannot use Opus 5.6* | Allow the model for the key's workspace, or switch off the stronger model. |
 | *Claude is refusing requests…* | Too many at once, or the Console spending limit is reached. |
 | *This month's AI budget of $20 is used up* | Raise it in the settings, or wait for the new month. |
