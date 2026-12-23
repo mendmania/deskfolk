@@ -8,7 +8,7 @@ The office can be used as an animated pixel-art building or as a plain, keyboard
 same work.
 
 > **Status:** working pilot build. The B2B sales scenario runs end to end in the real app and is covered by automated
-> tests. Not production-ready: no signed installer, no real AI model tested, no Windows test run yet. See
+> tests. Not production-ready: no signed installer, only small trials with a real AI model, no Windows test run yet. See
 > [STATUS.md](STATUS.md).
 
 ## Set it up with an AI assistant
@@ -38,6 +38,9 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 
 ## What it does
 
+- **From message to reply in three clicks.** Paste a client's message on the first screen, or copy it in any program and press
+  Control+Option+R (Ctrl+Alt+R on Windows). *Prepare the reply*, *Approve and copy*, send it yourself, *I sent it*. The keys read the
+  clipboard only when they are pressed, and nothing starts before the first click.
 - **Cases, not chats.** Each request becomes a case with its messages, evidence, drafts, approvals, tasks, reminders and
   a timeline.
 - **Evidence for every number.** Prices, stock and order status are looked up by exact key in files you chose, and every
@@ -133,16 +136,17 @@ To update an existing clone later, run `git pull`, then `pnpm install` again in 
 Europe/Belgrade, and the built-in demo assistant. The amber bar at the top marks it; "Next day" moves the demo clock
 (the computer's clock is never changed). Demo data lives in its own folder, separate from real work.
 
-`pnpm dev` opens the normal (live) office. On first launch it asks for a profile file and an AI connection.
+`pnpm dev` opens the normal (live) office. On first launch, three short pages ask who you are (or for a profile file), who writes your
+replies, and in which files you look things up. Everything on them can be left for later.
 
 ### Try the sales scenario (two minutes)
 
-1. `pnpm demo`, pick **Arta Demo** on the welcome screen, click through, then **Try the sample request**.
-2. Choose **Sales inquiry (Lisi Studio)** → **Start**. On the case, under *Sources for this case*, add `prices.csv` and
-   `stock.csv` from *Sample files*.
+1. `pnpm demo`. On the welcome screen choose **Arta Demo** under *Or be one of the sample colleagues*, then **Continue** twice,
+   **Use the sample lists** and **Go to my office**.
+2. Click **Sales inquiry (Lisi Studio)** next to the message box. The message appears in it; click **Prepare the reply**.
 3. Read the draft; click any `prices.csv, row 2` link to see the exact cell.
-4. Add `prices-conflict.csv` — the case blocks until you choose a price.
-5. Approve, **Copy approved reply**, **I sent it**. A follow-up appears for Wednesday 09:15.
+4. Under *Sources for this case*, add `prices-conflict.csv` from *Sample files*: the case blocks until you choose a price.
+5. **Approve and copy**, then **I sent it**. A follow-up appears for Wednesday 09:15.
 6. **Record client reply** and paste `fixtures/sales/reply.txt`: the follow-up is cancelled, shipping cost is flagged as
    missing, and "preferred currency: EUR" waits for your confirmation.
 
@@ -205,7 +209,7 @@ docs/                    product, architecture, deployment, security and employe
   module to rebuild). It is stable in the Electron runtime the app ships with.
 - **Blank window after a build change**: run `pnpm build` again; `pnpm test:e2e` always rebuilds first.
 - **Reset the demo**: quit the app and delete the `demo-workspace` folder inside the app data folder
-  (Settings → Diagnostics → Open data folder shows it).
+  (Settings → Diagnostics and support → Open data folder shows it).
 - **"Claude is not connected yet"** in live mode: see [docs/CLAUDE-SETUP.md](docs/CLAUDE-SETUP.md), or
   [docs/CLAUDE-APP-SETUP.md](docs/CLAUDE-APP-SETUP.md) to use your own Claude app.
 - **"The AI gateway is not running"** in live mode: see [docs/OPENCLAW-SETUP.md](docs/OPENCLAW-SETUP.md).

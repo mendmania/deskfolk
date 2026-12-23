@@ -10,9 +10,10 @@ import { useUi, type Screen } from '../lib/store';
 import { OfficeScene } from '../office';
 import type { OfficeSceneState } from '../office/types';
 import { Button } from '../ui/controls';
-import { Empty, ErrorNote, Loading } from '../ui/feedback';
+import { ErrorNote, Loading } from '../ui/feedback';
 import { SetupStrip } from './Setup';
 import { ClaudeWaiting } from './shared/ClaudeApp';
+import { MessageBox } from './shared/Composer';
 import { ExampleOffer } from './shared/Example';
 import { AssistantRow } from './shared/AssistantRow';
 import { greetingOf, headlineOf } from '../lib/briefing-text';
@@ -165,10 +166,11 @@ export function OfficeHome() {
           <div className="scroll-area min-h-0 flex-1 px-4 py-4">
             <h1 className="text-xl font-semibold">{greetingOf(t, briefing.data)}</h1>
             <p className="mt-1 mb-4 leading-relaxed text-muted">{headlineOf(t, briefing.data, snapshot.data.waitingForClaude).join(' ')}</p>
+            <MessageBox />
             <ClaudeWaiting n={snapshot.data.waitingForClaude} />
             <SetupStrip />
             {briefing.data.total === 0 && briefing.data.sections.every((s) => s.items.length === 0) ? (
-              snapshot.data.waitingForClaude > 0 ? null : <Empty title={t('A clear desk')} action={<ExampleOffer />}>{t('Paste a client message in the box above and your assistants will prepare a reply for you to review.')}</Empty>
+              snapshot.data.waitingForClaude > 0 ? null : <ExampleOffer />
             ) : (
               <BriefingSections briefing={briefing.data} />
             )}

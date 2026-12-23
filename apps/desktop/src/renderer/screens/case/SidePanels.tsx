@@ -2,7 +2,7 @@ import type { CaseDetail } from '@deskfolk/core/contracts';
 import { BellRing, Check, FilePlus2, FileSpreadsheet, FlaskConical, Trash2, X } from 'lucide-react';
 import { formatDateTime, formatLocal } from '../../lib/format';
 import { useLocale, useT } from '../../lib/i18n';
-import { actorLabel, categoryLabel } from '../../lib/labels';
+import { actorLabel, categoryLabel, filesAdded } from '../../lib/labels';
 import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, IconButton } from '../../ui/controls';
@@ -99,7 +99,7 @@ export function SourcesPanel({ detail }: { detail: CaseDetail }) {
     const result = await run('host.importDocuments', { scope: 'case', caseId, clientId: detail.summary.clientId });
     if (!result || result.cancelled) return;
     for (const rejected of result.rejected) toast('error', `${rejected.filename}: ${rejected.reason}`);
-    if (result.imported.length > 0) toast('ok', t('{n} source(s) added to this case', { n: result.imported.length }));
+    if (result.imported.length > 0) toast('ok', filesAdded(t, result.imported.length));
   };
   const samples = detail.summary.workflow === 'order-status-reply' ? (['orders.csv'] as const) : (['prices.csv', 'stock.csv', 'prices-conflict.csv'] as const);
   const attached = new Set(detail.documents.map((d) => d.title));

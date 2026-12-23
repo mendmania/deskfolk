@@ -38,9 +38,12 @@ table and its schemas are `contracts/api.ts`, shared with the interface for type
 
 ## Data flow of a quote
 
-1. `capture.analyze` → `IntakeService` asks the runtime to *understand* the message (structured JSON, validated).
-   The client is identified by exact e-mail, then exact company name; look-alikes are only suggested.
-2. `capture.start` opens a case, stores the inbound message and enqueues `prepare-reply` (idempotency key).
+1. The box on the first screen: `capture.glance` says whose message it is while it is still being written (no AI, nothing stored). The
+   client is identified by exact e-mail, then exact company name; look-alikes are only suggested. `capture.reply` (`PastedMessages`) finds the
+   case it is in already, asks which open case it belongs to, or opens a new one unread and enqueues its first work. The window *New work* goes
+   through `capture.analyze` and `capture.start` instead, where the employee chooses what should happen.
+2. The case opens at once; `understand` lets the runtime read the message (structured JSON, validated), then `prepare-reply` follows (idempotency
+   keys).
 3. `RunQueue` (durable rows in `runs`) starts the handler:
    - **Chief of staff** — understanding (model).
    - **Research** — `ResearchService` reads in-scope sources (`DocumentService.sourcesForCase`, policy-checked),

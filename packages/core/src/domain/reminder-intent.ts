@@ -2,7 +2,6 @@ import {
   addBusinessDays,
   addDays,
   clampToWorkingHours,
-  localString,
   parseTime,
   resolveRelativeDate,
   toLocal,
@@ -14,7 +13,8 @@ import { english, type Tr } from '../i18n/index.ts';
 export interface ReminderIntent {
   title: string;
   local: LocalDateTime;
-  rule: string;
+  /** How the day was counted. Null when the employee simply named it. */
+  rule: string | null;
   recurrence: { every: 'day' | 'weekday' | 'week' | 'month'; weekday?: number; localTime: string } | null;
   /** Set when the phrase could mean more than one moment. */
   ambiguity: string | null;
@@ -52,7 +52,7 @@ export function parseReminderIntent(text: string, now: Date, calendar: WorkCalen
   }
 
   let date: Pick<LocalDateTime, 'year' | 'month' | 'day'> | null = null;
-  let rule = '';
+  let rule: string | null = null;
   let ambiguity: string | null = null;
 
   const business = /\b(?:in|after)\s+(\d+|one|two|three|four|five|six|seven|ten)\s+(?:business|working)\s+days?\b/.exec(lower);
@@ -73,7 +73,6 @@ export function parseReminderIntent(text: string, now: Date, calendar: WorkCalen
     if (resolved.date) {
       const [y, m, d] = resolved.date.split('-').map(Number);
       date = { year: y ?? today.year, month: m ?? today.month, day: d ?? today.day };
-      rule = resolved.date;
       ambiguity = resolved.ambiguous
         ? tr('"{phrase}" could mean {first} or {second}.', { phrase: text.trim(), first: resolved.alternatives[0] ?? '', second: resolved.date })
         : null;
@@ -96,7 +95,7 @@ export function parseReminderIntent(text: string, now: Date, calendar: WorkCalen
   return {
     title: title ? title.charAt(0).toUpperCase() + title.slice(1) : tr('Reminder'),
     local,
-    rule: timeMatch ? tr('{rule} at {time} ({when})', { rule, time: localTime, when: localString(local) }) : `${rule} (${localString(local)})`,
+    rule: rule && timeMatch ? tr('{rule} at {time}', { rule, time: localTime }) : rule,
     recurrence,
     ambiguity,
   };

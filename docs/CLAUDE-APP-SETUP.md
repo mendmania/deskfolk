@@ -10,7 +10,7 @@ Deskfolk for work. Anthropic does not allow other apps to use a personal plan's 
 
 ## Set it up
 1. Install the Claude desktop app and sign in. Check that it is up to date.
-2. In Deskfolk: *Settings → AI connection → Use my Claude app*, then **Add to Claude**. The Claude app opens and asks whether to install
+2. In Deskfolk: on the second welcome page, or later under *Settings → AI connection → Use my Claude app*, click **Add to Claude**. The Claude app opens and asks whether to install
    Deskfolk. Click **Install**, and switch it on if it is off.
    - Nothing opened? Click *Show the file* and install it in the Claude app under *Settings → Desktop app → Manage
      (next to Extensions) → Advanced settings → Install Extension…*. In a Team or Enterprise plan the owner can block extensions; ask them.
@@ -24,8 +24,9 @@ Deskfolk for work. Anthropic does not allow other apps to use a personal plan's 
 
 ## Every day
 **Start in Deskfolk:**
-1. Start work in Deskfolk as usual. The case says *Ask Claude to prepare this*.
-2. Click **Open Claude**. A new chat opens with *Prepare my Deskfolk replies.* already written. Press Enter.
+1. Paste the client's message on the first screen and click **Prepare with Claude**. The case opens in Deskfolk, and the Claude app opens a new
+   chat with *Prepare my Deskfolk replies.* already written. Press Enter there.
+2. For work that is still waiting, the case and the first screen say *Ask Claude to prepare this*: click **Open Claude** and press Enter.
 3. The first time, Claude asks whether it may use the Deskfolk tools. Allow them; none of them can approve or send anything.
 4. Claude works through everything that is waiting. Read, approve and send the replies in Deskfolk.
 

@@ -1,12 +1,10 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { sq as SQ } from '../apps/desktop/src/renderer/locales/sq';
 import { AddOn } from '../packages/core/test/claude-addon.ts';
 import { GOOD_REPLY, INQUIRY, parseWork } from '../packages/core/test/pretend-claude-app.ts';
-import { FIXTURES, ROOT, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, ROOT, finishOnboarding, freshDataDir, launch, messageBox, nextOpenDialog, shot, sq } from './app';
 
 const ADD_ON = join(ROOT, 'apps/desktop/src/claude-addon/server.mjs');
-const sq = (text: string) => SQ[text] ?? `missing: ${text}`;
 
 /** The real Claude app of whoever runs these tests must never open. */
 async function catchOpening(app: ElectronApplication): Promise<() => Promise<string[]>> {
@@ -38,8 +36,8 @@ test('an employee tries the example in their own empty office, and removes it ag
   const dataDir = freshDataDir();
   const { app, page, errors } = await launch(dataDir, { demo: false });
   const opened = await catchOpening(app);
-  await finishOnboarding(page, 'office');
-  await expect(page.getByText('A clear desk')).toBeVisible();
+  await finishOnboarding(page);
+  await expect(messageBox(page)).toBeVisible();
   // Without an AI that could write it, the example is not offered.
   await expect(page.getByRole('button', { name: 'Try an example' })).toHaveCount(0);
 
@@ -57,10 +55,10 @@ test('an employee tries the example in their own empty office, and removes it ag
   await expect.poll(async () => (await opened()).at(-1)).toContain('q=Prepare%20my%20Deskfolk%20replies.');
 
   expect(await answer(claude, GOOD_REPLY)).toContain('1 reply is ready in Deskfolk');
-  await expect(drawer.getByRole('button', { name: 'Approve this version' })).toBeEnabled();
+  await expect(drawer.getByRole('button', { name: 'Approve and copy' })).toBeEnabled();
   await expect(drawer.getByLabel('Message')).toHaveValue(/EUR 920\.00/);
   await shot(page, 'example-reply');
-  await drawer.getByRole('button', { name: 'Approve this version' }).click();
+  await drawer.getByRole('button', { name: 'Approve and copy' }).click();
   await expect(drawer.getByText('Now you would send it yourself')).toBeVisible();
   await shot(page, 'example-send');
   await drawer.getByRole('button', { name: 'I sent it' }).click();
@@ -69,7 +67,6 @@ test('an employee tries the example in their own empty office, and removes it ag
 
   await drawer.getByRole('button', { name: 'Remove the example' }).click();
   await expect(page.getByText('The example was removed.')).toBeVisible();
-  await expect(page.getByText('A clear desk')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try an example' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Main' });
   // It is offered in the other view, and among the first steps, just the same.
@@ -89,15 +86,16 @@ test('an employee tries the example in their own empty office, and removes it ag
   await app.close();
 });
 
-test('the example in Albanian, opened from the welcome screens and found again after a restart', async () => {
+test('the example in Albanian, offered on the first screen and found again after a restart', async () => {
   const dataDir = freshDataDir();
   const { app, page, errors } = await launch(dataDir, { demo: false });
   await nextOpenDialog(app, [join(FIXTURES, 'profiles/dren-operations.deskfolk.json')]);
   await page.getByRole('button', { name: 'Import my profile' }).click();
   await expect(page.getByRole('button', { name: 'Vazhdo' })).toBeVisible();
   const claude = await connectClaude(page, dataDir);
-  for (let i = 0; i < 8; i += 1) await page.getByRole('button', { name: 'Vazhdo' }).click();
-  await shot(page, 'example-welcome-sq');
+  await finishOnboarding(page, 'sq');
+  await expect(page.getByRole('button', { name: sq('Try an example') })).toBeVisible();
+  await shot(page, 'example-offer-sq');
   await page.getByRole('button', { name: sq('Try an example') }).click();
   await expect(page.getByRole('heading', { name: 'Shembull: një ofertë për Lisi Studio' })).toBeVisible();
   await expect(page.getByText(sq('Ask Claude to prepare this'))).toBeVisible();
@@ -108,7 +106,7 @@ test('the example in Albanian, opened from the welcome screens and found again a
     body: 'Përshëndetje Mira,\n\nMe EUR 18.40 për copë, 50 copë ST-14 kushtojnë EUR 920.00 pa TVSH.\n\nNë stok kemi 32 copë.\n\nPër momentin nuk mund ta konfirmoj dorëzimin e të gjitha 50 copëve deri të premten.\n\nMe respekt,\nDren',
   };
   expect(await answer(claude, reply, { ...INQUIRY, language: 'sq' })).toContain('1 reply is ready in Deskfolk');
-  await expect(page.getByRole('button', { name: sq('Approve this version') })).toBeVisible();
+  await expect(page.getByRole('button', { name: sq('Approve and copy') })).toBeVisible();
   await shot(page, 'example-reply-sq');
   claude.close();
   await app.close();

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { AddOn } from '../packages/core/test/claude-addon.ts';
 import { GOOD_REPLY, INQUIRY, parseWork } from '../packages/core/test/pretend-claude-app.ts';
-import { FIXTURES, ROOT, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, ROOT, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot, sq } from './app';
 
 const { unzipSync } = createRequire(join(ROOT, 'packages/core/package.json'))('fflate') as { unzipSync: (data: Uint8Array) => Record<string, Uint8Array> };
 
@@ -54,7 +54,7 @@ test('a message pasted into the Claude app becomes a case, and the employee says
   const dataDir = freshDataDir();
   const { app, page, errors } = await launch(dataDir);
   const opened = await catchOpening(app);
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await useClaudeApp(page, 'en');
 
   // An add-on from before this was possible still connects, and Deskfolk offers the newer one.
@@ -79,17 +79,17 @@ test('a message pasted into the Claude app becomes a case, and the employee says
   expect((await claude.call('save_work', { id: writing?.id, answer: GOOD_REPLY })).text).toContain('The person confirms it in the case, with one click.');
   await page.getByRole('radio', { name: 'Queue' }).or(page.getByRole('button', { name: 'Queue' })).first().click();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Today/ }).click();
-  await page.getByText(/ST-14/).first().click();
+  await page.getByRole('button', { name: /ST-14.*ready for review/ }).first().click();
   await expect(page.getByText('Is this message from Lisi Studio?')).toBeVisible();
   await expect(page.getByText('Say who this message is from', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Approve this version' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Approve and copy' })).toBeDisabled();
   await shot(page, 'claude-app-who');
   await page.getByText('You gave this message to Claude, which passed it on here.').scrollIntoViewIfNeeded();
   await shot(page, 'claude-app-passed-on');
   await page.getByRole('button', { name: 'Yes, Lisi Studio' }).click();
   await expect(page.getByText('Is this message from Lisi Studio?')).toBeHidden();
-  await page.getByRole('button', { name: 'Approve this version' }).click();
-  await expect(page.getByRole('button', { name: 'Copy approved reply' })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and copy' }).click();
+  await expect(page.getByRole('button', { name: 'Copy again' })).toBeVisible();
 
   // Somebody new: Deskfolk opens the case, and never adds a client by itself.
   const stranger = 'From: Besa Demo <besa@riva.example>\nCompany: Riva Atelier\nSubject: Opening hours\n\nHello,\n\nwhen are you open on Friday?\n\nBesa';
@@ -110,15 +110,16 @@ test('the wrong client is corrected before a reply can go out, in Albanian', asy
   const dataDir = freshDataDir();
   const { app, page, errors } = await launch(dataDir);
   await catchOpening(app);
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await useClaudeApp(page, 'sq');
   const claude = new AddOn(ADD_ON, { DESKFOLK_DATA_DIR: dataDir });
   const reading = parseWork((await claude.call('add_client_message', { message: WORDS_ONLY, company: 'Lisi Studio' })).text);
   const writing = parseWork((await claude.call('save_work', { id: reading?.id, answer: INQUIRY })).text);
   await claude.call('save_work', { id: writing?.id, answer: GOOD_REPLY });
-  await page.getByText(/ST-14/).first().click();
+  // Until the screen has heard of it, the assistant's own row names the case, too.
+  await page.getByRole('button', { name: /ST-14.*gati për shqyrtim/ }).click();
   await expect(page.getByText('A është ky mesazh nga Lisi Studio?')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Mirato këtë version' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: sq('Approve and copy') })).toBeDisabled();
   await shot(page, 'claude-app-who-sq');
   await page.getByRole('button', { name: 'Jo, nga dikush tjetër' }).click();
   await page.getByLabel('Emri i klientit të ri').fill('Riva Atelier');
@@ -140,7 +141,7 @@ test('replies are written by the employee\u2019s own Claude app, and only they a
   const first = await launch(dataDir);
   const { page } = first;
   const opened = await catchOpening(first.app);
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Settings/ }).click();
   await page.getByText('Connection settings (normally set by IT)').click();
@@ -159,6 +160,8 @@ test('replies are written by the employee\u2019s own Claude app, and only they a
   // Nothing has read the message, so Deskfolk does not pretend to know what it is about.
   await page.getByRole('button', { name: /Paste a message/ }).click();
   await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
+  await expect(page.getByRole('button', { name: 'Prepare with Claude' })).toBeVisible();
+  await page.getByRole('button', { name: 'Something else…' }).click();
   await expect(page.getByLabel('What should happen').locator('option:checked')).toHaveText('Claude decides when it reads the message');
   await shot(page, 'claude-app-new-work');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -189,15 +192,15 @@ test('replies are written by the employee\u2019s own Claude app, and only they a
   expect((await claude.call('save_work', { id: writing?.id, answer: GOOD_REPLY })).text).toContain('1 reply is ready in Deskfolk');
   await expect(second.page.getByText('1 case is waiting for Claude')).toBeHidden();
 
-  await second.page.getByText(/ST-14/).first().click();
+  await second.page.getByRole('button', { name: /ST-14.*ready for review/ }).first().click();
   const ready = second.page;
   await expect(ready.getByLabel('Message')).toHaveValue(GOOD_REPLY.body);
   await shot(second.page, 'claude-app-ready');
   await ready.getByRole('button', { name: 'Shorten' }).click();
   await expect(ready.getByText('Ask Claude to prepare this')).toBeVisible();
   await ready.getByRole('button', { name: 'Stop waiting' }).click();
-  await ready.getByRole('button', { name: 'Approve this version' }).click();
-  await expect(ready.getByRole('button', { name: 'Copy approved reply' })).toBeVisible();
+  await ready.getByRole('button', { name: 'Approve and copy' }).click();
+  await expect(ready.getByRole('button', { name: 'Copy again' })).toBeVisible();
   expect([...first.errors, ...second.errors]).toEqual([]);
   await second.app.close();
   claude.close();
@@ -206,8 +209,8 @@ test('replies are written by the employee\u2019s own Claude app, and only they a
 test('a new employee without a key connects their own Claude app, in Albanian', async () => {
   const dataDir = freshDataDir();
   const { app, page, errors } = await launch(dataDir, { demo: false });
-  await catchOpening(app);
-  await finishOnboarding(page, 'office');
+  const opened = await catchOpening(app);
+  await finishOnboarding(page);
   await page.evaluate(async () => {
     const state = await window.deskfolk.invoke('app.state', {});
     if (!state.ok) throw new Error('no state');
@@ -229,9 +232,10 @@ test('a new employee without a key connects their own Claude app, in Albanian', 
 
   await page.keyboard.press('ControlOrMeta+n');
   await page.getByRole('dialog').getByRole('textbox').first().fill(readFileSync(join(FIXTURES, 'operations/request.txt'), 'utf8'));
-  await page.keyboard.press('ControlOrMeta+Enter');
-  await page.getByRole('button', { name: 'Nis', exact: true }).click();
+  // One click opens the case here and Claude beside it, with the sentence that starts it already written.
+  await page.getByRole('button', { name: sq('Prepare with Claude') }).click();
   await expect(page.getByText('Kërkojini Claude-it ta përgatisë këtë')).toBeVisible();
+  await expect.poll(async () => (await opened()).at(-1)).toMatch(/^claude:\/\/claude\.ai\/new\?q=/);
   await expect(page.getByRole('heading', { name: 'A është nisur porosia PO-88?' })).toBeVisible();
   await shot(page, 'claude-app-waiting-sq');
   expect((await claude.call('list_waiting_work')).text).toContain('1 piece(s) of work');

@@ -1,7 +1,10 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/** Open layers, the last one on top. A window over a case must not close the case as well. */
+const layers: object[] = [];
 
 /** Keeps Tab inside the open layer, closes on Escape, and returns focus to where it came from. */
 function useLayer(open: boolean, onClose: () => void) {
@@ -15,8 +18,11 @@ function useLayer(open: boolean, onClose: () => void) {
     const node = ref.current;
     const first = node?.querySelector<HTMLElement>('[data-autofocus]') ?? node?.querySelector<HTMLElement>(FOCUSABLE);
     first?.focus();
+    const layer = {};
+    layers.push(layer);
 
     const onKey = (event: KeyboardEvent) => {
+      if (layers.at(-1) !== layer) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
         closeRef.current();
@@ -37,6 +43,7 @@ function useLayer(open: boolean, onClose: () => void) {
     };
     document.addEventListener('keydown', onKey, true);
     return () => {
+      layers.splice(layers.indexOf(layer), 1);
       document.removeEventListener('keydown', onKey, true);
       previous?.focus?.();
     };
@@ -44,11 +51,16 @@ function useLayer(open: boolean, onClose: () => void) {
   return ref;
 }
 
+/** A click beside a window closes it, but not the second half of the double click that opened it. */
+export const closesBeside = (onClose: () => void) => (event: MouseEvent) => {
+  if (event.target === event.currentTarget && event.detail < 2) onClose();
+};
+
 export function Dialog({ open, onClose, title, children, footer, width = 560 }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; width?: number }) {
   const ref = useLayer(open, onClose);
   if (!open) return null;
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex items-start justify-center bg-ink/30 px-6 pt-[9vh]" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="anim-fade fixed inset-0 z-50 flex items-start justify-center bg-ink/30 px-6 pt-[9vh]" onMouseDown={closesBeside(onClose)}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} style={{ width }} className="anim-rise flex max-h-[80vh] max-w-full flex-col rounded-lg border border-line-strong bg-surface shadow-pop">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
           <h2 className="text-lg font-semibold">{title}</h2>
@@ -67,7 +79,7 @@ export function Drawer({ open, onClose, label, children, width = 760 }: { open: 
   const ref = useLayer(open, onClose);
   if (!open) return null;
   return (
-    <div className="anim-fade fixed inset-0 z-40 flex justify-end bg-ink/20" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="anim-fade fixed inset-0 z-40 flex justify-end bg-ink/20" onMouseDown={closesBeside(onClose)}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={label} style={{ width }} className="relative flex h-full max-w-[92vw] flex-col border-l border-line-strong bg-paper shadow-pop">
         {children}
       </div>

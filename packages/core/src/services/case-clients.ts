@@ -59,13 +59,10 @@ export class CaseClients {
   choose(caseId: string, choice: { clientId?: string | null; newClientName?: string | null }): void {
     const question = this.question(caseId);
     if (!question) throw new RuleError('This case already has a client.');
-    const { guess, company, name, email } = question;
-    // An address that is new here is kept, so the next message from it is recognised without asking.
-    const address = email && !this.s.clients.identify({ email }).client ? email : null;
-    const writer = { name: name ?? address?.split('@')[0] ?? '', email: address };
+    const { guess, company } = question;
     const client = this.ctx.db.tx(() => {
-      const chosen = choice.clientId ? this.s.clients.get(choice.clientId) : this.s.clients.create({ name: choice.newClientName ?? '', contact: writer });
-      if (choice.clientId && address) this.s.clients.addContact(chosen.id, { ...writer, isPrimary: this.s.clients.contacts(chosen.id).length === 0 });
+      const chosen = choice.clientId ? this.s.clients.get(choice.clientId) : this.s.clients.create({ name: choice.newClientName ?? '', contact: this.newContact(question) });
+      if (choice.clientId) this.keepAddress(choice.clientId, question);
       const before = this.s.cases.get(caseId).title;
       const title = renamedFor(before, guess?.name ?? company, chosen.name);
       const { undecided } = this.s.cases.context(caseId);
@@ -82,6 +79,17 @@ export class CaseClients {
       this.s.workflows.refresh(caseId, reason);
     }
     this.ctx.emit('cases', 'activity');
+  }
+
+  /** An address that is new here is kept with the client the employee named, so the next message from it is recognised without asking. */
+  keepAddress(clientId: string, sender: Omit<Sender, 'company'>): void {
+    const contact = this.newContact(sender);
+    if (contact.email) this.s.clients.addContact(clientId, { ...contact, isPrimary: this.s.clients.contacts(clientId).length === 0 });
+  }
+
+  private newContact({ name, email }: Omit<Sender, 'company'>): { name: string; email: string | null } {
+    const address = email && !this.s.clients.identify({ email }).client ? email : null;
+    return { name: name ?? address?.split('@')[0] ?? '', email: address };
   }
 
   /** What this case suggested to remember about the wrong client was never about them. */

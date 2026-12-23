@@ -272,6 +272,10 @@ describe('placing an approved reply in Gmail as a draft', () => {
     const orders = await run(office, 'demo.importSample', { name: 'orders.csv' });
     const summary = await run(office, 'capture.start', { text: fixture('operations/request.txt'), workflow: 'order-status-reply', documentIds: [orders.id] });
     await settle(office);
+    // Only the order says whose it is, so the employee confirms the client before anything goes out.
+    const { clientQuestion } = await run(office, 'cases.get', { id: summary.id });
+    expect(clientQuestion?.guess?.name).toBe('Drini Office');
+    await run(office, 'cases.setClient', { id: summary.id, clientId: clientQuestion?.guess?.id });
     const detail = await run(office, 'cases.get', { id: summary.id });
     await run(office, 'approvals.approve', { id: detail.approvals.find((a) => a.status === 'pending')?.id, acknowledged: [] });
     await run(office, 'mailbox.placeDraft', { caseId: summary.id });

@@ -1,15 +1,16 @@
 import { CLAUDE_MODELS, type CaseDetail, type DraftVersion, type DraftWarning } from '@deskfolk/core/contracts';
-import { BrainCircuit, History, Languages, PenLine, RotateCcw, Scissors, Sparkles } from 'lucide-react';
+import { BrainCircuit, ClipboardCopy, History, Languages, PenLine, RotateCcw, Scissors, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { diffWords } from '../../lib/diff';
 import { formatDateTime } from '../../lib/format';
 import { useLocale, useT } from '../../lib/i18n';
 import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
-import { Button, TextArea, TextInput } from '../../ui/controls';
+import { Button, IconButton, TextArea, TextInput } from '../../ui/controls';
 import { Pill, Section } from '../../ui/feedback';
 import { Dialog } from '../../ui/overlay';
 import { useDraftEdit } from './useDraftEdit';
+import { needsCheck } from './useReply';
 
 function WarningList({ warnings, acknowledged, onToggle, canAcknowledge }: { warnings: DraftWarning[]; acknowledged: string[]; onToggle: (message: string) => void; canAcknowledge: boolean }) {
   const t = useT();
@@ -19,7 +20,6 @@ function WarningList({ warnings, acknowledged, onToggle, canAcknowledge }: { war
   return (
     <ul className="flex flex-col gap-1.5">
       {warnings.map((warning) => {
-        const needsCheck = warning.severity === 'block' && warning.code !== 'unresolved-conflict';
         return (
           <li key={warning.key} className={`rounded-sm border px-2.5 py-2 ${warning.severity === 'block' ? 'border-block/40 bg-block-soft' : 'border-attention/40 bg-attention-soft'}`}>
             <div className="flex items-start gap-2">
@@ -29,7 +29,7 @@ function WarningList({ warnings, acknowledged, onToggle, canAcknowledge }: { war
                 {warning.excerpt ? <p className="mt-0.5 text-sm text-muted">“{warning.excerpt}”</p> : null}
               </div>
             </div>
-            {needsCheck && canAcknowledge ? (
+            {needsCheck(warning) && canAcknowledge ? (
               <label className="mt-1.5 flex items-center gap-2 text-sm font-medium">
                 <input type="checkbox" checked={acknowledged.includes(warning.key)} onChange={() => onToggle(warning.key)} className="accent-[var(--accent)]" />
                 {t('I checked this myself and it is correct')}
@@ -114,6 +114,20 @@ function VersionHistory({ detail, open, onClose }: { detail: CaseDetail; open: b
   );
 }
 
+/** Who gets the reply is part of what is approved. */
+function Recipient({ detail }: { detail: CaseDetail }) {
+  const t = useT();
+  const { replyTo, chat } = detail;
+  const name = replyTo?.name ?? detail.client?.name;
+  if (!name) return null;
+  return (
+    <p className="text-sm text-muted">
+      {chat ? t('To {name}, in Google Chat', { name }) : t('To {name}', { name })}
+      {!chat && replyTo?.email && replyTo.email !== name ? <span className="ml-1.5 text-faint">{replyTo.email}</span> : null}
+    </p>
+  );
+}
+
 export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { detail: CaseDetail; acknowledged: string[]; onToggleAcknowledged: (message: string) => void }) {
   const t = useT();
   const { run, busy } = useAction();
@@ -126,6 +140,7 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
   const working = detail.runs.some((r) => r.status === 'running' || r.status === 'queued' || r.status === 'waiting_for_input');
   const sideVersion = detail.drafts.find((d) => !d.isCurrent && d.author === 'assistant' && draft.current && d.versionNo > draft.current.versionNo);
   const pending = detail.approvals.some((a) => a.status === 'pending');
+  const canApprove = pending || detail.summary.status === 'approved_for_copy';
 
   if (!draft.current) return null;
   const revise = (instructionInput: Parameters<typeof run<'cases.revise'>>[1]['instruction']) => run('cases.revise', { id: caseId, instruction: instructionInput });
@@ -151,14 +166,23 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
             {t('Your assistant prepared version {n} while you were editing. Your text was kept; open History to compare.', { n: sideVersion.versionNo })}
           </p>
         ) : null}
+        <Recipient detail={detail} />
         {/* A chat message is copied and sent without a subject. */}
-        {detail.chat ? null : <TextInput value={draft.subject} onChange={(event) => draft.change({ subject: event.target.value })} aria-label={t('Subject')} className="font-semibold" />}
-        <TextArea value={draft.body} onChange={(event) => draft.change({ body: event.target.value })} aria-label={t('Message')} rows={12} className="min-h-[220px] text-[0.9375rem]" />
+        {detail.chat ? null : (
+          <div className="flex items-center gap-1.5">
+            <TextInput value={draft.subject} onChange={(event) => draft.change({ subject: event.target.value })} aria-label={t('Subject')} className="min-w-0 flex-1 font-semibold" />
+            {detail.canCopy && !draft.dirty ? (
+              <IconButton label={t('Copy the subject')} onClick={() => run('host.copyApproved', { caseId, part: 'subject' }, t('Subject copied'))}>
+                <ClipboardCopy />
+              </IconButton>
+            ) : null}
+          </div>
+        )}
+        <TextArea value={draft.body} onChange={(event) => draft.change({ body: event.target.value })} aria-label={t('Message')} rows={12} className="field-sizing-content min-h-[220px] text-[0.9375rem]" />
         <div className="flex flex-wrap items-center gap-1.5">
           {draft.dirty ? (
             <>
               <Button
-                variant="primary"
                 size="sm"
                 icon={<PenLine />}
                 busy={busy === 'cases.saveDraft'}
@@ -172,7 +196,7 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
               <Button size="sm" variant="ghost" onClick={draft.discard}>
                 {t('Discard changes')}
               </Button>
-              <span className="text-sm text-attention">{pending ? t('Saving creates a new version, which needs a fresh review.') : t('Unsaved changes')}</span>
+              <span className="text-sm text-muted">{canApprove ? t('Your changes are saved when you approve the reply.') : t('Unsaved changes')}</span>
             </>
           ) : (
             <>

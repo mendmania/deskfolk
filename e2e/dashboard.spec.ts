@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeDashboard } from '../packages/core/test/fake-dashboard.ts';
-import { finishOnboarding, freshDataDir, launch, shot } from './app';
+import { finishOnboarding, freshDataDir, launch, shot, startSample } from './app';
 
 /** A company system from connecting it to a quote on live prices. The system is a local fake, which only ever sees GET requests. */
 test('connect a dashboard with a read-only key, quote from it, and follow a changed price', async () => {
@@ -11,7 +11,7 @@ test('connect a dashboard with a read-only key, quote from it, and follow a chan
   const { app, page, errors } = await launch(dataDir);
   const log: string[] = [];
   app.process().stderr?.on('data', (chunk: Buffer) => log.push(chunk.toString()));
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Library/ }).click();
 
   await page.getByRole('button', { name: 'Connect a system' }).click();
@@ -45,8 +45,7 @@ test('connect a dashboard with a read-only key, quote from it, and follow a chan
   await change.getByRole('button', { name: 'Close', exact: true }).click();
 
   await page.getByRole('button', { name: /Paste a message/ }).click();
-  await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await startSample(page);
   const workspace = page.getByRole('dialog', { name: 'Case' });
   await expect(workspace.getByLabel('Message')).toHaveValue(/EUR 920\.00/);
   await expect(workspace.getByText('Dashboard products, row 1').first()).toBeVisible();

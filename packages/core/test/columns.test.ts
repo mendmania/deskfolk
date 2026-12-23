@@ -5,7 +5,7 @@ import { currencyIn, parseCountCell, parseDateCell, parsePriceCell, taxBasisIn }
 import { detectCategory, isDispatched, orderStatus, readColumns, recognise } from '../src/domain/columns.ts';
 import { extractDocument } from '../src/documents/extract.ts';
 import type { CaseDetail, ColumnChoice, Office } from '../src/index.ts';
-import { DREN, createTestOffice, fixture, fixtureBytes, run, settle } from './helpers.ts';
+import { DREN, createTestOffice, fixture, fixtureBytes, pasteMessage, run, settle } from './helpers.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -170,11 +170,6 @@ describe('what a draft says about VAT', () => {
 
 const fact = (detail: CaseDetail, key: string) => detail.facts.find((entry) => entry.key === key);
 const add = (office: Office, path: string, name = path.split('/').at(-1) ?? path) => office.importDocument({ filename: name, bytes: fixtureBytes(path), scope: 'organization' });
-async function start(office: Office, text: string, workflow: 'quote-reply' | 'order-status-reply') {
-  const { id } = await run(office, 'capture.start', { text, workflow });
-  await settle(office);
-  return id;
-}
 const PRICE_CHOICE: ColumnChoice = { columns: { 'product-code': 'Kodi', 'unit-price': 'Çmimi pa TVSH (€)' }, currency: null, tax: null };
 
 describe('Albanian files in the sales workflow', () => {
@@ -185,7 +180,7 @@ describe('Albanian files in the sales workflow', () => {
     expect(prices).toMatchObject({ category: 'price-list', columnStatus: 'check', current: { effectiveDate: null } });
     expect(stock).toMatchObject({ category: 'stock-list', columnStatus: 'recognised' });
 
-    const id = await start(office, fixture('sales/inquiry.txt'), 'quote-reply');
+    const id = await pasteMessage(office, fixture('sales/inquiry.txt'));
     const before = await run(office, 'cases.get', { id });
     expect(fact(before, 'unit_price')).toMatchObject({ status: 'missing', detail: expect.stringMatching(/not sure what the columns of cmimorja\.csv mean/) });
     expect(fact(before, 'available_units')).toMatchObject({ raw: '32', status: 'verified' });
@@ -209,7 +204,7 @@ describe('Albanian files in the sales workflow', () => {
     const prices = await add(office, 'sales/cmimorja.csv');
     await add(office, 'sales/stoku.csv');
     await run(office, 'documents.setColumns', { id: prices.id, choice: PRICE_CHOICE });
-    const id = await start(office, fixture('sales/inquiry.txt'), 'quote-reply');
+    const id = await pasteMessage(office, fixture('sales/inquiry.txt'));
     const first = await run(office, 'cases.get', { id });
     await run(office, 'approvals.approve', { id: first.approvals.find((approval) => approval.status === 'pending')?.id, acknowledged: [] });
     expect((await run(office, 'cases.get', { id })).canCopy).toBe(true);
@@ -226,7 +221,7 @@ describe('Albanian files in the sales workflow', () => {
     const prices = await add(office, 'sales/cmimorja.csv');
     await add(office, 'sales/stoku.csv');
     await run(office, 'documents.setColumns', { id: prices.id, choice: PRICE_CHOICE });
-    const id = await start(office, fixture('sales/inquiry.txt'), 'quote-reply');
+    const id = await pasteMessage(office, fixture('sales/inquiry.txt'));
     await run(office, 'cases.saveDraft', { id, subject: 'Ofertë', body: 'Hi Mira,\n\n50 ST-14 cost EUR 920.00 excluding VAT.\n\nArta' });
     const mine = await run(office, 'cases.get', { id });
     await run(office, 'approvals.approve', { id: mine.approvals.find((approval) => approval.status === 'pending')?.id, acknowledged: [] });
@@ -243,7 +238,7 @@ describe('Albanian files in the sales workflow', () => {
     const prices = await office.importDocument({ filename: 'cmimet.csv', bytes: bytes('Kodi;Çmimi\nST-14;18,40\nDK-200;1.250,00'), scope: 'organization' });
     await add(office, 'sales/stoku.csv');
     expect(prices.columnStatus).toBe('check');
-    const id = await start(office, fixture('sales/inquiry.txt').replaceAll('ST-14', 'DK-200'), 'quote-reply');
+    const id = await pasteMessage(office, fixture('sales/inquiry.txt').replaceAll('ST-14', 'DK-200'));
     const before = await run(office, 'cases.get', { id });
     expect(fact(before, 'unit_price')?.detail).toMatch(/cmimet\.csv, row 3 has no currency/);
     expect(fact(before, 'available_units')).toMatchObject({ status: 'missing', detail: expect.stringMatching(/"1\.200 copë"/) });
@@ -260,12 +255,12 @@ describe('Albanian files in the sales workflow', () => {
     const { office } = createTestOffice();
     const file = await office.importDocument({ filename: 'lista.csv', bytes: bytes('Kodi;Çmimi pa TVSH (€);Gjendja\nST-14;18,40;32'), scope: 'organization' });
     expect(file).toMatchObject({ category: 'price-list', columnStatus: 'recognised' });
-    const detail = await run(office, 'cases.get', { id: await start(office, fixture('sales/inquiry.txt'), 'quote-reply') });
+    const detail = await run(office, 'cases.get', { id: await pasteMessage(office, fixture('sales/inquiry.txt')) });
     expect(fact(detail, 'shortage')?.raw).toBe('18');
 
     const second = createTestOffice().office;
     await second.importDocument({ filename: 'lista.csv', bytes: bytes('Kodi;Çmimi pa TVSH (€);Sasia\nST-14;18,40;32'), scope: 'organization' });
-    const unsure = await run(second, 'cases.get', { id: await start(second, fixture('sales/inquiry.txt'), 'quote-reply') });
+    const unsure = await run(second, 'cases.get', { id: await pasteMessage(second, fixture('sales/inquiry.txt')) });
     expect(fact(unsure, 'available_units')?.detail).toMatch(/lista\.csv may contain this/);
   });
 });
@@ -304,7 +299,7 @@ describe('Albanian files in the operations workflow', () => {
     const { office } = createTestOffice({ profile: DREN });
     const orders = await add(office, 'operations/porosite.csv');
     expect(orders).toMatchObject({ category: 'order-list', columnStatus: 'recognised' });
-    const detail = await run(office, 'cases.get', { id: await start(office, fixture('operations/request.txt'), 'order-status-reply') });
+    const detail = await run(office, 'cases.get', { id: await pasteMessage(office, fixture('operations/request.txt')) });
     expect(detail.client?.name).toBe('Drini Office');
     expect(fact(detail, 'order_status')).toMatchObject({ display: 'E paketuar', raw: 'packed' });
     expect(fact(detail, 'dispatch')?.status).toBe('missing');

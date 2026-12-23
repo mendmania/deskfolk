@@ -82,6 +82,17 @@ export async function settle(office: Office): Promise<void> {
   await office.runs.whenIdle();
 }
 
+/** What an employee does with a client's message: one click, and a yes when the case asks whether Deskfolk found the right client. */
+export async function pasteMessage(office: Office, text: string): Promise<string> {
+  const started = await run(office, 'capture.reply', { text, isNew: true });
+  if (started.outcome !== 'opened') throw new Error(`Expected a new case, but the outcome was "${started.outcome}".`);
+  await settle(office);
+  const { id } = started.summary;
+  const { clientQuestion } = await run(office, 'cases.get', { id });
+  if (clientQuestion?.guess) await run(office, 'cases.setClient', { id, clientId: clientQuestion.guess.id });
+  return id;
+}
+
 /** Opens the Lisi Studio quotation case with the standard price and stock lists and waits for the draft. */
 export async function openSalesCase(office: Office) {
   const text = fixture('sales/inquiry.txt');

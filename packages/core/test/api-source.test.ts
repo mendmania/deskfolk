@@ -6,7 +6,7 @@ import { readColumns } from '../src/domain/columns.ts';
 import { readApi } from '../src/integrations/api-source.ts';
 import { FakeClaude, GOOD_REPLY } from './fake-claude.ts';
 import { FakeDashboard } from './fake-dashboard.ts';
-import { createTestOffice, fixture, run, settle } from './helpers.ts';
+import { createTestOffice, fixture, pasteMessage, run, settle } from './helpers.ts';
 
 let dashboard: FakeDashboard;
 beforeEach(async () => {
@@ -129,10 +129,8 @@ async function connected(patch: Partial<ApiSourceInput> = {}, options: Parameter
   await run(context.office, 'documents.setColumns', { id: saved.documentId, choice: { columns: { 'product-code': 'code', 'unit-price': 'price.amount', currency: 'price.currency', 'available-units': 'stockQty' }, currency: null, tax: 'excl', share: [] } });
   return { ...context, saved };
 }
-async function quote(office: Office): Promise<CaseDetail> {
-  const { id } = await run(office, 'capture.start', { text: fixture('sales/inquiry.txt'), workflow: 'quote-reply' });
-  await settle(office);
-  return run(office, 'cases.get', { id });
+async function quote(office: Office, text = fixture('sales/inquiry.txt')): Promise<CaseDetail> {
+  return run(office, 'cases.get', { id: await pasteMessage(office, text) });
 }
 const again = (office: Office, detail: CaseDetail) => run(office, 'cases.get', { id: detail.summary.id });
 const fact = (detail: CaseDetail, key: string) => detail.facts.find((entry) => entry.key === key);
@@ -160,7 +158,7 @@ describe('live data in daily work', () => {
     later(clock, 10);
     expect(fact(await quote(office), 'unit_price')?.display).toBe('EUR 19.50');
     const asked = dashboard.requests.length;
-    await quote(office);
+    await quote(office, 'What do 20 ST-14 laptop stands cost before VAT?');
     expect(dashboard.requests).toHaveLength(asked);
   });
 

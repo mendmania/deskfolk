@@ -60,7 +60,7 @@ export interface ReceivedMail {
   receivedAt: string;
 }
 
-const NEEDED_SOURCES: Partial<Record<WorkflowKind, DocumentCategory[]>> = {
+export const NEEDED_SOURCES: Partial<Record<WorkflowKind, DocumentCategory[]>> = {
   'quote-reply': ['price-list', 'stock-list'],
   'order-status-reply': ['order-list'],
 };
@@ -80,13 +80,14 @@ export class IntakeService {
 
   /** With `asMessage`, a short question is treated as a client's words instead of the employee's own. */
   async analyze(text: string, options: { clientId?: string | null; asMessage?: boolean } = {}): Promise<CaptureAnalysis> {
-    const input = text.trim();
-    if (!input) throw new RuleError('Describe what you need, or paste a message.');
-    const tr = this.ctx.tr;
-    const base: CaptureAnalysis = {
+    return this.notAMessage(text, options) ?? this.message(text.trim(), options.clientId ?? null);
+  }
+
+  private nothingYet(input: string): CaptureAnalysis {
+    return {
       kind: 'unknown',
       suggestedWorkflow: null,
-      title: input.split('\n')[0]?.slice(0, 80) ?? tr('New work'),
+      title: input.split('\n')[0]?.slice(0, 80) ?? this.ctx.tr('New work'),
       language: detectLanguage(input),
       understood: '',
       client: null,
@@ -97,6 +98,14 @@ export class IntakeService {
       questions: [],
       missingSources: [],
     };
+  }
+
+  /** A reminder, a question to Deskfolk, notes or a document to summarise. Found without an AI. Null for anything a client may have written. */
+  notAMessage(text: string, options: { clientId?: string | null; asMessage?: boolean } = {}): CaptureAnalysis | null {
+    const input = text.trim();
+    if (!input) throw new RuleError('Describe what you need, or paste a message.');
+    const tr = this.ctx.tr;
+    const base = this.nothingYet(input);
 
     if (/^\s*(?:please\s+)?(?:remind me|më kujto|set a reminder|follow up (?:in|if))\b/i.test(input)) {
       const intent = parseReminderIntent(input, this.ctx.clock.now(), this.ctx.calendar(), tr);
@@ -142,12 +151,17 @@ export class IntakeService {
     if (/^\s*(summari[sz]e|përmblidh)\b/i.test(input) && input.length < 200) {
       return { ...base, kind: 'unknown', suggestedWorkflow: 'document-summary', understood: tr('A document summary. Choose the document to summarise.'), questions: [tr('Which document should I summarise?')] };
     }
+    return null;
+  }
 
-    if (this.readsLater()) return this.unreadMessage(base, input, options.clientId ?? null);
+  private async message(input: string, clientId: string | null): Promise<CaptureAnalysis> {
+    const tr = this.ctx.tr;
+    const base = this.nothingYet(input);
+    if (this.readsLater()) return this.unreadMessage(base, input, clientId);
 
     const understanding = await this.read(input);
-    const match = options.clientId
-      ? { client: this.s.clients.get(options.clientId), matchedBy: null as 'email' | 'company-name' | null, similar: [] }
+    const match = clientId
+      ? { client: this.s.clients.get(clientId), matchedBy: null as 'email' | 'company-name' | null, similar: [] }
       : this.s.clients.identify({ email: understanding.senderEmail, company: understanding.company });
     const workflow = workflowFor(understanding, this.ctx.profile().employee.role);
     const needed = NEEDED_SOURCES[workflow] ?? [];
@@ -163,7 +177,7 @@ export class IntakeService {
       language: understanding.language,
       title: titleFor(understanding, match.client?.name ?? understanding.company, this.ctx.profile().preferences.uiLanguage),
       understood: understanding.summary,
-      client: match.client ? { id: match.client.id, name: match.client.name, matchedBy: match.matchedBy ?? 'company-name' } : null,
+      client: match.client ? { id: match.client.id, name: match.client.name, matchedBy: match.matchedBy } : null,
       newClient:
         !match.client && understanding.company
           ? { name: understanding.company, contactName: understanding.senderName, contactEmail: understanding.senderEmail }
@@ -191,7 +205,7 @@ export class IntakeService {
       kind: 'message',
       title: provisionalTitle(headers.subject || body, match.client?.name ?? company),
       understood: tr('A message. Claude reads it when you ask your Claude app to prepare your replies.'),
-      client: match.client ? { id: match.client.id, name: match.client.name, matchedBy: match.matchedBy ?? 'company-name' } : null,
+      client: match.client ? { id: match.client.id, name: match.client.name, matchedBy: match.matchedBy } : null,
       newClient: !match.client && company ? { name: company, contactName: sender.name, contactEmail: sender.email } : null,
       similarClients: match.similar.map((client) => ({ id: client.id, name: client.name })),
       questions: !match.client && !company && !sender.email ? [tr('Which client is this from?')] : [],
@@ -212,7 +226,7 @@ export class IntakeService {
     return { understanding, workflow: workflowFor(understanding, this.ctx.profile().employee.role), title: titleFor(understanding, clientName ?? understanding.company, this.ctx.profile().preferences.uiLanguage) };
   }
 
-  /** A client's message that the employee gave to their Claude app. The app reads it next; who sent it is known only as far as given. */
+  /** Opens a case for a client's message before anyone has read it. Who sent it is known only as far as given. */
   startUnread(text: string, from: { clientId: string | null; company: string | null; name: string | null; email: string | null }): CaseSummary {
     const { headers, body } = splitHeaders(text);
     return this.start(

@@ -60,6 +60,18 @@ export interface ScopedSource {
   reading: SourceReading;
 }
 
+/** Which of these lists nothing can be looked up in yet, judged by their columns and not by what a file is called. */
+export function missingLists(wanted: readonly DocumentCategory[], sources: readonly ScopedSource[]): DocumentCategory[] {
+  const inProductLists = (field: 'unit-price' | 'available-units') =>
+    sources.some((source) => (source.category === 'price-list' || source.category === 'stock-list') && source.reading.fields[field].use !== null);
+  const has: Partial<Record<DocumentCategory, boolean>> = {
+    'price-list': inProductLists('unit-price'),
+    'stock-list': inProductLists('available-units'),
+    'order-list': sources.some((source) => source.category === 'order-list' && source.reading.fields.status.use !== null),
+  };
+  return wanted.filter((category) => has[category] === false);
+}
+
 type VersionRow = Omit<DocumentVersion, 'warnings' | 'isCurrent' | 'rowCount' | 'chunkCount'> & {
   warnings: string;
   columns: string;

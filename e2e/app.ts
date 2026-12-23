@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sq as SQ } from '../apps/desktop/src/renderer/locales/sq';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const FIXTURES = join(ROOT, 'fixtures');
@@ -27,6 +28,12 @@ export async function launch(dataDir: string, options: { demo?: boolean; width?:
     args: [join(ROOT, 'apps/desktop')],
     env: { ...process.env, DESKFOLK_DATA_DIR: dataDir, DESKFOLK_DEMO: options.demo === false ? '0' : '1', ...options.env },
   });
+  // Copying in a test must not replace what whoever uses this computer has copied.
+  await app.evaluate(({ clipboard }) => {
+    let copied = '';
+    clipboard.writeText = async (text) => void (copied = text);
+    clipboard.readText = async () => copied;
+  });
   const page = await app.firstWindow();
   const errors: string[] = [];
   page.on('console', (message) => {
@@ -45,6 +52,9 @@ export async function nextOpenDialog(app: ElectronApplication, paths: string[]):
   }, paths);
 }
 
+/** What the next paste in another program would give. */
+export const copied = (app: ElectronApplication): Promise<string> => app.evaluate(({ clipboard }) => clipboard.readText());
+
 export async function nextSaveDialog(app: ElectronApplication, filePath: string): Promise<void> {
   await app.evaluate(({ dialog }, target) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: target });
@@ -58,8 +68,34 @@ export async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
-/** Clicks through onboarding to the last step. */
-export async function finishOnboarding(page: Page, last: 'sample' | 'office'): Promise<void> {
-  for (let i = 0; i < 8; i += 1) await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('button', { name: last === 'sample' ? /Try the sample request|Start my first case/ : 'Go to my office' }).click();
+/** The Albanian wording of an interface phrase. */
+export const sq = (text: string, vars: Record<string, string | number> = {}): string =>
+  Object.entries(vars).reduce((out, [name, value]) => out.replace(`{${name}}`, String(value)), SQ[text] ?? `missing: ${text}`);
+
+const wordsIn = { en: (text: string) => text, sq };
+
+/** Goes through the welcome without filling anything in. */
+export async function finishOnboarding(page: Page, language: 'en' | 'sq' = 'en'): Promise<void> {
+  const t = wordsIn[language];
+  for (let i = 0; i < 2; i += 1) await page.getByRole('button', { name: t('Continue') }).click();
+  await page.getByRole('button', { name: t('Go to my office') }).click();
+}
+
+/** Uses the menu, and unfolds it when the screen is one that most days pass without. */
+export async function goTo(page: Page, screen: string): Promise<void> {
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  const fold = menu.getByRole('button', { name: /^(More|Less)$/ });
+  await fold.waitFor();
+  const item = menu.getByRole('button', { name: new RegExp(`^${screen}`) });
+  if (!(await item.isVisible())) await fold.click();
+  await item.click();
+}
+
+/** The message box, on the first screen or in the window every other screen opens. */
+export const messageBox = (page: Page) => page.getByLabel('Client message, or what you need');
+
+/** A made-up client message, and the one click that prepares its reply. */
+export async function startSample(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
+  await page.getByRole('button', { name: 'Prepare the reply' }).click();
 }

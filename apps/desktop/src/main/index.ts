@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, powerMonitor } from 'electron';
 import { API, createOffice, parseProfileJson, seedDemoWorkspace, type CommandResult, type EmployeeProfile, type Office } from '@deskfolk/core';
-import { CHANNEL_CHANGED, CHANNEL_INVOKE } from '../shared/bridge';
+import { CHANNEL_CHANGED, CHANNEL_INVOKE, CHANNEL_NAVIGATE } from '../shared/bridge';
 import { ClaudeAppConnection } from './claude-app';
+import { CopiedMessage } from './copied-message';
 import { MailboxConnection } from './google';
 import { createHost } from './host';
 import { showNotification } from './notifications';
@@ -18,6 +19,8 @@ let tray: Tray | null = null;
 let office: Office | null = null;
 let claudeApp: ClaudeAppConnection | null = null;
 let quitting = false;
+/** Automated checks run without a window on the screen. */
+const headless = process.env.DESKFOLK_HEADLESS === '1';
 
 registerAppScheme();
 
@@ -74,6 +77,16 @@ async function start(): Promise<void> {
   lockDownSession();
   serveInterface(join(import.meta.dirname, '../renderer'));
 
+  const copied = new CopiedMessage({
+    show: () => {
+      showWindow();
+      // The keys were pressed in another program, which macOS would otherwise leave in front.
+      if (!headless) app.focus({ steal: true });
+    },
+    ready: () => current.state().onboarded,
+    announce: () => mainWindow?.webContents.send(CHANNEL_NAVIGATE, { caseId: null, screen: 'new-work' }),
+  });
+
   const host = createHost({
     office: current,
     paths,
@@ -81,6 +94,7 @@ async function start(): Promise<void> {
     claudeKey,
     mailbox,
     claudeApp,
+    copied,
     googleClientSecret,
     googleRefreshToken,
     window: () => mainWindow,
@@ -108,6 +122,7 @@ async function start(): Promise<void> {
     clearInterval(timer);
   });
   app.on('will-quit', () => {
+    copied.listen(false);
     claudeApp?.close();
     current.close();
   });
@@ -115,6 +130,8 @@ async function start(): Promise<void> {
   buildMenu();
   openWindow();
   applyBackground(current);
+  // A second office beside the employee's own does not take the keys from it unless someone asks for that there.
+  copied.listen(!dataDirOverride && current.state().settings.background.shortcut);
 
   app.on('activate', () => showWindow());
   app.on('window-all-closed', () => {
@@ -136,7 +153,7 @@ function demoProfile(fixtures: string): EmployeeProfile | undefined {
 }
 
 function openWindow(): void {
-  const window = createMainWindow(join(import.meta.dirname, '../preload/index.cjs'), { show: process.env.DESKFOLK_HEADLESS !== '1' });
+  const window = createMainWindow(join(import.meta.dirname, '../preload/index.cjs'), { show: !headless });
   mainWindow = window;
   window.webContents.once('did-finish-load', () => {
     if (startupMs === null) startupMs = Math.round(performance.now() - launchedAt);
@@ -158,6 +175,7 @@ function showWindow(): void {
     openWindow();
     return;
   }
+  if (headless) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();

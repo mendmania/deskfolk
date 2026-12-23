@@ -1,45 +1,35 @@
 import type { CaptureAnalysis, WorkflowKind } from '@deskfolk/core/contracts';
-import { BellPlus, CornerDownLeft, FlaskConical, Play, UserPlus } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { call, messageOf } from '../lib/api';
+import { BellPlus, Play, UserPlus } from 'lucide-react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useT } from '../lib/i18n';
-import { categoryLabel, workflowLabel } from '../lib/labels';
+import { categoryLabel, foundBy, workflowLabel } from '../lib/labels';
 import { useAction, useQuery } from '../lib/query';
-import { useUi } from '../lib/store';
-import { Button, Field, Select, TextArea, TextInput } from '../ui/controls';
+import { NO_MESSAGE, useUi, type NewMessage } from '../lib/store';
+import { Composer } from '../screens/shared/Composer';
+import { Button, Field, Select, TextInput } from '../ui/controls';
 import { Notice, Pill } from '../ui/feedback';
 import { Dialog } from '../ui/overlay';
 
-function Suggestions({ onPick }: { onPick: (text: string) => void }) {
+function TextButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="self-start text-sm text-muted underline decoration-line-strong underline-offset-2 hover:text-ink">
+      {children}
+    </button>
+  );
+}
+
+/** What people can ask besides handing over a message. */
+function Questions({ onPick }: { onPick: (text: string) => void }) {
   const t = useT();
-  const demo = useUi((state) => state.app?.mode === 'demo');
-  const samples = useQuery('demo.samples', {}, [], { enabled: Boolean(demo) });
   const examples = [t('Remind me to call the supplier on Thursday at 10'), t('Which clients have been waiting for more than five days?'), t('What did I promise this week?')];
   return (
-    <div className="flex flex-col gap-2">
-      {demo && samples.data ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="flex items-center gap-1 text-sm text-muted">
-            <FlaskConical className="size-3.5" aria-hidden />
-            {t('Try a sample')}
-          </span>
-          {samples.data
-            .filter((sample) => sample.text && sample.kind !== 'reply')
-            .map((sample) => (
-              <Button key={sample.name} size="sm" onClick={() => onPick(sample.text ?? '')}>
-                {sample.name}
-              </Button>
-            ))}
-        </div>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-sm text-muted">{t('Or ask')}</span>
-        {examples.map((example) => (
-          <button key={example} type="button" onClick={() => onPick(example)} className="rounded-xs border border-line px-2 py-0.5 text-sm text-muted hover:bg-sunken hover:text-ink">
-            {example}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-sm text-muted">{t('Or ask')}</span>
+      {examples.map((example) => (
+        <button key={example} type="button" onClick={() => onPick(example)} className="rounded-xs border border-line px-2 py-0.5 text-sm text-muted hover:bg-sunken hover:text-ink">
+          {example}
+        </button>
+      ))}
     </div>
   );
 }
@@ -182,12 +172,12 @@ function Plan({ analysis, text, onDone, onMessage }: { analysis: CaptureAnalysis
       ) : (
         <Field
           label={t('Client')}
-          hint={analysis.client ? (analysis.client.matchedBy === 'email' ? t('Recognised from the sender’s e-mail address.') : t('Recognised from the company name.')) : undefined}
+          hint={analysis.client?.id === clientId ? foundBy(t, analysis.client) : undefined}
         >
           {(id) => (
             <Select id={id} value={clientId} onChange={(event) => setClientId(event.target.value)}>
               <option value="">{t('No client yet')}</option>
-              {(clients.data ?? []).map((client) => (
+              {(clients.data ?? (analysis.client ? [analysis.client] : [])).map((client) => (
                 <option key={client.id} value={client.id}>
                   {client.name}
                 </option>
@@ -236,74 +226,43 @@ function Plan({ analysis, text, onDone, onMessage }: { analysis: CaptureAnalysis
   );
 }
 
-/** Universal capture: one box for a pasted message, notes, a reminder or a question about your own work. */
+/** The message box for every other screen, and the step where the employee decides about a text that is no client's message. */
 export function CaptureDialog() {
   const t = useT();
-  const capture = useUi((state) => state.capture);
+  const { open, message, analysis, asMessage, earlier } = useUi((state) => state.capture);
   const close = useUi((state) => state.closeCapture);
-  const [text, setText] = useState('');
-  const [analysis, setAnalysis] = useState<CaptureAnalysis | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const change = useUi((state) => state.changeCapture);
+  const { run } = useAction();
+  const changeMessage = useCallback((patch: Partial<NewMessage>) => change({ message: { ...useUi.getState().capture.message, ...patch } }), [change]);
 
-  useEffect(() => {
-    if (capture.open) {
-      setText(capture.text);
-      setAnalysis(null);
-      setError(null);
-    }
-  }, [capture.open, capture.text]);
+  const ask = async (text: string) => {
+    changeMessage({ text });
+    const answer = await run('capture.analyze', { text });
+    if (answer) change({ analysis: answer });
+  };
 
-  const analyze = async (input = text, asMessage = false) => {
-    if (!input.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setAnalysis(await call('capture.analyze', { text: input, clientId: capture.clientId, asMessage }));
-    } catch (cause) {
-      setError(messageOf(cause));
-    } finally {
-      setBusy(false);
-    }
+  const done = () => {
+    // The same text may still stand in the box on the first screen, and would be started twice from there.
+    const ui = useUi.getState();
+    if (ui.message.text.trim() === message.text.trim()) ui.clearMessage();
+    close();
   };
 
   return (
-    <Dialog open={capture.open} onClose={close} title={t('New work')} width={640}>
-      <div className="flex flex-col gap-3">
-        <TextArea
-          data-autofocus
-          value={text}
-          rows={analysis ? 4 : 8}
-          onChange={(event) => {
-            setText(event.target.value);
-            setAnalysis(null);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void analyze();
-          }}
-          aria-label={t('What do you need?')}
-          placeholder={t('Paste a client message or meeting notes, or type what you need, for example “Remind me to contact this seller on Thursday”.')}
-        />
-        {!analysis ? (
-          <>
-            <div className="flex items-center gap-2">
-              <Button variant="primary" icon={<CornerDownLeft />} busy={busy} disabled={!text.trim()} onClick={() => analyze()}>
-                {t('Continue')}
-              </Button>
-              <span className="text-sm text-muted">{t('Nothing starts until you confirm on the next step.')}</span>
-            </div>
-            <Suggestions
-              onPick={(sample) => {
-                setText(sample);
-                void analyze(sample);
-              }}
-            />
-          </>
-        ) : (
-          <Plan key={`${analysis.kind}:${analysis.title}`} analysis={analysis} text={text} onDone={close} onMessage={() => analyze(text, true)} />
-        )}
-        {error ? <Notice tone="block">{error}</Notice> : null}
-      </div>
+    <Dialog open={open} onClose={close} title={t('New work')} width={640}>
+      {analysis ? (
+        <div className="flex flex-col gap-3">
+          <p className="max-h-32 overflow-y-auto rounded-md border border-line bg-paper px-3 py-2 whitespace-pre-wrap">{message.text}</p>
+          <Plan analysis={analysis} text={message.text} onDone={done} onMessage={() => change({ analysis: null, asMessage: true })} />
+          <TextButton onClick={() => change({ analysis: null })}>{t('Change the text')}</TextButton>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <Composer message={message} onChange={changeMessage} onPlan={(plan) => change({ analysis: plan })} onStarted={done} asMessage={asMessage} rows={8} />
+          {earlier === null ? null : <TextButton onClick={() => change({ message: { ...NO_MESSAGE, text: earlier }, earlier: null })}>{t('Bring back the text that was here before')}</TextButton>}
+          {message.text.trim() ? null : <Questions onPick={(text) => void ask(text)} />}
+        </div>
+      )}
     </Dialog>
   );
 }

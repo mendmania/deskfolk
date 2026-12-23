@@ -1,9 +1,50 @@
-import { AVATAR_IDS, ROLE_IDS, TONES, type EmployeeProfile } from '@deskfolk/core/contracts';
+import { AVATAR_IDS, ROLE_IDS, TONES, type AvatarId, type EmployeeProfile, type RoleId } from '@deskfolk/core/contracts';
 import { useT } from '../../lib/i18n';
 import { AVATAR_SWATCH, roleName, toneName } from '../../lib/profile-labels';
 import { Field, Select, TextArea, TextInput } from '../../ui/controls';
 
 type Section = 'identity' | 'brand' | 'preferences';
+
+export function RoleSelect({ id, value, onChange }: { id: string; value: RoleId; onChange: (role: RoleId) => void }) {
+  const t = useT();
+  return (
+    <Select id={id} value={value} onChange={(event) => onChange(event.target.value as RoleId)}>
+      {ROLE_IDS.map((role) => (
+        <option key={role} value={role}>
+          {roleName(t, role)}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+export function AvatarPicker({ value, onChange }: { value: AvatarId; onChange: (avatar: AvatarId) => void }) {
+  const t = useT();
+  return (
+    <div>
+      <p className="mb-1 text-sm font-medium">{t('Your character')}</p>
+      <div role="radiogroup" aria-label={t('Your character')} className="flex gap-2">
+        {AVATAR_IDS.map((avatar) => (
+          <button
+            key={avatar}
+            type="button"
+            role="radio"
+            aria-checked={value === avatar}
+            onClick={() => onChange(avatar)}
+            className={`flex h-9 items-center gap-2 rounded-sm border px-2.5 ${value === avatar ? 'border-accent bg-accent-soft' : 'border-line-strong bg-surface hover:bg-sunken'}`}
+          >
+            <span className="flex flex-col" aria-hidden>
+              <span className="h-2 w-4" style={{ background: AVATAR_SWATCH[avatar].hair }} />
+              <span className="h-1.5 w-4 bg-[#E2B694]" />
+              <span className="h-2.5 w-4" style={{ background: AVATAR_SWATCH[avatar].top }} />
+            </span>
+            <span className="pixel capitalize">{avatar}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Edits an employee profile. The same form serves the employee's own
@@ -19,15 +60,7 @@ export function ProfileForm({ value, onChange, sections = ['identity', 'brand', 
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           <Field label={t('Name')}>{(id) => <TextInput id={id} value={value.employee.displayName} maxLength={80} onChange={(event) => set('employee', { displayName: event.target.value })} />}</Field>
           <Field label={t('Role')} hint={t('Sets suggested workflows and defaults. It does not grant permissions.')}>
-            {(id) => (
-              <Select id={id} value={value.employee.role} onChange={(event) => set('employee', { role: event.target.value as EmployeeProfile['employee']['role'] })}>
-                {ROLE_IDS.map((role) => (
-                  <option key={role} value={role}>
-                    {roleName(t, role)}
-                  </option>
-                ))}
-              </Select>
-            )}
+            {(id) => <RoleSelect id={id} value={value.employee.role} onChange={(role) => set('employee', { role })} />}
           </Field>
           <div className="col-span-2">
             <Field label={t('E-mail signature')}>
@@ -35,26 +68,7 @@ export function ProfileForm({ value, onChange, sections = ['identity', 'brand', 
             </Field>
           </div>
           <div className="col-span-2">
-            <p className="mb-1 text-sm font-medium">{t('Your character')}</p>
-            <div role="radiogroup" aria-label={t('Your character')} className="flex gap-2">
-              {AVATAR_IDS.map((avatar) => (
-                <button
-                  key={avatar}
-                  type="button"
-                  role="radio"
-                  aria-checked={value.employee.avatar === avatar}
-                  onClick={() => set('employee', { avatar })}
-                  className={`flex items-center gap-2 rounded-sm border px-2.5 py-1.5 ${value.employee.avatar === avatar ? 'border-accent bg-accent-soft' : 'border-line-strong hover:bg-sunken'}`}
-                >
-                  <span className="flex flex-col" aria-hidden>
-                    <span className="h-2 w-4" style={{ background: AVATAR_SWATCH[avatar].hair }} />
-                    <span className="h-1.5 w-4 bg-[#E2B694]" />
-                    <span className="h-2.5 w-4" style={{ background: AVATAR_SWATCH[avatar].top }} />
-                  </span>
-                  <span className="pixel capitalize">{avatar}</span>
-                </button>
-              ))}
-            </div>
+            <AvatarPicker value={value.employee.avatar} onChange={(avatar) => set('employee', { avatar })} />
           </div>
         </div>
       ) : null}

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DEFAULT_PROFILE, parseProfile, parseProfileJson } from '../contracts/profile.ts';
+import { DEFAULT_PROFILE, parseProfile, parseProfileJson, suggestedMonogram } from '../contracts/profile.ts';
 import { parseArgs, type CliResult } from './args.ts';
 
 const OPTIONS = ['name', 'company', 'role', 'workspace', 'monogram', 'accent', 'avatar', 'ui', 'reply', 'tone', 'days', 'tz', 'brief', 'view', 'signature', 'out', 'check'] as const;
@@ -64,7 +64,7 @@ export function runProfileCli(argv: string[]): CliResult {
       company,
       workspace: values.workspace ?? `${name.split(/\s+/)[0] ?? name}'s Office`,
       accent: values.accent ?? DEFAULT_PROFILE.brand.accent,
-      monogram: values.monogram ?? company.split(/\s+/).map((word) => word[0] ?? '').join('').slice(0, 2).toUpperCase(),
+      monogram: values.monogram ?? suggestedMonogram(company),
     },
     employee: {
       displayName: name,

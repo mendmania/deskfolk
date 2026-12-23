@@ -182,8 +182,9 @@ follow. It uses a pretend Google Chat and needs no account.
 6. **Start the app** (see the note at the end of Step 4): the app icon if you made one, otherwise `pnpm dev`. On the
    first screen they click **Import my profile** and choose the file you created. Show them where it is: on a Mac
    `open -R "<full path of the file>"`, on Windows `explorer /select,"<full path of the file>"`; in the Mac file window,
-   Cmd+Shift+G lets them paste the path. The app then switches to their language and asks a few confirmations; each
-   screen explains itself.
+   Cmd+Shift+G lets them paste the path. The app then switches to their language. The two pages that follow ask who writes their
+   replies and in which files they look things up; both can wait. Afterwards show them the box on the first screen: a client's message
+   goes in there, and *Prepare the reply* (*Përgatit përgjigjen*) does the rest.
 
 7. **Try it.** Once the AI is connected, the first screen has the button *Try an example* (*Provo një shembull*): a made-up client message with
    made-up lists. With their own Claude app they then click *Open Claude* (*Hap Claude*) in the case and press Enter there. Ask what the reply in

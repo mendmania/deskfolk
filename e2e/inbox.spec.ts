@@ -29,7 +29,7 @@ test('a client e-mail is read from Gmail, answered in its conversation, and its 
       else opened.push(url);
     };
   });
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await expect(rail(page, /^Inbox/)).toHaveCount(0);
 
   // First without reading: then Google is asked for drafts only.
@@ -73,8 +73,7 @@ test('a client e-mail is read from Gmail, answered in its conversation, and its 
   await workspace.getByRole('button', { name: 'Add files' }).click();
   await expect(workspace.getByLabel('Subject')).toHaveValue('Re: 50 ST-14 stands for our new office');
   await expect(workspace.getByLabel('Message')).toHaveValue(/EUR 920\.00/);
-  await workspace.getByRole('button', { name: 'Approve this version' }).click();
-  await workspace.getByRole('button', { name: 'Put in Gmail as a draft' }).click();
+  await workspace.getByRole('button', { name: 'Approve and put in Gmail' }).click();
   await expect(workspace.getByText(/Deskfolk notices within a few minutes/)).toBeVisible();
   const [draft] = [...google.drafts.values()];
   expect(draft?.threadId).toBe(inquiry.threadId);
@@ -113,7 +112,7 @@ test('an e-mail from someone new, brought in with a label, in Albanian', async (
   await app.evaluate(({ shell }) => {
     shell.openExternal = async (url: string) => void (await fetch(url));
   });
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await rail(page, /^Settings/).click();
   await page.getByRole('switch', { name: 'Place approved replies in Gmail as drafts' }).click();
   await page.getByRole('switch', { name: 'Show my clients’ e-mails in Deskfolk' }).click();

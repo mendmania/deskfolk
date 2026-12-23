@@ -280,7 +280,7 @@ describe('what happens to a message', () => {
     const copied = await run(ctx.office, 'cases.copyApproved', { id: caseId });
     expect(copied.subject).toBeNull();
     const detail = await detailOf(ctx, caseId);
-    expect(detail.summary.nextAction).toContain('into your chat with Mira');
+    expect(detail.summary.nextAction).toBe('Send the approved reply to Mira in Google Chat, then confirm you sent it');
     // Copying is not sending.
     expect(detail.summary.status).toBe('approved_for_copy');
     await run(ctx.office, 'cases.confirmSent', { id: caseId, scheduleFollowUp: true });

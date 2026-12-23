@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { CHANNEL_CHANGED, CHANNEL_INVOKE, CHANNEL_NAVIGATE, type DeskfolkBridge } from '../shared/bridge';
+import { CHANNEL_CHANGED, CHANNEL_INVOKE, CHANNEL_NAVIGATE, NAVIGATION_SCREENS, type DeskfolkBridge } from '../shared/bridge';
 
 /**
  * The entire surface exposed to the interface. No Electron or Node object is
@@ -16,8 +16,8 @@ const bridge: DeskfolkBridge = {
   },
   onNavigate: (listener) => {
     const handler = (_event: unknown, target: unknown) => {
-      const caseId = typeof target === 'object' && target !== null ? (target as { caseId?: unknown }).caseId : null;
-      listener({ caseId: typeof caseId === 'string' ? caseId : null });
+      const { caseId, screen } = (typeof target === 'object' && target !== null ? target : {}) as { caseId?: unknown; screen?: unknown };
+      listener({ caseId: typeof caseId === 'string' ? caseId : null, screen: NAVIGATION_SCREENS.find((known) => known === screen) });
     };
     ipcRenderer.on(CHANNEL_NAVIGATE, handler);
     return () => ipcRenderer.removeListener(CHANNEL_NAVIGATE, handler);

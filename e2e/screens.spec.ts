@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, finishOnboarding, freshDataDir, goTo, launch, nextOpenDialog, shot, startSample } from './app';
 
 /**
  * Visits every screen in both views at common laptop sizes, checks for
@@ -9,9 +9,8 @@ import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot 
 for (const [width, height] of [[1366, 768], [1440, 900]] as const) {
   test(`every screen renders without errors at ${width}×${height}`, async () => {
     const { app, page, errors } = await launch(freshDataDir(), { width, height });
-    await finishOnboarding(page, 'sample');
-    await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await finishOnboarding(page);
+    await startSample(page);
     const drawer = page.getByRole('dialog', { name: 'Case' });
     await nextOpenDialog(app, [join(FIXTURES, 'sales/prices.csv'), join(FIXTURES, 'sales/stock.csv')]);
     await drawer.getByRole('button', { name: 'Add files' }).click();
@@ -24,7 +23,7 @@ for (const [width, height] of [[1366, 768], [1440, 900]] as const) {
     await shot(page, `office-${width}`);
 
     for (const name of ['Cases', 'Approvals', 'Clients', 'Calendar', 'Library', 'Memory', 'Assistants', 'Automations', 'Activity', 'Settings']) {
-      await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await goTo(page, name);
       await expect(page.getByRole('main')).toBeVisible();
       await page.waitForTimeout(250);
       await shot(page, `${name.toLowerCase()}-${width}`);
@@ -48,7 +47,7 @@ for (const [width, height] of [[1366, 768], [1440, 900]] as const) {
 
 test('the office room buttons open their room at once, and arrow keys move between rooms', async () => {
   const { page, app, errors } = await launch(freshDataDir());
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   const review = page.getByRole('button', { name: /^Your office/ });
   await review.click();
   // The room panel opens immediately, without waiting for the walk.

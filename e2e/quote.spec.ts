@@ -4,7 +4,7 @@ import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot 
 
 test('a quote for two products: table, total, corrected quantities, and a price on the wrong product', async () => {
   const { app, page, errors } = await launch(freshDataDir());
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Library/ }).click();
   await nextOpenDialog(app, [join(FIXTURES, 'sales/prices.csv'), join(FIXTURES, 'sales/stock.csv')]);
   await page.getByRole('button', { name: 'Add files' }).click();
@@ -12,9 +12,8 @@ test('a quote for two products: table, total, corrected quantities, and a price 
 
   await page.getByRole('button', { name: /Paste a message/ }).click();
   const capture = page.getByRole('dialog', { name: 'New work' });
-  await capture.getByLabel('What do you need?').fill('From: Mira Demo <mira@lisi.example>\nCompany: Lisi Studio\nSubject: Stands for our office\n\nHi Arta,\n\nWhat would 50 ST-14 laptop stands and 10 ST-140 desk stands cost?\n\nThanks,\nMira');
-  await capture.getByRole('button', { name: 'Continue' }).click();
-  await capture.getByRole('button', { name: 'Start', exact: true }).click();
+  await capture.getByLabel('Client message, or what you need').fill('From: Mira Demo <mira@lisi.example>\nCompany: Lisi Studio\nSubject: Stands for our office\n\nHi Arta,\n\nWhat would 50 ST-14 laptop stands and 10 ST-140 desk stands cost?\n\nThanks,\nMira');
+  await capture.getByRole('button', { name: 'Prepare the reply' }).click();
 
   const workspace = page.getByRole('dialog', { name: 'Case' });
   await expect(workspace.getByRole('row', { name: /ST-140/ })).toContainText('EUR 310.00');
@@ -42,7 +41,7 @@ test('a quote for two products: table, total, corrected quantities, and a price 
   await message.fill((await message.inputValue()).replace('EUR 18.40 each', 'EUR 31.00 each'));
   await workspace.getByRole('button', { name: 'Save changes' }).click();
   await expect(workspace.getByText('"EUR 31.00" belongs to ST-140, not to ST-14.')).toBeVisible();
-  await expect(workspace.getByRole('button', { name: 'Approve this version' })).toBeDisabled();
+  await expect(workspace.getByRole('button', { name: 'Approve and copy' })).toBeDisabled();
   await shot(page, 'quote-wrong-product');
   expect(errors).toEqual([]);
   await app.close();

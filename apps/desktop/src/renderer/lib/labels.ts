@@ -1,5 +1,5 @@
 import { ASSISTANTS } from '@deskfolk/core/contracts';
-import type { ActivityEvent, AssistantId, AssistantView, CaseStatus, DocumentCategory, RoomId, WorkflowKind } from '@deskfolk/core/contracts';
+import type { ActivityEvent, AssistantId, AssistantView, CaptureGlance, CaseStatus, DocumentCategory, RoomId, WorkflowKind } from '@deskfolk/core/contracts';
 import type { Tone } from '../ui/feedback';
 import type { Translate } from './i18n';
 
@@ -116,4 +116,14 @@ export function activityLabel(t: Translate, view: AssistantView): string {
     case 'idle':
       return t('Nothing to do right now');
   }
+}
+
+export function filesAdded(t: Translate, n: number): string {
+  return n === 1 ? t('1 file added') : t('{n} files added', { n });
+}
+
+/** How Deskfolk came to this client. Nothing to explain when the employee chose it. */
+export function foundBy(t: Translate, { matchedBy }: NonNullable<CaptureGlance['client']>): string | undefined {
+  if (matchedBy === null) return undefined;
+  return matchedBy === 'email' ? t('Recognised from the sender’s e-mail address.') : t('Recognised by the name. Please check it.');
 }

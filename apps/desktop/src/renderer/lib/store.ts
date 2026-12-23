@@ -1,4 +1,4 @@
-import type { AppState, RoomId, Topic } from '@deskfolk/core/contracts';
+import type { AppState, CaptureAnalysis, RoomId, Topic } from '@deskfolk/core/contracts';
 import { create } from 'zustand';
 
 export type Screen =
@@ -43,6 +43,31 @@ export interface DraftEdit {
   baseVersionId: string | null;
 }
 
+/** A text on its way to becoming work. */
+export interface NewMessage {
+  text: string;
+  /** The client the employee chose. Undefined while Deskfolk's own suggestion stands, null for "not sure yet". */
+  clientId: string | null | undefined;
+  /** It was just pasted or passed on in one piece, so the button gets the focus. */
+  arrived: boolean;
+}
+
+export const NO_MESSAGE: NewMessage = { text: '', clientId: undefined, arrived: false };
+
+/** The window "New work". */
+export interface Capture {
+  open: boolean;
+  message: NewMessage;
+  /** What Deskfolk understood, when the employee has to confirm what should happen. */
+  analysis: CaptureAnalysis | null;
+  /** The employee said that a client wrote this, however short it is. */
+  asMessage: boolean;
+  /** What stood here when the next text arrived, so that nothing is lost. */
+  earlier: string | null;
+}
+
+const NO_CAPTURE: Capture = { open: false, message: NO_MESSAGE, analysis: null, asMessage: false, earlier: null };
+
 interface UiState {
   app: AppState | null;
   view: 'office' | 'queue';
@@ -61,7 +86,9 @@ interface UiState {
   settingsSection: SettingsSection | null;
   room: RoomId | null;
   evidence: EvidenceTarget | null;
-  capture: { open: boolean; text: string; clientId: string | null };
+  /** The box on the first screen. Lives here so that its text survives switching views and screens. */
+  message: NewMessage;
+  capture: Capture;
   paletteOpen: boolean;
   caseFilter: 'attention' | 'open' | 'waiting' | 'closed';
   /** Unsaved draft text per case. Lives here so it survives switching views and screens. */
@@ -81,7 +108,10 @@ interface UiState {
   openSettings(section: SettingsSection): void;
   selectRoom(room: RoomId | null): void;
   showEvidence(target: EvidenceTarget | null): void;
-  openCapture(text?: string, clientId?: string | null): void;
+  setMessage(patch: Partial<NewMessage>): void;
+  clearMessage(): void;
+  openCapture(message?: Partial<NewMessage>, analysis?: CaptureAnalysis): void;
+  changeCapture(patch: Partial<Capture>): void;
   closeCapture(): void;
   setPalette(open: boolean): void;
   setCaseFilter(filter: UiState['caseFilter']): void;
@@ -107,7 +137,8 @@ export const useUi = create<UiState>((set, get) => ({
   settingsSection: null,
   room: null,
   evidence: null,
-  capture: { open: false, text: '', clientId: null },
+  message: NO_MESSAGE,
+  capture: NO_CAPTURE,
   paletteOpen: false,
   caseFilter: 'attention',
   draftEdits: {},
@@ -131,8 +162,16 @@ export const useUi = create<UiState>((set, get) => ({
   openSettings: (settingsSection) => set({ settingsSection, screen: 'settings', caseDrawer: false }),
   selectRoom: (room) => set({ room }),
   showEvidence: (evidence) => set({ evidence }),
-  openCapture: (text, clientId) => set({ capture: { open: true, text: text ?? get().capture.text, clientId: clientId ?? null } }),
-  closeCapture: () => set({ capture: { open: false, text: '', clientId: null } }),
+  setMessage: (patch) => set((state) => ({ message: { ...state.message, ...patch } })),
+  clearMessage: () => set({ message: NO_MESSAGE }),
+  openCapture: (message = {}, analysis) =>
+    set(({ capture }) => {
+      const next = { ...NO_MESSAGE, ...message };
+      const written = capture.message.text;
+      return { capture: { ...NO_CAPTURE, open: true, message: next, analysis: analysis ?? null, earlier: written.trim() && written !== next.text ? written : null } };
+    }),
+  changeCapture: (patch) => set(({ capture }) => ({ capture: { ...capture, ...patch } })),
+  closeCapture: () => set({ capture: NO_CAPTURE }),
   setPalette: (paletteOpen) => set({ paletteOpen }),
   setCaseFilter: (caseFilter) => set({ caseFilter }),
   setDraftEdit: (caseId, edit) =>

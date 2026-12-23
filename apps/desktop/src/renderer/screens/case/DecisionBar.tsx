@@ -1,5 +1,5 @@
 import type { CaseDetail } from '@deskfolk/core/contracts';
-import { BellRing, Check, CircleStop, FlaskConical, Hourglass, Reply, RotateCw, Send, X } from 'lucide-react';
+import { BellRing, Check, CircleStop, ClipboardCopy, FlaskConical, Hourglass, Reply, RotateCw, Send, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatLocal } from '../../lib/format';
 import { useLocale, useT } from '../../lib/i18n';
@@ -10,6 +10,8 @@ import { Dialog } from '../../ui/overlay';
 import { AskClaude } from '../shared/ClaudeApp';
 import { ApprovedActions } from './ApprovedActions';
 import { waitsForClaude } from './CaseGuide';
+import type { useDraftEdit } from './useDraftEdit';
+import { approveLabel, handoverOf, needsCheck, useApproval } from './useReply';
 
 function RecordReplyDialog({ caseId, inChat, open, onClose }: { caseId: string; inChat: boolean; open: boolean; onClose: () => void }) {
   const t = useT();
@@ -63,10 +65,12 @@ function RecordReplyDialog({ caseId, inChat, open, onClose }: { caseId: string; 
  * case status exactly, so approving, copying and "I sent it" can never be
  * confused with one another.
  */
-export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetail; dirty: boolean; acknowledged: string[] }) {
+export function DecisionBar({ detail, draft, acknowledged }: { detail: CaseDetail; draft: ReturnType<typeof useDraftEdit>; acknowledged: string[] }) {
   const t = useT();
   const { language } = useLocale();
   const { run, busy } = useAction();
+  const { approve, approving } = useApproval(detail, draft, acknowledged);
+  const handover = handoverOf(detail, useUi((state) => state.app?.settings.mailbox));
   const followUpDays = useUi((state) => state.app?.profile.preferences.followUpBusinessDays ?? 2);
   const [followUp, setFollowUp] = useState(true);
   const [replyOpen, setReplyOpen] = useState(false);
@@ -79,7 +83,9 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
   const working = detail.runs.some((r) => r.status === 'running' || r.status === 'queued');
   const openConflicts = detail.conflicts.some((c) => c.status === 'open');
   const whoWrote = Boolean(detail.clientQuestion?.guess);
-  const unchecked = (current?.warnings ?? []).filter((w) => w.severity === 'block' && w.code !== 'unresolved-conflict' && !acknowledged.includes(w.key));
+  // Changed text is checked again when it is saved, so old points do not hold it back.
+  const unchecked = !draft.dirty && (current?.warnings ?? []).some((warning) => needsCheck(warning) && !acknowledged.includes(warning.key));
+  const changedAfterApproval = summary.status === 'approved_for_copy' && draft.dirty;
   const followUpReminder = detail.reminders.find((r) => r.kind === 'follow-up' && (r.status === 'scheduled' || r.status === 'due'));
 
   let content: React.ReactNode = null;
@@ -123,9 +129,15 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
         </Button>
       </>
     );
-  } else if (pending && current) {
-    hint = whoWrote ? t('Say above who this message is from. Until then nothing can be approved.') : dirty ? t('Save or discard your changes before approving.') : unchecked.length > 0 ? t('Tick the points you have checked yourself to approve.') : null;
-    content = rejecting ? (
+  } else if (current && (pending || changedAfterApproval)) {
+    hint = whoWrote
+      ? t('Say above who this message is from. Until then nothing can be approved.')
+      : changedAfterApproval
+        ? t('You changed the text after approving it.')
+        : unchecked
+          ? t('Tick the points you have checked yourself to approve.')
+          : null;
+    content = rejecting && pending ? (
       <>
         <TextInput data-autofocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t('What should change? (optional)')} aria-label={t('Reason')} className="h-9 w-72" />
         <Button variant="danger" busy={busy === 'approvals.reject'} onClick={async () => { await run('approvals.reject', { id: pending.id, note: reason || null }); setRejecting(false); }}>
@@ -137,21 +149,25 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
       </>
     ) : (
       <>
-        <Button
-          variant="primary"
-          icon={<Check />}
-          disabled={whoWrote || dirty || unchecked.length > 0}
-          busy={busy === 'approvals.approve'}
-          onClick={() => run('approvals.approve', { id: pending.id, acknowledged }, t('Approved. Nothing has been sent.'))}
-        >
-          {t('Approve this version')}
+        {/* Without the list the reply only says that the employee will find out, so adding the list comes first. */}
+        <Button variant={detail.missingLists.length > 0 ? 'secondary' : 'primary'} icon={<Check />} disabled={whoWrote || unchecked} busy={approving} onClick={() => approve(handover)}>
+          {approveLabel(t, handover)}
         </Button>
-        <Button icon={<X />} onClick={() => setRejecting(true)}>
-          {t('Reject')}
-        </Button>
-        <Button variant="ghost" onClick={() => run('approvals.snooze', { id: pending.id, hours: 3 }, t('Snoozed for 3 hours'))}>
-          {t('Snooze')}
-        </Button>
+        {handover === 'gmail' ? (
+          <Button icon={<ClipboardCopy />} disabled={whoWrote || unchecked} busy={approving} onClick={() => approve('copy')}>
+            {approveLabel(t, 'copy')}
+          </Button>
+        ) : null}
+        {pending ? (
+          <>
+            <Button icon={<X />} onClick={() => setRejecting(true)}>
+              {t('Reject')}
+            </Button>
+            <Button variant="ghost" onClick={() => run('approvals.snooze', { id: pending.id, hours: 3 }, t('Snoozed for 3 hours'))}>
+              {t('Snooze')}
+            </Button>
+          </>
+        ) : null}
       </>
     );
   } else if (summary.status === 'approved_for_copy') {

@@ -1,14 +1,14 @@
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { formatLongDate } from '../lib/format';
 import { useLocale, useT } from '../lib/i18n';
 import { useQuery } from '../lib/query';
 import { useUi } from '../lib/store';
-import { Button } from '../ui/controls';
-import { Empty, ErrorNote, Loading, Section } from '../ui/feedback';
+import { ErrorNote, Loading, Section } from '../ui/feedback';
 import { AssistantRow } from './shared/AssistantRow';
 import { greetingOf, headlineOf } from '../lib/briefing-text';
 import { SetupStrip } from './Setup';
 import { ClaudeWaiting } from './shared/ClaudeApp';
+import { MessageBox } from './shared/Composer';
 import { ExampleOffer } from './shared/Example';
 import { BriefingSections, openItem } from './shared/BriefingList';
 
@@ -17,7 +17,6 @@ export function Today() {
   const t = useT();
   const { language, timeZone, now } = useLocale();
   const app = useUi((state) => state.app);
-  const openCapture = useUi((state) => state.openCapture);
   const go = useUi((state) => state.go);
   const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace', 'inbox', 'documents']);
   const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks', 'inbox']);
@@ -37,6 +36,7 @@ export function Today() {
           <p className="mt-2 max-w-[62ch] text-lg leading-relaxed">{headlineOf(t, briefing.data, waitingForClaude).join(' ')}</p>
 
           <div className="mt-5">
+            <MessageBox />
             <ClaudeWaiting n={waitingForClaude} />
           </div>
           {next ? (
@@ -55,23 +55,7 @@ export function Today() {
           ) : null}
 
           <div className="mt-7">
-            {empty && waitingForClaude > 0 ? null : empty ? (
-              <Empty
-                title={t('A clear desk')}
-                action={
-                  <>
-                    <Button variant="primary" icon={<Plus />} onClick={() => openCapture()}>
-                      {t('New work')}
-                    </Button>
-                    <ExampleOffer />
-                  </>
-                }
-              >
-                {t('Paste a client message in the box above and your assistants will prepare a reply for you to review.')}
-              </Empty>
-            ) : (
-              <BriefingSections briefing={briefing.data} />
-            )}
+            {empty ? waitingForClaude > 0 ? null : <ExampleOffer /> : <BriefingSections briefing={briefing.data} />}
           </div>
         </div>
       </div>

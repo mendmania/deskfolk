@@ -41,6 +41,8 @@ and onboard (`docs/EMPLOYEE-ONBOARDING.md`).
 - The gateway token is protected with Windows DPAPI for the current user (Electron `safeStorage`).
 - Notifications use Windows toast notifications; allow them in *Settings → System → Notifications*. Focus Assist may
   hide them; Deskfolk also has its own quiet hours.
+- Ctrl+Alt+R brings a copied message to Deskfolk from any program. If another program already uses these keys, *Settings → Notifications and
+  background* says so. Not tried on Windows yet.
 - *Start Deskfolk when I sign in* registers a per-user startup entry.
 
 ## Troubleshooting

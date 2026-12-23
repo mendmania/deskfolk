@@ -282,3 +282,27 @@ and two apps, and a new office offered nothing to click.
   goes. A client that has become part of real work, or has been renamed, stays. AI requests stay counted, because they were spent.
 - **Offered when it can work, and while it helps:** once an AI is connected, until the first reply of one's own is approved.
 - **Alternatives:** sample data in every new office leaves people to tell made-up from real; more steps in a guide is what had failed.
+
+### D38 — It stays a desktop app, and starting takes fewer steps
+Everything worked, and still nobody used it for real work. A new employee met nine welcome pages and eleven menu entries, and had to open a window
+before a client's message could go anywhere. A web version was considered, because opening a link is easier than installing. It was declined (23
+December 2026): clients' messages would lie on a server, which gives up the first principle of the product. So the desktop app has to be
+easy to start itself.
+- **One box on the first screen.** A pasted message goes into it without a click first. Deskfolk says whose message it is, from the text alone and
+  without an AI, and the employee sees that before anything starts. The window with all choices is still there, behind *Something else…*.
+- **Three clicks, because each one means something.** *Prepare the reply* starts the work, *Approve and copy* is the decision, *I sent it* is the only
+  proof of sending. Approving and copying are one click: nobody approves a reply they do not want to use, and what is copied is exactly what was
+  approved (D9). Changes that were typed belong to it. Copying alone never counts as sent.
+- **Keys instead of watching the clipboard.** A program that watches the clipboard sees passwords, too. Deskfolk reads it only when the employee
+  presses the keys, and shows the text before doing anything with it. The letter is R because Albanian and Serbian keyboards on Windows need Ctrl+Alt with
+  many other letters to type characters such as @ and €.
+- **Asked, not guessed.** Whether a message belongs to an open case is one question, as in the Claude app (D36). The same message pasted again
+  leads to its case.
+- **The menu shows what most days need.** The rest is under *More* and stays open for whoever wants it. What waits for a decision is on the first
+  screen anyway, and *Cases* carries the number.
+- **Three welcome pages: who you are, who writes, where you look things up.** Everything else has a good default, or is asked when it matters, in
+  *Set up Deskfolk*.
+- **A double click counts once.** Buttons follow each other in the same place here. The second half of a double click on *Approve and copy* was
+  *I sent it*, so a case could wait for an answer to something that was never sent.
+- **Alternatives:** an add-on in the browser or in Gmail would be even closer to the messages, but it needs its own approval by IT, reads the pages
+  it runs in, and helps nobody whose clients write elsewhere.

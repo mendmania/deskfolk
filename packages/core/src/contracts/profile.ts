@@ -126,6 +126,21 @@ export const DEFAULT_PROFILE: EmployeeProfile = {
   },
 };
 
+/** The signature of someone who has not written one: their name and company, as far as they have given them. */
+export function suggestedSignature({ employee, brand }: Pick<EmployeeProfile, 'employee' | 'brand'>): string {
+  const name = employee.displayName === DEFAULT_PROFILE.employee.displayName ? '' : employee.displayName.trim();
+  const company = brand.company === DEFAULT_PROFILE.brand.company ? '' : brand.company.trim();
+  return [name, company].filter(Boolean).join('\n');
+}
+
+/** The initials of a company that has chosen none. The built-in ones stand in while there is no name to take them from. */
+export function suggestedMonogram(company: string): string {
+  const words = company === DEFAULT_PROFILE.brand.company ? [] : company.split(/\s+/);
+  const initials = words.map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? '').join('');
+  // Not every script has capital letters, and a profile accepts nothing else.
+  return initials.toUpperCase().match(/[\p{Lu}\p{N}]/gu)?.slice(0, 2).join('') ?? DEFAULT_PROFILE.brand.monogram;
+}
+
 /** What to call the employee, and what goes under their replies. Null until they have filled in a name. */
 export function employeeFirstName({ employee }: EmployeeProfile): string | null {
   return employee.displayName === DEFAULT_PROFILE.employee.displayName ? null : (employee.displayName.trim().split(/\s+/)[0] ?? null);

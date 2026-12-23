@@ -19,7 +19,7 @@ export function App() {
     () =>
       window.deskfolk.onNavigate(({ caseId, screen }) => {
         if (caseId) useUi.getState().openCase(caseId);
-        else if (screen) useUi.getState().go(screen);
+        else if (screen === 'inbox') useUi.getState().go(screen);
       }),
     [],
   );

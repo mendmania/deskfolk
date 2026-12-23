@@ -1,17 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sq as SQ } from '../apps/desktop/src/renderer/locales/sq';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, finishOnboarding, freshDataDir, launch, messageBox, nextOpenDialog, shot, sq, startSample } from './app';
 
-const sq = (text: string, vars: Record<string, string | number> = {}) => Object.entries(vars).reduce((out, [name, value]) => out.replace(`{${name}}`, String(value)), SQ[text] ?? `missing: ${text}`);
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 /** From an empty office to a working one, the way a new colleague meets it: no demo data, nothing prepared. */
 test('a new employee is led from an empty office to clients, company data and newer copies', async () => {
   const dir = freshDataDir();
   const { app, page, errors } = await launch(dir, { demo: false });
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   const strip = page.getByRole('region', { name: 'Set up Deskfolk' });
   await expect(strip.getByText('0 of 7 done')).toBeVisible();
@@ -90,7 +88,7 @@ test('a new employee is led from an empty office to clients, company data and ne
 
   // What was hidden, added and replaced is still so after a restart.
   const again = await launch(dir, { demo: false });
-  await expect(again.page.getByText('A clear desk')).toBeVisible();
+  await expect(messageBox(again.page)).toBeVisible();
   await expect(again.page.getByRole('region', { name: 'Set up Deskfolk' })).toHaveCount(0);
   expect([...errors, ...again.errors]).toEqual([]);
   await again.app.close();
@@ -100,8 +98,7 @@ test('the same start in Albanian, for an operations employee', async () => {
   const { app, page, errors } = await launch(freshDataDir(), { demo: false });
   await nextOpenDialog(app, [join(FIXTURES, 'profiles/dren-operations.deskfolk.json')]);
   await page.getByRole('button', { name: 'Import my profile' }).click();
-  for (let i = 0; i < 8; i += 1) await page.getByRole('button', { name: 'Vazhdo' }).click();
-  await page.getByRole('button', { name: sq('Go to my office') }).click();
+  await finishOnboarding(page, 'sq');
   const strip = page.getByRole('region', { name: sq('Set up Deskfolk') });
   await expect(strip.getByText(sq('{done} of {total} done', { done: 1, total: 7 }))).toBeVisible();
   await shot(page, 'start-today-sq');
@@ -120,7 +117,7 @@ test('the same start in Albanian, for an operations employee', async () => {
 
 test('a reply built on a list that has grown old says so until the list is updated or confirmed', async () => {
   const { app, page, errors } = await launch(freshDataDir());
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('button', { name: /^Library/ }).click();
   await page.getByRole('button', { name: 'prices.csv', exact: true }).click();
@@ -129,8 +126,7 @@ test('a reply built on a list that has grown old says so until the list is updat
   await page.getByLabel('Ask me for a newer copy').selectOption('Every day');
 
   await page.getByRole('button', { name: /Paste a message/ }).click();
-  await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await startSample(page);
   const workspace = page.getByRole('dialog', { name: 'Case' });
   await expect(workspace.getByLabel('Message')).toHaveValue(/EUR 920\.00/);
   await expect(workspace.getByText('stock.csv is 1 day old')).toHaveCount(0);

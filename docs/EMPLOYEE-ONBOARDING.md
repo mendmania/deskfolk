@@ -41,18 +41,22 @@ No key wanted? The employee can use the Claude desktop app with their own seat o
 whether personal accounts are allowed for client messages; a Team or Enterprise seat is the better choice.
 
 ## 6. First launch (with the employee)
-1. Welcome → **Import my profile** → choose the file. The office appears in their name and colours.
-2. Confirm name, role and signature; language and tone; Office or Queue view.
-3. AI connection: shows red until step 7 — continue.
-4. Data sources: choose their current price list, stock list or order export (CSV or Excel). Only these are read.
-5. Permissions: read through "who decides what" together.
-   If the client inbox will be used (`docs/GMAIL-SETUP.md`), say clearly that Google's permission covers the whole mailbox, while
-   Deskfolk looks only for clients' addresses and the label "Deskfolk". It is the employee's choice to switch it on.
-   The same goes for Google Chat: the permission covers every chat they are in, private ones too, while Deskfolk reads only the chats
-   they choose. Choose the first chats together.
-6. Notifications and background mode. Recommend *Keep running in the background* so reminders still appear.
+The welcome has three pages. None of them has to be complete to go on.
+1. **Who they are:** *Import my profile* and choose the file. The office appears in their name and colours; check the name, the kind of
+   work and the signature.
+2. **Who writes the replies:** their own Claude app or a key from IT. This can be done right here or in step 7.
+3. **Where they look things up:** choose their current price list, stock list or order export (CSV or Excel). Only these are read.
 
-After the last step the first screen shows *Set up Deskfolk*, with what is still missing. Work through it together:
+Then go through these together, because the welcome does not ask about them:
+- *Settings → Permissions*: who decides what.
+- *Settings → Notifications and background*: recommend *Keep running in the background*, so reminders still appear. Try the keys for a copied
+  message there too. On a Mac, macOS may ask once whether Deskfolk may paste from another app; allow it.
+- **Client inbox and Google Chat**, if they will be used (`docs/GMAIL-SETUP.md`): say clearly that Google's permission covers the whole mailbox,
+  while Deskfolk looks only for clients' addresses and the label "Deskfolk". It is the employee's choice to switch it on. The same goes for
+  Google Chat: the permission covers every chat they are in, private ones too, while Deskfolk reads only the chats they choose. Choose the
+  first chats together.
+
+The first screen shows *Set up Deskfolk*, with what is still missing. Work through it together:
 - **Clients**: *Add a list of clients* takes an Excel or CSV export with one client per row. Include e-mail addresses: the Gmail inbox
   shows only e-mails from addresses Deskfolk knows. Only company, contact, e-mail and language are kept.
 - **Company data**: the step names the lists this role usually needs. Agree how often each one is updated (*Library*, click the
@@ -60,7 +64,7 @@ After the last step the first screen shows *Set up Deskfolk*, with what is still
 - **Gmail and Google Chat** say *Waiting for IT* until the app settings are entered (`docs/GMAIL-SETUP.md`).
 
 ## 7. Connect AI
-Claude: *Settings → AI connection → Connection settings*, paste the key, *Store key*, and check the monthly budget. The
+If it was not done on the second welcome page. Claude: *Settings → AI connection → Connection settings*, paste the key, *Store key*, and check the monthly budget. The
 connection check should turn green.
 
 Own Claude app: *Settings → AI connection → Use my Claude app → Add to Claude*, click *Install* in the Claude app, and wait for *Connected*.
@@ -91,13 +95,14 @@ page with ten steps in English, using a pretend Google Chat.
 - [ ] The employee knows where new copies of the price, stock or order lists come from, and how often.
 - [ ] Company systems connected with a read-only key, if used, and their columns checked (`docs/API-SOURCES.md`).
 - [ ] Notifications allowed by the OS; background mode decided.
-- [ ] Employee completed the demo case and knows: approve ≠ sent; "I sent it"; "Record client reply".
-- [ ] Employee knows how to pause assistants and where Memory is.
+- [ ] Employee answered one message alone, from pasting it to *I sent it*, and knows: approved or copied ≠ sent; "Record client reply".
+- [ ] The keys for a copied message work in the program where they read their mail, or are switched off.
+- [ ] Employee knows that *Assistants* (to pause one) and *Memory* are in the menu under *More*.
 - [ ] Backup passphrase chosen by the employee and a first backup saved to the agreed location.
 - [ ] Support contact and `Save support file` explained.
 
 ## Offboarding
-1. Stop scheduled work: *Automations → Pause all*; quit the app.
+1. Stop scheduled work: *More → Automations → Pause all automations*; quit the app.
 2. Preserve required records: the employee or IT creates an encrypted backup to the company archive, per retention policy.
 3. Revoke AI access: switch off the employee's key in the Claude Console. With their own Claude app, remove their seat, or have them remove the
    Deskfolk extension and delete the chats with client messages. With a gateway, revoke its model key and, on the computer,
@@ -105,5 +110,5 @@ page with ten steps in English, using a pretend Google Chat.
 4. Remove the token: Deskfolk *Settings → AI connection → Remove* (or delete the app data `secure/` folder).
 5. Transfer specific cases only if authorised: today this means exporting the text of those cases and recreating them
    for the new owner. Never hand over a whole workspace.
-6. Remove local data according to policy: the app data folder (see *Settings → Diagnostics*).
+6. Remove local data according to policy: the app data folder (see *Settings → Diagnostics and support*).
 7. A new employee always starts from a new profile and an empty workspace.

@@ -1,4 +1,3 @@
-import type { DocumentCategory } from '../contracts/domain.ts';
 import { SETUP_STEPS, type SetupState, type SetupStep, type SetupStepId } from '../contracts/setup.ts';
 import { ROLE_TEMPLATES } from '../contracts/roles.ts';
 import { employeeFirstName } from '../contracts/profile.ts';
@@ -6,7 +5,7 @@ import type { AgentRuntime } from '../runtime/types.ts';
 import type { CaseService } from './cases.ts';
 import type { ChatService } from './chats.ts';
 import type { OfficeContext } from './context.ts';
-import type { DocumentService } from './documents.ts';
+import { missingLists, type DocumentService } from './documents.ts';
 import type { InboxService } from './inbox.ts';
 
 interface Services {
@@ -94,19 +93,11 @@ export class SetupService {
     return allowed && !error ? 'done' : 'problem';
   }
 
-  /** The lists this role works with, judged by what can really be looked up, not by what a file is called. */
   private lists(): SetupState['lists'] {
     const documents = this.s.documents.list().filter((document) => document.scope !== 'case');
-    const usable = this.s.documents.librarySources();
-    const has: Partial<Record<DocumentCategory, boolean>> = {
-      'price-list': usable.some((source) => ['price-list', 'stock-list'].includes(source.category) && source.reading.fields['unit-price'].use !== null),
-      'stock-list': usable.some((source) => ['price-list', 'stock-list'].includes(source.category) && source.reading.fields['available-units'].use !== null),
-      'order-list': usable.some((source) => source.category === 'order-list' && source.reading.fields.status.use !== null),
-    };
-    const wanted = ROLE_TEMPLATES[this.ctx.profile().employee.role].knowledgeCategories;
     return {
       count: documents.length,
-      missing: wanted.filter((category) => has[category] === false),
+      missing: missingLists(ROLE_TEMPLATES[this.ctx.profile().employee.role].knowledgeCategories, this.s.documents.librarySources()),
       unclear: documents.filter((document) => document.columnStatus === 'check').length,
     };
   }

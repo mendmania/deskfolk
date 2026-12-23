@@ -3,6 +3,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import type { Translate } from '../../lib/i18n';
 import { useT } from '../../lib/i18n';
 import { useUi } from '../../lib/store';
+import { approveLabel, handoverOf, needsCheck, type Handover } from './useReply';
 
 /** Where a client's request stands, in the order the work happens. */
 export type Stage = 'preparing' | 'ask-claude' | 'read-message' | 'missing' | 'decide' | 'check' | 'send' | 'wait' | 'remind';
@@ -35,12 +36,30 @@ export function waitingNotes(detail: CaseDetail): number {
 }
 
 interface Channels {
-  gmail: 'none' | 'drafts' | 'inbox';
+  handover: Handover;
+  /** Answers to a Gmail conversation arrive by themselves. */
+  readsInbox: boolean;
   /** New messages of this client's chat appear in the Inbox. */
   readsChat: boolean;
 }
 
-function explain(t: Translate, stage: Stage, detail: CaseDetail, { gmail, readsChat }: Channels): string {
+/** The last step is always the employee's own: Deskfolk cannot send anything. */
+function howToSend(t: Translate, detail: CaseDetail, handover: Handover): string {
+  if (detail.example) return t('With a real client, you now paste the reply into your e-mail and send it there. Nobody gets this one, so just click “I sent it”.');
+  if (detail.mailboxDraft?.status === 'in-mailbox' && detail.mailboxDraft.matchesApproval) return t('Deskfolk cannot send e-mails. The reply waits in Gmail as a draft: open it, check it and press Send there.');
+  if (detail.copied) {
+    return handover === 'chat'
+      ? t('The reply is copied. Paste it into Google Chat and send it there, then come back and click “I sent it”.')
+      : t('The reply is copied. Paste it into your e-mail and send it there, then come back and click “I sent it”.');
+  }
+  if (handover === 'chat') return t('Deskfolk cannot send messages. Copy the reply, paste it into Google Chat and send it there, then come back and click “I sent it”.');
+  return handover === 'gmail'
+    ? t('Deskfolk cannot send e-mails. Put the reply in Gmail as a draft and press Send there.')
+    : t('Deskfolk cannot send e-mails. Copy the reply, send it from your own e-mail, then come back and click “I sent it”.');
+}
+
+function explain(t: Translate, stage: Stage, detail: CaseDetail, { handover, readsInbox, readsChat }: Channels): string {
+  const button = approveLabel(t, handover);
   switch (stage) {
     case 'preparing':
       return detail.runs.some((run) => run.status === 'running' || run.status === 'queued')
@@ -55,20 +74,16 @@ function explain(t: Translate, stage: Stage, detail: CaseDetail, { gmail, readsC
     case 'decide':
       return t('Your files disagree. Choose the right value below, and the reply will use it.');
     case 'check':
-      if (detail.clientQuestion?.guess) return t('Answer the question below first. Then read the reply and click “Approve this version”.');
-      return detail.drafts.some((draft) => draft.isCurrent && draft.warnings.some((warning) => warning.severity === 'block'))
-        ? t('The reply below has points marked “Check”. Look them up yourself, tick them, then click “Approve this version”.')
-        : t('Your assistants wrote the reply below. Read it and change what you like, then click “Approve this version”. That does not send it.');
+      if (detail.clientQuestion?.guess) return t('Answer the question below first. Then read the reply and click “{button}”.', { button });
+      return detail.drafts.some((draft) => draft.isCurrent && draft.warnings.some(needsCheck))
+        ? t('The reply below has points marked “Check”. Look them up yourself, tick them, then click “{button}”.', { button })
+        : t('Your assistants wrote the reply below. Read it and change what you like, then click “{button}”. That does not send it.', { button });
     case 'send':
-      if (detail.example) return t('With a real client, you now send the reply from your own e-mail. Nobody gets this one, so just click “I sent it”.');
-      if (detail.chat) return t('Deskfolk cannot send messages. Copy the reply, paste it into Google Chat and send it there, then come back and click “I sent it”.');
-      return gmail === 'none'
-        ? t('Deskfolk cannot send e-mails. Copy the reply, send it from your own e-mail, then come back and click “I sent it”.')
-        : t('Deskfolk cannot send e-mails. Put the reply in Gmail as a draft and press Send there.');
+      return howToSend(t, detail, handover);
     case 'wait':
       if (detail.example) return t('With a real client, Deskfolk now reminds you if no answer comes. Remove the example above, then paste your first real message.');
       if (detail.chat && readsChat) return t('Nothing to do now. When the client writes in Google Chat, the message appears in your Inbox. You will be reminded if none comes.');
-      return gmail === 'inbox'
+      return readsInbox
         ? t('Nothing to do now. The client’s answer will appear here, and you will be reminded if none comes.')
         : t('Nothing to do now. When the client answers, click “Record client reply” and paste the answer.');
     case 'remind':
@@ -91,7 +106,7 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
   const t = useT();
   const mailbox = useUi((state) => state.app?.settings.mailbox);
   const connected = mailbox?.provider === 'gmail' && Boolean(mailbox.account);
-  const gmail = !connected ? 'none' : mailbox?.readInbox && mailbox.canRead ? 'inbox' : 'drafts';
+  const readsInbox = Boolean(connected && mailbox?.readInbox && mailbox.canRead);
   const readsChat = Boolean(connected && mailbox?.readChat && mailbox.canReadChat);
   const notes = stage === 'preparing' || stage === 'ask-claude' ? 0 : waitingNotes(detail);
   const steps = [t('Assistants write'), t('You check'), t('You send'), t('Client answers')];
@@ -119,7 +134,7 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
           <span>{action}</span>
         </p>
       ) : null}
-      <p className={`max-w-[72ch] text-muted ${action ? 'mt-0.5 pl-6' : 'mt-2'}`}>{explain(t, stage, detail, { gmail, readsChat })}</p>
+      <p className={`max-w-[72ch] text-muted ${action ? 'mt-0.5 pl-6' : 'mt-2'}`}>{explain(t, stage, detail, { handover: handoverOf(detail, mailbox), readsInbox, readsChat })}</p>
       {notes > 0 ? <p className="mt-1.5 pl-6 font-medium text-attention">{t('A colleague’s answer waits for you below. It is not in the reply until you say so.')}</p> : null}
     </div>
   );

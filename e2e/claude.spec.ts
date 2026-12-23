@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeClaude, GOOD_REPLY } from '../packages/core/test/fake-claude.ts';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, finishOnboarding, freshDataDir, goTo, launch, nextOpenDialog, shot, startSample } from './app';
 
 /**
  * The direct Claude connection, from entering the key to a reply written by a
@@ -13,7 +13,7 @@ test('connect Claude with a key, get a reply from the right models, ask for a st
   const claude = await new FakeClaude().start();
   const dataDir = freshDataDir();
   const { app, page, errors } = await launch(dataDir, { env: { DESKFOLK_CLAUDE_BASE_URL: claude.url } });
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
 
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('button', { name: /^Settings/ }).click();
@@ -36,8 +36,7 @@ test('connect Claude with a key, get a reply from the right models, ask for a st
   await shot(page, 'claude-settings');
 
   await page.getByRole('button', { name: /Paste a message/ }).click();
-  await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await startSample(page);
   const workspace = page.getByRole('dialog', { name: 'Case' });
   await nextOpenDialog(app, [join(FIXTURES, 'sales/prices.csv'), join(FIXTURES, 'sales/stock.csv')]);
   await workspace.getByRole('button', { name: 'Add files' }).click();
@@ -53,7 +52,7 @@ test('connect Claude with a key, get a reply from the right models, ask for a st
   await shot(page, 'claude-draft');
 
   await workspace.getByRole('button', { name: 'Close', exact: true }).click();
-  await nav.getByRole('button', { name: /^Assistants/ }).click();
+  await goTo(page, 'Assistants');
   await expect(page.getByText(/AI use: about \$0\.0\d of \$20 this month/)).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Opus 5.6' })).toBeVisible();
   await shot(page, 'claude-usage');

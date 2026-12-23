@@ -35,7 +35,7 @@ for (let i = 0; i < 3; i += 1) {
   await page.getByRole('button', { name: 'Continue' }).waitFor();
   const firstScreenMs = Math.round(performance.now() - started);
 
-  for (let s = 0; s < 8; s += 1) await page.getByRole('button', { name: 'Continue' }).click();
+  for (let s = 0; s < 2; s += 1) await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Go to my office' }).click();
   await page.getByRole('group', { name: 'Office' }).waitFor();
   await page.waitForTimeout(4000);

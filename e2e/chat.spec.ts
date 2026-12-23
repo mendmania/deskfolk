@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeGoogle, ME } from '../packages/core/test/fake-google.ts';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, copied, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
 
 const INQUIRY = readFileSync(join(FIXTURES, 'sales/inquiry.txt'), 'utf8').split('\n\n').slice(1).join('\n\n').trim();
 const MIRA = { id: 'users/501', name: 'Mira Demo', email: 'mira@lisi.example' };
@@ -49,7 +49,7 @@ test('a client writes in Google Chat, a colleague answers there, and the employe
 
   const { app, page, errors } = await launch(freshDataDir(), { env: { DESKFOLK_GOOGLE_ENDPOINTS: JSON.stringify(google.endpoints) } });
   const openedLinks = await catchLinks(app);
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await expect(rail(page, /^Inbox/)).toHaveCount(0);
   await connectForChat(page);
   expect(google.authorizeParams.at(-1)?.get('scope')).toContain('chat.messages.readonly');
@@ -106,20 +106,20 @@ test('a client writes in Google Chat, a colleague answers there, and the employe
   await shot(page, 'chat-colleague-used');
 
   // The reply is copied without a subject, and the employee sends it.
-  await workspace.getByRole('button', { name: 'Approve this version' }).click();
+  await expect(workspace.getByRole('button', { name: 'Approve and put in Gmail' })).toHaveCount(0);
+  await workspace.getByRole('button', { name: 'Approve and copy' }).click();
+  await expect(page.getByText('Copied. Paste it into Google Chat and send it yourself.')).toBeVisible();
   await expect(workspace.getByRole('button', { name: 'Put in Gmail as a draft' })).toHaveCount(0);
   await shot(page, 'chat-approved');
-  await workspace.getByRole('button', { name: 'Copy approved reply' }).click();
-  await expect(page.getByText('Copied. Paste it into Google Chat and send it yourself.')).toBeVisible();
-  const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
-  expect(copied).toMatch(/4 January/);
-  expect(copied).not.toMatch(/^Subject|^Re:|^Quotation for/);
+  const reply = await copied(app);
+  expect(reply).toMatch(/4 January/);
+  expect(reply).not.toMatch(/^Subject|^Re:|^Quotation for/);
   await workspace.getByRole('button', { name: 'I sent it' }).click();
   await expect(workspace.getByText('Waiting for client').first()).toBeVisible();
   await shot(page, 'chat-waiting');
 
   // The client answers in the same chat, and it joins their case.
-  google.say(lisi, ME, copied, { minutesAgo: 0.5 });
+  google.say(lisi, ME, reply, { minutesAgo: 0.5 });
   google.say(lisi, MIRA, 'We can consider a partial shipment. What would shipping cost?', { minutesAgo: 0.1 });
   await page.keyboard.press('Escape');
   await main.getByRole('button', { name: 'Check now' }).click();
@@ -143,7 +143,7 @@ test('Google Chat in Albanian, beside e-mails, and stopped again', async () => {
 
   const { app, page, errors } = await launch(freshDataDir(), { env: { DESKFOLK_GOOGLE_ENDPOINTS: JSON.stringify(google.endpoints) } });
   await catchLinks(app);
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   await connectForChat(page);
   await page.getByRole('switch', { name: 'Show my clients’ e-mails in Deskfolk' }).click();
   await page.getByRole('button', { name: 'Sign in again' }).click();

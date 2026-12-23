@@ -6,6 +6,7 @@ import { useT } from '../../lib/i18n';
 import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button } from '../../ui/controls';
+import { useHandover } from './useReply';
 
 /**
  * What can be done with an approved reply: place it in Gmail as a draft (when
@@ -14,7 +15,7 @@ import { Button } from '../../ui/controls';
 export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDays }: { detail: CaseDetail; followUp: boolean; onFollowUpChange: (next: boolean) => void; followUpDays: number }) {
   const t = useT();
   const { run, busy } = useAction();
-  const toast = useUi((state) => state.toast);
+  const { copy, place, busy: handing } = useHandover(detail);
   const mailbox = useUi((state) => state.app?.settings.mailbox);
   const caseId = detail.summary.id;
   const draft = detail.mailboxDraft;
@@ -28,9 +29,10 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
     if (draft?.status === 'in-mailbox') void call('mailbox.check', { caseId }).catch(() => undefined);
   }, [caseId, draft?.status]);
 
-  // Nobody receives the example, so there is nothing to copy it into: saying it was sent is the next step.
+  // Once it is copied, and for the example that nobody receives, saying it was sent is the next step.
+  const onlySending = detail.copied || detail.example;
   const sentButton = (
-    <Button variant={detail.example ? 'primary' : 'secondary'} icon={<MailCheck />} busy={busy === 'cases.confirmSent'} onClick={() => run('cases.confirmSent', { id: caseId, scheduleFollowUp: followUp }, t('Marked as sent'))}>
+    <Button variant={onlySending ? 'primary' : 'secondary'} icon={<MailCheck />} busy={busy === 'cases.confirmSent'} onClick={() => run('cases.confirmSent', { id: caseId, scheduleFollowUp: followUp }, t('Marked as sent'))}>
       {t('I sent it')}
     </Button>
   );
@@ -40,21 +42,13 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
       {t('Remind me to follow up in {n} business days', { n: followUpDays })}
     </label>
   );
-  const copyButton = (variant: 'primary' | 'secondary') => (
-    <Button
-      variant={variant}
-      icon={<ClipboardCopy />}
-      busy={busy === 'host.copyApproved'}
-      onClick={async () => {
-        const copied = await run('host.copyApproved', { caseId });
-        if (copied) toast('ok', detail.chat ? t('Copied. Paste it into Google Chat and send it yourself.') : t('Copied. Paste it into your email and send it yourself.'));
-      }}
-    >
-      {t('Copy approved reply')}
+  const copyButton = (
+    <Button variant={onlySending || connected ? 'secondary' : 'primary'} icon={<ClipboardCopy />} busy={handing === 'host.copyApproved'} onClick={copy}>
+      {detail.copied ? t('Copy again') : t('Copy the reply')}
     </Button>
   );
   const placeButton = (label: string) => (
-    <Button variant="primary" icon={<MailPlus />} busy={busy === 'mailbox.placeDraft'} onClick={() => run('mailbox.placeDraft', { caseId }, t('The draft is in Gmail. Check it and send it there.'))}>
+    <Button variant={detail.copied ? 'secondary' : 'primary'} icon={<MailPlus />} busy={handing === 'mailbox.placeDraft'} onClick={place}>
       {label}
     </Button>
   );
@@ -64,13 +58,14 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
   if (detail.chat && !draft) {
     return (
       <>
-        {copyButton('primary')}
+        {detail.copied ? null : copyButton}
         {detail.chat.canOpen ? (
           <Button icon={<ExternalLink />} onClick={() => run('host.openChat', { id: detail.chat?.id ?? '' })}>
             {t('Open in Google Chat')}
           </Button>
         ) : null}
         {sentButton}
+        {detail.copied ? copyButton : null}
         {followUpToggle}
       </>
     );
@@ -131,9 +126,10 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
   if (connected) {
     return (
       <>
+        {detail.copied ? sentButton : null}
         {placeButton(olderInGmail ? t('Replace the Gmail draft') : t('Put in Gmail as a draft'))}
-        {copyButton('secondary')}
-        {sentButton}
+        {copyButton}
+        {detail.copied ? null : sentButton}
         {followUpToggle}
         {hint(olderInGmail ? t('Gmail has an older version of this reply. Replace it with the version you just approved.') : detail.repliesInConversation ? t('Deskfolk adds a draft to the client’s conversation in your Gmail. You check it and send it there.') : t('Deskfolk creates a draft in your Gmail. You check it and send it there.'))}
       </>
@@ -142,8 +138,8 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
 
   return (
     <>
-      {copyButton(detail.example ? 'secondary' : 'primary')}
-      {sentButton}
+      {onlySending ? sentButton : copyButton}
+      {onlySending ? copyButton : sentButton}
       {followUpToggle}
     </>
   );

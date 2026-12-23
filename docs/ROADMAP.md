@@ -3,6 +3,8 @@
 Ordered by business value and dependency. Each step must keep every existing test green.
 
 ## Next: pilot readiness (weeks)
+0. **One seller, real messages, one week.** Before anything else is built: watch somebody answer ten real messages with it, note where they stop,
+   and compare the time per reply with how they work today. Starting now takes three clicks (D38); whether that is enough, only they can show.
 1. **Ten realistic replies through the real Claude desktop app**, started in Deskfolk and by pasting into Claude, on Mac and Windows
    (`docs/CLAUDE-APP-SETUP.md`). So far it is installed and connected on one Mac. Then **real key check**: `docs/CLAUDE-SETUP.md`, last section, in English and Albanian; adjust the model choice from what
    it shows. If a gateway is wanted too, **validate it** on one Mac and one Windows laptop: run `docs/OPENCLAW-SETUP.md`, record the unverified
@@ -33,6 +35,6 @@ Ordered by business value and dependency. Each step must keep every existing tes
     no automatic retry after an unknown outcome. Only after step 1 has run in the pilot and policy allows it.
 14. Shared organisational knowledge (approved, versioned company sources distributed to offices).
 15. More role templates: marketing, finance, HR, management.
-16. Private server host per employee (`docs/VPS-MIGRATION.md`) and browser access.
+16. Private server host per employee (`docs/VPS-MIGRATION.md`) and browser access. A web version was declined for now (D38).
 17. Semantic search, only if full-text search measurably fails on real pilot data.
 18. Controlled automatic actions for low-risk, high-volume steps, each separately approved by policy.

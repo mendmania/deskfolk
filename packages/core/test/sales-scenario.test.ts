@@ -17,6 +17,11 @@ describe('B2B sales scenario: Lisi Studio asks for 50 ST-14', () => {
     expect(analysis.client?.matchedBy).toBe('email');
     expect(analysis.title).toContain('50 ST-14');
     expect(analysis.missingSources).toEqual(['price-list', 'stock-list']);
+
+    // The employee's own choice counts, and is not called a finding of Deskfolk's.
+    const other = (await run(office, 'clients.list')).find((client) => client.name === 'Drini Office');
+    const chosen = await run(office, 'capture.analyze', { text: fixture('sales/inquiry.txt'), clientId: other?.id });
+    expect(chosen.client).toEqual({ id: other?.id, name: 'Drini Office', matchedBy: null });
   });
 
   it('computes the expected results from the right rows and never from ST-140', async () => {
@@ -146,12 +151,25 @@ describe('B2B sales scenario: Lisi Studio asks for 50 ST-14', () => {
     expect(detail.canCopy).toBe(true);
     // Approved is not sent.
     expect(detail.messages.filter((m) => m.direction === 'outbound')).toHaveLength(0);
+    // Who gets it is part of what was approved.
+    expect(detail.replyTo).toMatchObject({ name: 'Mira Demo', email: 'mira@lisi.example' });
 
+    // The subject alone is not the reply.
+    await run(office, 'cases.copyApproved', { id: caseId, part: 'subject' });
+    expect((await run(office, 'cases.get', { id: caseId })).copied).toBe(false);
     const copied = await run(office, 'cases.copyApproved', { id: caseId });
     expect(copied.body).toContain('Hello Mira,');
     detail = await run(office, 'cases.get', { id: caseId });
+    expect(detail.copied).toBe(true);
     // Copied is not sent either.
     expect(detail.summary.status).toBe('approved_for_copy');
+
+    // Another text needs its own approval, and nobody has copied that one.
+    const later = await run(office, 'cases.saveDraft', { id: caseId, subject: edited.subject, body: edited.body.replace('Hello Mira,', 'Dear Mira,') });
+    detail = await run(office, 'cases.get', { id: caseId });
+    expect(detail).toMatchObject({ canCopy: false, copied: false });
+    await run(office, 'approvals.approve', { id: detail.approvals.find((a) => a.draftVersionId === later.id)?.id, acknowledged: [] });
+    expect((await run(office, 'cases.get', { id: caseId })).copied).toBe(false);
 
     const sent = await run(office, 'cases.confirmSent', { id: caseId, scheduleFollowUp: true });
     // Monday 21 Dec 09:15 + 2 business days = Wednesday 23 Dec 09:15, Europe/Belgrade (UTC+1).

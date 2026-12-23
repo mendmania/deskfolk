@@ -11,17 +11,26 @@ function useConnected(): boolean | undefined {
   return status.data ? status.data.runtime === 'claude-app' && status.data.ready : undefined;
 }
 
-function OpenClaude({ size }: { size?: 'sm' }) {
+/** Opens a new chat in the Claude app with the request already written. */
+export function useOpenClaude(): { open: () => Promise<void>; busy: boolean } {
   const t = useT();
   const toast = useUi((state) => state.toast);
   const { run, busy } = useAction();
-  const open = async () => {
-    const result = await run('host.openClaudeApp', {});
-    if (result?.opened) toast('ok', t('Now press Enter in the Claude app. The replies appear here.'));
-    else if (result) toast('error', t('The Claude app did not open. The sentence is copied: paste it into a new chat there.'));
+  return {
+    open: async () => {
+      const result = await run('host.openClaudeApp', {});
+      if (result?.opened) toast('ok', t('Now press Enter in the Claude app. The replies appear here.'));
+      else if (result) toast('error', t('The Claude app did not open. The sentence is copied: paste it into a new chat there.'));
+    },
+    busy: busy === 'host.openClaudeApp',
   };
+}
+
+function OpenClaude({ size }: { size?: 'sm' }) {
+  const t = useT();
+  const { open, busy } = useOpenClaude();
   return (
-    <Button size={size} variant="primary" icon={<ExternalLink />} busy={busy === 'host.openClaudeApp'} onClick={open}>
+    <Button size={size} variant="primary" icon={<ExternalLink />} busy={busy} onClick={open}>
       {t('Open Claude')}
     </Button>
   );
@@ -86,7 +95,7 @@ function Sentence({ text, children }: { text: string; children: string }) {
 }
 
 /** Adding Deskfolk to the employee's own Claude app. Deskfolk never sees their Claude sign-in. */
-function ClaudeAppSetup() {
+export function ClaudeAppSetup() {
   const t = useT();
   const toast = useUi((state) => state.toast);
   const { run, busy } = useAction();

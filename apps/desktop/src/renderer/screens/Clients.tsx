@@ -129,7 +129,7 @@ function ClientPane({ detail }: { detail: ClientDetail }) {
               {client.preferredLanguage ? `, ${client.preferredLanguage === 'sq' ? 'Shqip' : 'English'}` : ''}
             </p>
           </div>
-          <Button icon={<Plus />} onClick={() => openCapture('', client.id)}>
+          <Button icon={<Plus />} onClick={() => openCapture({ clientId: client.id })}>
             {t('New work for this client')}
           </Button>
           <Button variant="primary" icon={<Sparkles />} busy={busy === 'clients.briefing'} onClick={() => run('clients.briefing', { id: client.id }, t('The briefing is up to date'))}>

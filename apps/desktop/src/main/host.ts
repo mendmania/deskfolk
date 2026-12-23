@@ -15,6 +15,7 @@ import {
 } from '@deskfolk/core';
 import type { z } from 'zod';
 import type { ClaudeAppConnection } from './claude-app';
+import type { CopiedMessage } from './copied-message';
 import type { MailboxConnection } from './google';
 import { HostError } from './host-error';
 import { rememberMode, type WorkspacePaths } from './paths';
@@ -27,6 +28,7 @@ export interface HostContext {
   claudeKey: SecretStore;
   mailbox: MailboxConnection;
   claudeApp: ClaudeAppConnection;
+  copied: CopiedMessage;
   googleClientSecret: SecretStore;
   googleRefreshToken: SecretStore;
   window: () => BrowserWindow | null;
@@ -114,11 +116,11 @@ export function createHost(context: HostContext) {
       return { cancelled: false, path: result.filePath };
     },
 
-    'host.copyApproved': async ({ caseId }) => {
-      const copied = await office.execute('cases.copyApproved', { id: caseId });
+    'host.copyApproved': async ({ caseId, part }) => {
+      const copied = await office.execute('cases.copyApproved', { id: caseId, part });
       if (!copied.ok) throw new HostError(copied.error.message, true);
       const { subject, body } = copied.value;
-      clipboard.writeText(subject === null ? body : `${subject}\n\n${body}`);
+      await clipboard.writeText(part === 'subject' ? (subject ?? '') : body);
       return copied.value;
     },
 
@@ -149,7 +151,7 @@ export function createHost(context: HostContext) {
     },
     'host.openClaudeApp': async () => {
       const opened = await context.claudeApp.openChat();
-      if (!opened) clipboard.writeText(office.claudeApp.request());
+      if (!opened) await clipboard.writeText(office.claudeApp.request());
       return { opened };
     },
 
@@ -211,11 +213,16 @@ export function createHost(context: HostContext) {
       return { cancelled: false, path: result.filePath };
     },
 
-    'host.setBackground': async ({ tray, startAtLogin }) => {
-      office.updateSettings({ background: { tray, startAtLogin } });
+    'host.setBackground': async (background) => {
+      office.updateSettings({ background });
       context.applyBackgroundSettings();
+      if (background.shortcut !== undefined) context.copied.listen(background.shortcut);
       return office.state();
     },
+
+    'host.shortcut': async () => ({ state: context.copied.state() }),
+
+    'host.takeCopied': async () => context.copied.take(),
 
     'host.restart': async () => {
       app.relaunch();

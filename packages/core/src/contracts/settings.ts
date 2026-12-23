@@ -12,6 +12,8 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
  */
 export const appSettingsSchema = z.strictObject({
   view: z.enum(['office', 'queue']).nullable(),
+  /** The menu also lists the screens that most days pass without. */
+  fullMenu: z.boolean(),
   theme: z.enum(['light', 'dark', 'system']),
   reducedMotion: z.enum(['system', 'on', 'off']),
   automationsPaused: z.boolean(),
@@ -46,7 +48,12 @@ export const appSettingsSchema = z.strictObject({
     summaries: taskLevel,
   }),
   demoPacingMs: z.number().int().min(0).max(5000),
-  background: z.strictObject({ tray: z.boolean(), startAtLogin: z.boolean() }),
+  background: z.strictObject({
+    tray: z.boolean(),
+    startAtLogin: z.boolean(),
+    /** A keyboard shortcut brings a copied message to Deskfolk from any program. */
+    shortcut: z.boolean(),
+  }),
   approvalExpiryDays: z.number().int().min(1).max(30),
   /** The employee's mailbox, for placing approved replies there as drafts. Set up by IT; holds no secrets. */
   mailbox: z.strictObject({
@@ -79,6 +86,7 @@ export type AppSettings = z.infer<typeof appSettingsSchema>;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   view: null,
+  fullMenu: false,
   theme: 'system',
   reducedMotion: 'system',
   automationsPaused: false,
@@ -98,7 +106,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   claude: { monthlyBudgetUsd: 20, strongerAllowed: true, topAllowed: false, reading: 'auto', writing: 'auto', summaries: 'auto' },
   demoPacingMs: 0,
-  background: { tray: false, startAtLogin: false },
+  background: { tray: false, startAtLogin: false, shortcut: true },
   approvalExpiryDays: 7,
   mailbox: { provider: 'none', clientId: '', account: null, readInbox: false, canRead: false, readChat: false, canReadChat: false, userId: null },
   setup: { skipped: [], hidden: false },

@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
 import { translator } from '../packages/core/src/i18n/index.ts';
-import { FIXTURES, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot, sq } from './app';
 
-const sq = translator('sq');
+const core = translator('sq');
 
 /** The second scenario: an operations employee working in Albanian, on the same engine. */
 test('Operations in Albanian: order PO-88 status reply', async () => {
@@ -12,12 +12,10 @@ test('Operations in Albanian: order PO-88 status reply', async () => {
   await page.getByRole('button', { name: 'Import my profile' }).click();
   // The interface switches to Albanian as soon as the profile is applied.
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Dren');
-  for (let i = 0; i < 8; i += 1) await page.getByRole('button', { name: 'Vazhdo' }).click();
-  await page.getByRole('button', { name: 'Provo kërkesën shembull' }).click();
-
-  const capture = page.getByRole('dialog', { name: 'Punë e re' });
-  await capture.getByRole('button', { name: 'Order question (Drini Office)' }).click();
-  await capture.getByRole('button', { name: 'Nis', exact: true }).click();
+  await finishOnboarding(page, 'sq');
+  await page.getByRole('button', { name: 'Order question (Drini Office)' }).click();
+  await shot(page, 'operations-message-sq');
+  await page.getByRole('button', { name: sq('Prepare the reply') }).click();
 
   // Queue view is Dren's default, so the case opens in place.
   const pane = page.getByRole('main');
@@ -32,9 +30,9 @@ test('Operations in Albanian: order PO-88 status reply', async () => {
   await expect(body).not.toHaveValue(/PO-880|TEST-000|2026-12-22/);
   await expect(pane.getByText('Drini Office').first()).toBeVisible();
   // What the core writes is in Albanian too: the next step, the suggested task and the fact labels.
-  await expect(pane.getByText(sq('Review the reply to {name}', { name: 'Nora' })).first()).toBeVisible();
-  await expect(pane.getByText(sq('Confirm dispatch of {order} with the dispatch team', { order: 'PO-88' }), { exact: true })).toBeVisible();
-  await expect(pane.getByText(sq('Order status'), { exact: true })).toBeVisible();
+  await expect(pane.getByText(core('Review the reply to {name}', { name: 'Nora' })).first()).toBeVisible();
+  await expect(pane.getByText(core('Confirm dispatch of {order} with the dispatch team', { order: 'PO-88' }), { exact: true })).toBeVisible();
+  await expect(pane.getByText(core('Order status'), { exact: true })).toBeVisible();
   await expect(pane.getByText('Review the reply to Nora')).toHaveCount(0);
   await page.waitForTimeout(300);
   await shot(page, 'operations-sq');

@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot, startSample } from './app';
 
 test('an Albanian price list with two prices: choose once, quote with the right price and VAT wording', async () => {
   const { app, page, errors } = await launch(freshDataDir());
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
 
   await nav.getByRole('button', { name: /^Library/ }).click();
@@ -30,8 +30,7 @@ test('an Albanian price list with two prices: choose once, quote with the right 
   await expect(page.getByText('Deskfolk is not sure what some columns mean', { exact: false })).toHaveCount(0);
 
   await page.getByRole('button', { name: /Paste a message/ }).click();
-  await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await startSample(page);
   const workspace = page.getByRole('dialog', { name: 'Case' });
   await expect(workspace.getByLabel('Message')).toHaveValue(/EUR 18\.40 per unit, 50 ST-14 laptop stands would cost EUR 920\.00 excluding VAT/);
   await expect(workspace.getByText('Every amount, date and promise in this draft is supported by the evidence.')).toBeVisible();

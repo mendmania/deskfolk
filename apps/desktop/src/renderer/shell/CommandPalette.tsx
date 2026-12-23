@@ -3,7 +3,9 @@ import { CornerDownLeft, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { call } from '../lib/api';
 import { useT } from '../lib/i18n';
+import { newWork } from '../lib/new-work';
 import { useUi, type Screen } from '../lib/store';
+import { closesBeside } from '../ui/overlay';
 
 interface Command {
   id: string;
@@ -51,7 +53,7 @@ export function CommandPalette() {
     const ui = useUi.getState();
     const go = (screen: Screen) => () => ui.go(screen);
     const all: Command[] = [
-      { id: 'new', label: t('New work'), hint: t('Paste a message or say what you need'), run: () => ui.openCapture() },
+      { id: 'new', label: t('New work'), hint: t('Paste a message or say what you need'), run: newWork },
       { id: 'office', label: t('Switch to Office view'), hint: '', run: () => { ui.setView('office'); ui.go('home'); } },
       { id: 'queue', label: t('Switch to Queue view'), hint: '', run: () => { ui.setView('queue'); ui.go('home'); } },
       ...(ui.app?.settings.mailbox.readInbox || ui.app?.settings.mailbox.readChat ? [{ id: 'inbox', label: t('Go to Inbox'), hint: '', run: go('inbox') }] : []),
@@ -95,7 +97,7 @@ export function CommandPalette() {
   };
 
   return (
-    <div className="anim-fade fixed inset-0 z-[60] flex items-start justify-center bg-ink/30 pt-[12vh]" onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}>
+    <div className="anim-fade fixed inset-0 z-[60] flex items-start justify-center bg-ink/30 pt-[12vh]" onMouseDown={closesBeside(() => setOpen(false))}>
       <div role="dialog" aria-modal="true" aria-label={t('Search and commands')} className="anim-rise w-[600px] max-w-[92vw] overflow-hidden rounded-lg border border-line-strong bg-surface shadow-pop">
         <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
           <Search className="size-4 text-faint" aria-hidden />

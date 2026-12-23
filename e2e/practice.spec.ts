@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { startPractice } from '../tools/practice/office.mts';
-import { freshDataDir, launch, shot } from './app';
+import { copied, freshDataDir, launch, shot } from './app';
 
 /** `pnpm practice`: a person who only follows the steps on the page reaches the end, and every button it names exists. */
 test('the practice office works by following the steps on its page', async () => {
@@ -55,10 +55,9 @@ test('the practice office works by following the steps on its page', async () =>
   await expect(reply).toHaveValue(/4 January/);
   await shot(page, 'practice-colleague-used');
 
-  await button('Approve this version').click();
-  await button('Copy approved reply').click();
+  await button('Approve and copy').click();
   named('Write as you');
-  await write(0, 'me', await app.evaluate(({ clipboard }) => clipboard.readText()));
+  await write(0, 'me', await copied(app));
   await button('I sent it').click();
   await expect(page.getByText('Waiting for client').first()).toBeVisible();
 

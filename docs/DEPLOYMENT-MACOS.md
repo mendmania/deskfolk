@@ -51,6 +51,8 @@ same user (`docs/OPENCLAW-SETUP.md`), then follow `docs/EMPLOYEE-ONBOARDING.md`.
 - The gateway token is encrypted with a key in the login Keychain (Electron `safeStorage`). The first use may show a
   Keychain prompt "Deskfolk wants to use …" — choose *Always Allow*.
 - macOS asks for notification permission the first time a reminder fires; allow it in *System Settings → Notifications*.
+- Control+Option+R brings a copied message to Deskfolk from any program. The first time, macOS may ask whether Deskfolk may paste from
+  another app; allow it. It needs no accessibility permission, and can be switched off in *Settings → Notifications and background*.
 - *Start Deskfolk when I sign in* adds a login item (visible in *System Settings → General → Login Items*).
 
 ## Updates

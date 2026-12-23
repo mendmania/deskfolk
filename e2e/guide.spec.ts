@@ -1,25 +1,26 @@
 import { expect, test } from '@playwright/test';
-import { finishOnboarding, freshDataDir, launch, shot } from './app';
+import { finishOnboarding, freshDataDir, launch, messageBox, shot, startSample } from './app';
 
 /** A first-time employee must be able to tell, on every step, what is happening and what to do next. */
 test('A case says where it stands and what to do, from the first message to the answer', async () => {
   const { app, page, errors } = await launch(freshDataDir());
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
 
   // Asking the app to send an e-mail explains how it works, instead of opening a puzzling case.
+  await expect(messageBox(page)).toBeVisible();
   await page.keyboard.press('ControlOrMeta+n');
+  await expect(messageBox(page)).toBeFocused();
+  await messageBox(page).fill('can u send email for me');
+  await messageBox(page).press('ControlOrMeta+Enter');
   const capture = page.getByRole('dialog', { name: 'New work' });
-  await capture.getByRole('textbox').fill('can u send email for me');
-  await capture.getByRole('textbox').press('ControlOrMeta+Enter');
   await expect(capture.getByText('Deskfolk writes the e-mail. You send it.')).toBeVisible();
   await expect(capture.getByText('No case was opened.')).toBeVisible();
   await shot(page, 'guide-0-question');
   await page.keyboard.press('Escape');
 
-  await page.keyboard.press('ControlOrMeta+n');
-  await expect(capture.getByRole('button', { name: 'Client reply (Lisi Studio)' })).toHaveCount(0);
-  await capture.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-  await capture.getByRole('button', { name: 'Start', exact: true }).click();
+  await messageBox(page).fill('');
+  await expect(page.getByRole('button', { name: 'Client reply (Lisi Studio)' })).toHaveCount(0);
+  await startSample(page);
 
   const workspace = page.getByRole('dialog', { name: 'Case' });
   const step = workspace.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]');
@@ -32,9 +33,9 @@ test('A case says where it stands and what to do, from the first message to the 
   await expect(workspace.getByLabel('Message')).toBeInViewport();
   await shot(page, 'guide-1-check');
 
-  await workspace.getByRole('button', { name: 'Approve this version' }).click();
+  await workspace.getByRole('button', { name: 'Approve and copy' }).click();
   await expect(step).toContainText('You send');
-  await expect(workspace.getByText('Deskfolk cannot send e-mails.')).toBeVisible();
+  await expect(workspace.getByText('The reply is copied. Paste it into your e-mail and send it there', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Your office, 1 to send', includeHidden: true })).toBeAttached();
   await expect(page.getByText('One approved reply is waiting for you to send it.')).toBeAttached();
   await shot(page, 'guide-2-send');

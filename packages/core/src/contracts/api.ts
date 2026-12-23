@@ -15,6 +15,7 @@ import {
   type Automation,
   type Briefing,
   type CaptureAnalysis,
+  type CaptureGlance,
   type CaseDetail,
   type CaseSummary,
   type Client,
@@ -30,6 +31,7 @@ import {
   type MailboxDraft,
   type MemoryFact,
   type MemoryUse,
+  type MessageStart,
   type NewerCopyQuestion,
   type Reminder,
   type RoomSignal,
@@ -53,9 +55,14 @@ import type { SetupState } from './setup.ts';
  * HTTP transport without changing the core.
  */
 
+/** Longer than any message a client writes. Whole documents belong in the Library. */
+export const MAX_MESSAGE = 20_000;
+
 const id = z.string().min(1).max(64);
 const text = (max: number) => z.string().max(max);
 const none = z.strictObject({});
+/** The message unless said otherwise: an answer goes into a conversation that already has its subject. */
+const copiedPart = z.enum(['message', 'subject']).optional();
 /** Google's name for a chat. */
 const chatId = z.string().regex(/^spaces\/[A-Za-z0-9_-]{1,120}$/);
 const chatMessages = z.array(id).min(1).max(300);
@@ -103,9 +110,19 @@ export const API = {
   'briefing.daily': none,
   'office.snapshot': none,
 
-  'capture.analyze': z.strictObject({ text: text(20_000).min(1), clientId: id.nullable().optional(), asMessage: z.boolean().optional() }),
+  'capture.analyze': z.strictObject({ text: text(MAX_MESSAGE).min(1), clientId: id.nullable().optional(), asMessage: z.boolean().optional() }),
+  'capture.glance': z.strictObject({ text: text(MAX_MESSAGE).min(1) }),
+  /** One click from a pasted message to a case. */
+  'capture.reply': z.strictObject({
+    text: text(MAX_MESSAGE).min(1),
+    /** Missing: the employee has not seen whom Deskfolk recognised. Null: they will say it later. */
+    clientId: id.nullable().optional(),
+    caseId: id.optional(),
+    isNew: z.boolean().optional(),
+    asMessage: z.boolean().optional(),
+  }),
   'capture.start': z.strictObject({
-    text: text(20_000),
+    text: text(MAX_MESSAGE),
     /** Null: decided when the message is read. */
     workflow: z.enum(WORKFLOW_KINDS).nullable(),
     title: text(200).optional(),
@@ -127,7 +144,7 @@ export const API = {
   'cases.saveDraft': z.strictObject({ id, subject: text(300), body: text(8000) }),
   'cases.restoreDraft': z.strictObject({ versionId: id }),
   'cases.resolveConflict': z.strictObject({ conflictId: id, chosenIndex: z.number().int().min(0).max(20), note: text(500).nullable().optional() }),
-  'cases.copyApproved': z.strictObject({ id }),
+  'cases.copyApproved': z.strictObject({ id, part: copiedPart }),
   'cases.confirmSent': z.strictObject({ id, scheduleFollowUp: z.boolean() }),
   'cases.recordReply': z.strictObject({ id, text: text(20_000).min(1) }),
   'cases.answerReply': z.strictObject({ id, choice: z.enum(['prepare', 'keep-draft', 'keep-waiting']) }),
@@ -292,6 +309,8 @@ export interface ApiOutputs {
   'briefing.daily': Briefing;
   'office.snapshot': { assistants: AssistantView[]; rooms: RoomSignal[]; activeRuns: Run[]; /** Cases whose next step the employee has to ask their own Claude app for. */ waitingForClaude: number };
   'capture.analyze': CaptureAnalysis;
+  'capture.glance': CaptureGlance;
+  'capture.reply': MessageStart;
   'capture.start': CaseSummary;
   'cases.list': CaseSummary[];
   'cases.get': CaseDetail;
@@ -400,7 +419,7 @@ export const HOST_API = {
   'host.readClientList': none,
   'host.importProfile': none,
   'host.exportProfile': z.strictObject({ profile: employeeProfileSchema }),
-  'host.copyApproved': z.strictObject({ caseId: id }),
+  'host.copyApproved': z.strictObject({ caseId: id, part: copiedPart }),
   'host.enrollGatewayToken': z.strictObject({ token: z.string().min(8).max(512) }),
   'host.clearGatewayToken': none,
   'host.gatewayTokenStatus': none,
@@ -418,7 +437,11 @@ export const HOST_API = {
   'host.restoreBackup': z.strictObject({ passphrase: z.string().min(1).max(256) }),
   'host.diagnostics': none,
   'host.exportSupportBundle': none,
-  'host.setBackground': z.strictObject({ tray: z.boolean(), startAtLogin: z.boolean() }),
+  'host.setBackground': appSettingsSchema.shape.background.partial(),
+  /** Whether the keyboard shortcut for a copied message works right now. */
+  'host.shortcut': none,
+  /** The text that was copied when the employee pressed the shortcut. Handed over once; null when none waits. */
+  'host.takeCopied': none,
   'host.restart': none,
   'host.switchMode': z.strictObject({ mode: z.enum(['demo', 'live']) }),
   'host.openDataFolder': none,
@@ -475,6 +498,8 @@ export interface HostOutputs {
   'host.diagnostics': Diagnostics;
   'host.exportSupportBundle': { cancelled: boolean; path: string | null };
   'host.setBackground': AppState;
+  'host.shortcut': { state: 'on' | 'off' | 'taken' };
+  'host.takeCopied': string | null;
   'host.restart': null;
   'host.switchMode': null;
   'host.openDataFolder': null;

@@ -11,7 +11,7 @@ import {
   type CommandResult,
 } from '../contracts/api.ts';
 import { MAX_CLIENT_ROWS, type ClientListFile } from '../contracts/client-list.ts';
-import type { CaseDetail } from '../contracts/domain.ts';
+import type { CaseDetail, CaseSummary, DocumentCategory } from '../contracts/domain.ts';
 import { guessClientColumns } from '../domain/client-list.ts';
 import { DEFAULT_PROFILE, employeeProfileSchema, parseProfileJson, type EmployeeProfile } from '../contracts/profile.ts';
 import { ROLE_TEMPLATES } from '../contracts/roles.ts';
@@ -43,19 +43,22 @@ import { BackupService } from './backup.ts';
 import { BriefingService } from './briefing.ts';
 import { CaseService } from './cases.ts';
 import { ClientService } from './clients.ts';
+import { Conversations } from './conversations.ts';
 import { NotFoundError, RuleError, type LogEntry, type NotificationRequest, type OfficeContext } from './context.ts';
-import { DocumentService, type ImportOutcome, type ImportRequest } from './documents.ts';
+import { DocumentService, missingLists, type ImportOutcome, type ImportRequest } from './documents.ts';
 import { DraftService } from './drafts.ts';
 import { FactStore } from './facts.ts';
 import { ChatService } from './chats.ts';
 import { ColleagueNotes } from './colleague-notes.ts';
 import { InboxService } from './inbox.ts';
-import { IntakeService } from './intake.ts';
+import { IntakeService, NEEDED_SOURCES } from './intake.ts';
 import { MailStore } from './mail-store.ts';
 import { MailboxService } from './mailbox.ts';
 import { MemoryService } from './memory.ts';
+import { PastedMessages } from './pasted-messages.ts';
 import { GmailMailbox } from '../integrations/gmail.ts';
 import { GoogleChat } from '../integrations/google-chat.ts';
+import { replyContact } from './recipient.ts';
 import { ReminderService } from './reminders.ts';
 import { ResearchService } from './research.ts';
 import { RunQueue } from './runs.ts';
@@ -137,6 +140,7 @@ export class Office {
   readonly assistants: AssistantService;
   readonly intake: IntakeService;
   readonly caseClients: CaseClients;
+  readonly pasted: PastedMessages;
   readonly backup: BackupService;
   readonly mail: MailStore;
   readonly mailbox: MailboxService;
@@ -285,10 +289,20 @@ export class Office {
       workflows: this.workflows,
     });
     this.caseClients = new CaseClients(ctx, { cases: this.cases, clients: this.clients, memory: this.memory, workflows: this.workflows });
+    const conversations = new Conversations(ctx, { cases: this.cases, caseClients: this.caseClients });
+    this.pasted = new PastedMessages(ctx, {
+      cases: this.cases,
+      clients: this.clients,
+      caseClients: this.caseClients,
+      conversations,
+      intake: this.intake,
+      workflows: this.workflows,
+    });
     const claudeAppCases = new ClaudeAppCases(ctx, {
       cases: this.cases,
       clients: this.clients,
       caseClients: this.caseClients,
+      conversations,
       intake: this.intake,
       workflows: this.workflows,
       facts: this.facts,
@@ -507,10 +521,12 @@ export class Office {
     const summary = this.cases.get(id);
     const context = this.cases.context(id);
     const client = summary.clientId ? this.clients.get(summary.clientId) : null;
+    const canCopy = this.ctx.db.get("SELECT 1 FROM approvals WHERE caseId = ? AND status = 'approved'", [id]) !== undefined && this.approvals.validApproved(id) !== null;
     return {
       summary,
       // Nobody has a newer copy of a made-up list.
       outdatedSources: (context.example ? [] : this.documents.outdatedFor(id)).map((document) => ({ id: document.id, title: document.title, ageDays: document.ageDays })),
+      missingLists: context.example ? [] : this.missingLists(summary),
       client,
       clientQuestion: this.caseClients.question(id),
       contacts: client ? this.clients.contacts(client.id) : [],
@@ -536,8 +552,15 @@ export class Office {
       repliesInConversation: this.replyStaysInConversation(id),
       unreadReply: context.unreadReply?.length ? { count: context.unreadReply.length, unsentDraft: this.workflows.hasUnsentDraft(id) } : null,
       example: context.example !== undefined,
-      canCopy: this.ctx.db.get("SELECT 1 FROM approvals WHERE caseId = ? AND status = 'approved'", [id]) !== undefined && this.approvals.validApproved(id) !== null,
+      canCopy,
+      copied: canCopy && this.cases.copiedSinceApproval(id),
+      replyTo: replyContact(this.cases, this.clients, id),
     };
+  }
+
+  private missingLists({ id, clientId, workflow }: CaseSummary): DocumentCategory[] {
+    const needed = NEEDED_SOURCES[workflow] ?? [];
+    return needed.length > 0 ? missingLists(needed, this.documents.sourcesForCase(id, clientId).sources) : [];
   }
 
   private replyStaysInConversation(caseId: string): boolean | null {
@@ -603,6 +626,8 @@ export class Office {
       }),
 
       'capture.analyze': ({ text, clientId, asMessage }) => this.intake.analyze(text, { clientId, asMessage }),
+      'capture.glance': ({ text }) => this.pasted.glance(text),
+      'capture.reply': (request) => this.pasted.reply(request),
       'capture.start': (request) => this.intake.start(request),
 
       'cases.list': (filter) => this.cases.list(filter),
@@ -650,7 +675,7 @@ export class Office {
         this.workflows.resolveConflict(conflictId, chosenIndex, note ?? null);
         return done;
       },
-      'cases.copyApproved': ({ id }) => this.workflows.copyApproved(id),
+      'cases.copyApproved': ({ id, part }) => this.workflows.copyApproved(id, part),
       'cases.confirmSent': ({ id, scheduleFollowUp }) => {
         const result = this.workflows.confirmSent(id, { scheduleFollowUp });
         this.mailbox.markSent(id);

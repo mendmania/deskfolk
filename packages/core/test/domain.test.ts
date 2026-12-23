@@ -166,6 +166,13 @@ describe('reminder phrases', () => {
     expect(parse('Remind me to call back at 3pm tomorrow')).toMatchObject({ local: { day: 22, hour: 15 } });
   });
 
+  it('explains how the day was counted, and nothing about a day the employee named', () => {
+    expect(parse('Remind me to send the contract in three business days')?.rule).toBe('3 business days');
+    expect(parse('Remind me to send the contract in three business days at 10')?.rule).toBe('3 business days at 10:00');
+    expect(parse('Remind me to call Mira on Thursday at 10')?.rule).toBeNull();
+    expect(parse('Remind me to call Mira tomorrow')?.rule).toBeNull();
+  });
+
   it('reads Albanian phrasings', () => {
     expect(parse('Më kujto ta telefonoj furnizuesin të enjten në ora 10')).toMatchObject({ title: 'Ta telefonoj furnizuesin', local: { day: 24, hour: 10 } });
     expect(parse('Më kujto ta kontaktoj klientin nesër')).toMatchObject({ title: 'Ta kontaktoj klientin', local: { day: 22, hour: 9 } });

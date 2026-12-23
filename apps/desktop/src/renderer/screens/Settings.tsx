@@ -3,6 +3,7 @@ import { DatabaseBackup, FolderOpen, LifeBuoy, RotateCcw, UserCog } from 'lucide
 import { useEffect, useState } from 'react';
 import { bytes } from '../lib/format';
 import { useT } from '../lib/i18n';
+import { COPIED_KEYS, isMac } from '../lib/keys';
 import { useAction, useQuery } from '../lib/query';
 import { useUi } from '../lib/store';
 import { Button, Field, Segmented, TextInput, Toggle } from '../ui/controls';
@@ -38,6 +39,30 @@ function ProfileSection() {
         ) : null}
       </div>
     </Section>
+  );
+}
+
+/** The switch shows whether the keys really work here, which another program can prevent. */
+function CopiedMessageKeys() {
+  const t = useT();
+  const { run } = useAction();
+  const shortcut = useQuery('host.shortcut', {}, ['workspace']);
+  if (!shortcut.data) return null;
+  const { state } = shortcut.data;
+  const label = t('Take a copied message with {keys}', { keys: COPIED_KEYS });
+  return (
+    <div>
+      <label className="flex items-center gap-3">
+        <Toggle checked={state !== 'off'} label={label} onChange={(on) => run('host.setBackground', { shortcut: on })} />
+        <span>{label}</span>
+      </label>
+      <p className={`mt-1 max-w-[72ch] pl-12 text-sm ${state === 'taken' ? 'text-attention' : 'text-muted'}`}>
+        {state === 'taken'
+          ? t('Another program uses these keys. Close it, then switch this off and on again.')
+          : t('Copy a client’s message in any program, press {keys}, and it opens here. What you copied is read only when you press them.', { keys: COPIED_KEYS })}
+        {state === 'on' && isMac ? ` ${t('If macOS asks whether Deskfolk may paste from another app, allow it.')}` : null}
+      </p>
+    </div>
   );
 }
 
@@ -196,13 +221,14 @@ export function Settings() {
               <TextInput type="time" value={settings.notifications.quietEnd} onChange={(event) => event.target.value && run('settings.update', { patch: { notifications: { quietEnd: event.target.value } } })} aria-label={t('Quiet hours end')} className="h-8 w-28" />
             </div>
             <label className="flex items-center gap-3">
-              <Toggle checked={settings.background.tray} label={t('Keep running in the background')} onChange={(tray) => run('host.setBackground', { tray, startAtLogin: settings.background.startAtLogin })} />
+              <Toggle checked={settings.background.tray} label={t('Keep running in the background')} onChange={(tray) => run('host.setBackground', { tray })} />
               <span>{t('Keep running in the background when the window is closed, so reminders still appear')}</span>
             </label>
             <label className="flex items-center gap-3">
-              <Toggle checked={settings.background.startAtLogin} label={t('Start when I sign in')} onChange={(startAtLogin) => run('host.setBackground', { tray: settings.background.tray, startAtLogin })} />
+              <Toggle checked={settings.background.startAtLogin} label={t('Start when I sign in')} onChange={(startAtLogin) => run('host.setBackground', { startAtLogin })} />
               <span>{t('Start Deskfolk when I sign in to this computer')}</span>
             </label>
+            <CopiedMessageKeys />
             <p className="text-sm text-muted">{t('Deskfolk cannot remind you while the computer is asleep, shut down or signed out. Reminders that came due in the meantime appear once when you return.')}</p>
           </div>
         </Section>

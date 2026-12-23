@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { parseProfile, parseProfileJson } from '../src/contracts/profile.ts';
+import { DEFAULT_PROFILE, parseProfile, parseProfileJson, suggestedMonogram, suggestedSignature } from '../src/contracts/profile.ts';
 import { english } from '../src/i18n/index.ts';
 import { checkDraft, type ClaimContext } from '../src/domain/claims.ts';
 import { findInstructionLikeText } from '../src/domain/injection.ts';
@@ -116,6 +116,21 @@ describe('instruction-like text in sources', () => {
 describe('employee profile validation', () => {
   it('accepts the documented example', () => {
     expect(parseProfile(ARTA)).toMatchObject({ ok: true });
+  });
+
+  it('suggests a signature from what the employee has said, and never from the built-in stand-ins', () => {
+    const { employee, brand } = DEFAULT_PROFILE;
+    expect(suggestedSignature(DEFAULT_PROFILE)).toBe(employee.signature);
+    expect(suggestedSignature({ brand, employee: { ...employee, displayName: 'Besa Demo ' } })).toBe('Besa Demo');
+    expect(suggestedSignature({ brand: { ...brand, company: 'Riva Atelier' }, employee: { ...employee, displayName: 'Besa Demo' } })).toBe('Besa Demo\nRiva Atelier');
+  });
+
+  it('takes the initials from the name of the company, and only ones a profile accepts', () => {
+    const initials = ['Northline Supply', 'riva', 'Çmimi & Bijtë shpk', '(3D) Print', 'ßtudio ßerlin', DEFAULT_PROFILE.brand.company].map(suggestedMonogram);
+    expect(initials).toEqual(['NS', 'R', 'ÇB', '3P', 'SS', 'DF']);
+    // Scripts without capital letters, and a name of signs only.
+    expect(['متجر', '&&'].map(suggestedMonogram)).toEqual(['DF', 'DF']);
+    for (const monogram of initials) expect(parseProfile({ ...ARTA, brand: { ...ARTA.brand, monogram } }).ok).toBe(true);
   });
 
   it('rejects unknown properties at every level', () => {

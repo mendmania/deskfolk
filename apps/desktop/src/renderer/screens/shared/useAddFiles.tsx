@@ -1,6 +1,7 @@
 import type { NewerCopyQuestion } from '@deskfolk/core/contracts';
 import { useState, type ReactNode } from 'react';
 import { useT } from '../../lib/i18n';
+import { filesAdded } from '../../lib/labels';
 import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button } from '../../ui/controls';
@@ -22,7 +23,7 @@ export function useAddFiles(): { add: () => Promise<void>; question: ReactNode }
     const result = await run('host.importDocuments', { scope: 'organization' });
     if (!result || result.cancelled) return;
     for (const rejected of result.rejected) toast('error', `${rejected.filename}: ${rejected.reason}`);
-    if (result.imported.length > 0) toast('ok', t('{n} source(s) added', { n: result.imported.length }));
+    if (result.imported.length > 0) toast('ok', filesAdded(t, result.imported.length));
     setQuestions((waiting) => [...waiting, ...result.questions]);
   };
 

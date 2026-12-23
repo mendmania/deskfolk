@@ -1,9 +1,11 @@
-import { isReplyWorkflow, type CaseSummary, type Client } from '../contracts/domain.ts';
+import { MAX_MESSAGE } from '../contracts/api.ts';
+import type { CaseSummary, Client } from '../contracts/domain.ts';
 import { senderOf, splitHeaders } from '../domain/message-headers.ts';
 import type { CaseClients, Sender } from './case-clients.ts';
 import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import type { OfficeContext } from './context.ts';
+import type { Conversations, Writer } from './conversations.ts';
 import type { DraftService } from './drafts.ts';
 import type { FactStore } from './facts.ts';
 import type { IntakeService } from './intake.ts';
@@ -14,6 +16,7 @@ interface Services {
   cases: CaseService;
   clients: ClientService;
   caseClients: CaseClients;
+  conversations: Conversations;
   intake: IntakeService;
   workflows: WorkflowService;
   facts: FactStore;
@@ -38,18 +41,14 @@ export type Received =
   | { outcome: 'refused'; problem: string };
 
 /** Who wrote a message, and how sure that is. */
-interface Writer extends Sender {
-  client: Client | null;
+interface ChatWriter extends Writer {
   /** Found by an address in the message's own From line, not by a name or by what Claude was told. */
   byAddress: boolean;
   similar: Client[];
 }
 
-const MAX_MESSAGE = 20_000;
 const MAX_PER_HOUR = 30;
 const HOUR_MS = 3_600_000;
-/** Shorter texts ("Thank you!") say nothing about whether two messages are the same one. */
-const SAME_TEXT_LENGTH = 20;
 const MAX_FACTS_SHOWN = 5;
 
 /**
@@ -78,14 +77,14 @@ export class ClaudeAppCases {
     if (allowed.effect !== 'allow') return refused(allowed.reason);
 
     const writer = this.writerOf(text, passed.sender);
-    const here = this.alreadyHere(text, writer);
+    const here = this.s.conversations.waitingWith(text, writer);
     if (here) {
       // It arrived by e-mail and waited for the employee's decision. Passing it on is that decision.
       this.s.workflows.answerReply(here, 'prepare');
       return { outcome: 'already-here', caseId: here };
     }
 
-    const open = this.openCases(writer);
+    const open = this.s.conversations.with(writer);
     const chosen = open.find((entry) => entry.id === passed.caseId);
     if (!chosen && !passed.isNew) {
       if (open.length > 0) return { outcome: 'which-case', client: writer.client?.name ?? writer.company ?? writer.email ?? '', cases: open };
@@ -97,14 +96,14 @@ export class ClaudeAppCases {
     return chosen ? { outcome: 'added', caseId: this.add(chosen.id, text, writer) } : { outcome: 'opened', caseId: this.open(text, writer) };
   }
 
-  private open(text: string, { client, company, name, email, byAddress }: Writer): string {
+  private open(text: string, { client, company, name, email, byAddress }: ChatWriter): string {
     const { id } = this.s.intake.startUnread(text, { clientId: client?.id ?? null, company: client?.name ?? company, name, email });
     this.s.cases.patchContext(id, { statedCompany: company, clientByName: client !== null && !byAddress });
     this.mark(id, this.s.cases.latestInbound(id)?.id);
     return id;
   }
 
-  private add(caseId: string, text: string, { name, email }: Writer): string {
+  private add(caseId: string, text: string, { name, email }: ChatWriter): string {
     this.mark(caseId, this.s.workflows.recordClientReply(caseId, text, { name, email }).id);
     return caseId;
   }
@@ -114,7 +113,7 @@ export class ClaudeAppCases {
    * a name. What Claude was told counts only where the message says nothing, or
    * where it answers the question whether this is a client with a similar name.
    */
-  private writerOf(text: string, told: Sender): Writer {
+  private writerOf(text: string, told: Sender): ChatWriter {
     const { headers } = splitHeaders(text);
     const from = senderOf(headers.from);
     const email = from.email ?? /^[^\s<>@]+@[^\s<>@]+$/.exec(told.email ?? '')?.[0] ?? null;
@@ -132,49 +131,16 @@ export class ClaudeAppCases {
     };
   }
 
-  /** The case in which this very message already waits for an answer. A client may well write the same words again after one. */
-  private alreadyHere(text: string, { client, email }: Writer): string | null {
-    const words = wordsOf(text);
-    const unanswered = this.ctx.db.all<{ caseId: string; clientId: string | null; body: string; senderEmail: string | null }>(
-      `SELECT m.caseId, c.clientId, m.body, m.senderEmail FROM messages m JOIN cases c ON c.id = m.caseId
-        WHERE m.direction = 'inbound' AND c.status NOT IN ('completed','cancelled')
-          AND NOT EXISTS (SELECT 1 FROM messages o WHERE o.caseId = m.caseId AND o.direction = 'outbound' AND (o.at > m.at OR (o.at = m.at AND o.rowid > m.rowid)))
-        ORDER BY m.at DESC, m.rowid DESC LIMIT 300`,
-    );
-    const match = unanswered.find((message) => {
-      if (wordsOf(message.body) !== words) return false;
-      if (client && message.clientId) return client.id === message.clientId;
-      const other = message.senderEmail ?? senderOf(splitHeaders(message.body).headers.from).email;
-      return words.length >= SAME_TEXT_LENGTH && !(email && other && email.toLowerCase() !== other.toLowerCase());
-    });
-    return match?.caseId ?? null;
-  }
-
-  /** Open conversations with this client, or with somebody who is no client yet but has written before. */
-  private openCases({ client, email, company }: Writer): CaseSummary[] {
-    if (client) return this.conversations(client.id);
-    const same = (a: string | null, b: string | null) => a !== null && b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
-    return this.conversations().filter((entry) => {
-      if (entry.clientId !== null) return false;
-      const other = this.s.caseClients.sender(entry.id);
-      return same(email, other.email) || same(company, other.company);
-    });
-  }
-
   /**
    * Whether it has to be asked who wrote this, because the message may belong to
    * a conversation that is still open: the similar clients to ask about, or none
    * when nothing at all is known. In any other case Deskfolk asks later.
    */
-  private mayContinue({ client, email, company, similar }: Writer): string[] | null {
+  private mayContinue({ client, email, company, similar }: ChatWriter): string[] | null {
     if (client) return null;
-    if (!email && !company) return this.conversations().length > 0 ? [] : null;
-    const names = similar.filter(({ id }) => this.conversations(id).length > 0).map(({ name }) => name);
+    if (!email && !company) return this.s.conversations.open().length > 0 ? [] : null;
+    const names = similar.filter(({ id }) => this.s.conversations.open(id).length > 0).map(({ name }) => name);
     return names.length > 0 ? names : null;
-  }
-
-  private conversations(clientId?: string): CaseSummary[] {
-    return this.s.cases.list({ openOnly: true, limit: 500, ...(clientId ? { clientId } : {}) }).filter((entry) => isReplyWorkflow(entry.workflow));
   }
 
   /** A chat that runs out of control must not fill the office with cases. */
@@ -232,9 +198,4 @@ export class ClaudeAppCases {
 
 function refused(problem: string): Received {
   return { outcome: 'refused', problem };
-}
-
-/** The words and numbers of a message, without its header lines. Claude may change quotes and spaces when it passes a text on. */
-function wordsOf(text: string): string {
-  return (splitHeaders(text).body || text).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }

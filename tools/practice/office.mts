@@ -154,7 +154,7 @@ const STEPS: { title: string; steps: string[] }[] = [
   {
     title: 'Send it and get an answer',
     steps: [
-      'Click <b>Approve this version</b>, then <b>Copy approved reply</b>.',
+      'Click <b>Approve and copy</b>.',
       'Paste it here under Lisi Studio and click <b>Write as you</b>. In Deskfolk, click <b>I sent it</b>.<i>The case waits for the client.</i>',
       'On this page, send Mira’s answer with <b>Write as Mira</b>. In Deskfolk, press Esc, click the round arrow, then <b>Add to this case</b>.<i>Her answer joins the same case.</i>',
     ],

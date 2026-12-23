@@ -26,6 +26,9 @@ our control), and every **imported document or message** (untrusted data).
   command name against an allowlist, and validates the input with a strict Zod schema before anything runs.
 - No generic file, shell or path bridge exists. Host capabilities are named operations (choose files, save backup, …).
 - A single instance per user; data outside the install folder.
+- **The clipboard** (`copied-message.ts`) is read in one case only: when the employee presses the keys for a copied message. The text goes into the
+  message box in memory. It is not stored, logged or given to an AI before the employee clicks, and closing the box forgets it. The
+  interface cannot ask for the clipboard by itself. The keys can be switched off. Approved text is written to the clipboard only on a click.
 
 **Secrets**
 - The Claude API key, the gateway token and the keys of connected systems are stored with Electron `safeStorage` (macOS Keychain, Windows DPAPI; on Linux only a real

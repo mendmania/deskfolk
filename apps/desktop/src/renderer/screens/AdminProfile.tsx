@@ -30,7 +30,7 @@ function Preview({ profile }: { profile: EmployeeProfile }) {
           <p className="truncate text-xs text-muted">{profile.brand.company || t('Company')}</p>
         </div>
         <span className="ml-auto rounded-xs border border-ink/60 px-2 py-1 text-xs font-medium shadow-pixel" style={{ background: accent, color: readableOn(accent) }}>
-          {t('Approve this version')}
+          {t('Approve and copy')}
         </span>
       </div>
       <div className="flex gap-3 px-3 py-3">

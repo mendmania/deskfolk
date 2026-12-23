@@ -17,10 +17,10 @@ follow up. Context is re-explained every time, numbers are re-checked every time
 The expensive part is not typing the reply. It is **assembling trustworthy context** and **not dropping commitments**.
 
 ## What Deskfolk does about it
-1. Paste the request. The client and the ask are recognised.
+1. Paste the request on the first screen, or copy it in any program and press a shortcut. The client and the ask are recognised.
 2. The facts are looked up in sources the employee chose — exact rows, calculated totals, explicit gaps.
 3. A reply is drafted from those facts only, then checked line by line against them.
-4. The employee reviews with every figure one click from its source, edits, and approves that exact text.
+4. The employee reviews with every figure one click from its source, edits, and approves and copies that exact text with one click.
 5. After "I sent it", the follow-up is scheduled. A recorded reply cancels it.
 6. Lasting preferences ("EUR is our preferred currency") are proposed, confirmed, and remembered for that client only.
 7. Every morning, a briefing built from real records says what needs attention.

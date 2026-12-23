@@ -101,7 +101,7 @@ export function Calendar() {
       title={t('Calendar and reminders')}
       lead={t('Reminders, follow-ups and tasks. Times are kept by this computer’s clock, not by an AI.')}
       actions={
-        <Button variant="primary" icon={<BellPlus />} onClick={() => openCapture(t('Remind me to '))}>
+        <Button variant="primary" icon={<BellPlus />} onClick={() => openCapture({ text: t('Remind me to ') })}>
           {t('New reminder')}
         </Button>
       }

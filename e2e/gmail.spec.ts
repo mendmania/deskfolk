@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
 import { FakeGoogle } from '../packages/core/test/fake-google.ts';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot, startSample } from './app';
 
 /**
  * Step 1 of e-mail: an approved reply becomes a draft in the employee's Gmail;
@@ -22,7 +22,7 @@ test('approved reply placed in Gmail as a draft, sent by the employee in Gmail, 
     };
   });
 
-  await finishOnboarding(page, 'office');
+  await finishOnboarding(page);
 
   // IT setup and the employee's one-time sign-in.
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Settings/ }).click();
@@ -35,18 +35,16 @@ test('approved reply placed in Gmail as a draft, sent by the employee in Gmail, 
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
   await shot(page, 'gmail-settings');
 
-  // A quotation, approved.
+  // A quotation.
   await page.getByRole('button', { name: /Paste a message/ }).click();
-  await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await startSample(page);
   const workspace = page.getByRole('dialog', { name: 'Case' });
   await nextOpenDialog(app, [join(FIXTURES, 'sales/prices.csv'), join(FIXTURES, 'sales/stock.csv')]);
   await workspace.getByRole('button', { name: 'Add files' }).click();
   await expect(workspace.getByLabel('Subject')).toHaveValue('Quotation for 50 ST-14 laptop stands');
-  await workspace.getByRole('button', { name: 'Approve this version' }).click();
 
-  // Into Gmail as a draft.
-  await workspace.getByRole('button', { name: 'Put in Gmail as a draft' }).click();
+  // Approved and put in Gmail as a draft, in one click.
+  await workspace.getByRole('button', { name: 'Approve and put in Gmail' }).click();
   await expect(workspace.getByText(/The draft to mira@lisi\.example is in Gmail \(arta@northline\.example\)/)).toBeVisible();
   expect(google.drafts.size).toBe(1);
   const message = FakeGoogle.decode([...google.drafts.values()][0]?.raw ?? '');

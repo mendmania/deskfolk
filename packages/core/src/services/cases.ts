@@ -43,7 +43,7 @@ export interface CaseContext {
   viaClaudeApp?: string[];
   /** The company the employee named in that chat. */
   statedCompany?: string | null;
-  /** The client was found by its name alone, and the employee has not confirmed it here. */
+  /** The client was found by its name alone or only after the case was opened, and the employee has not confirmed it. */
   clientByName?: boolean;
   /** The Google Chat conversation the client wrote in last. An answer then belongs there. */
   chat?: { id: string; name: string | null; url: string | null } | null;
@@ -240,6 +240,11 @@ export class CaseService {
         ORDER BY e.id DESC LIMIT ?`,
       [caseId, beforeId ?? null, beforeId ?? null, Math.min(limit, 300)],
     );
+  }
+
+  copiedSinceApproval(caseId: string): boolean {
+    const last = this.ctx.db.get<{ kind: string }>("SELECT kind FROM events WHERE caseId = ? AND kind IN ('approval.approved', 'draft.copied') ORDER BY id DESC LIMIT 1", [caseId]);
+    return last?.kind === 'draft.copied';
   }
 
   activity(options: { limit?: number; beforeId?: number; clientId?: string } = {}): ActivityEvent[] {

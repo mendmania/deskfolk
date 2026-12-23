@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot, startSample } from './app';
 
 test('dark theme renders the case workspace and office without errors', async () => {
   const { app, page, errors } = await launch(freshDataDir());
-  await finishOnboarding(page, 'sample');
+  await finishOnboarding(page);
   await page.evaluate(() => window.deskfolk.invoke('settings.update', { patch: { theme: 'dark' } }));
-  await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await startSample(page);
   const drawer = page.getByRole('dialog', { name: 'Case' });
   await nextOpenDialog(app, [join(FIXTURES, 'sales/prices.csv'), join(FIXTURES, 'sales/stock.csv')]);
   await drawer.getByRole('button', { name: 'Add files' }).click();

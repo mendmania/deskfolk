@@ -213,8 +213,8 @@ export class WorkflowService {
 
   private howToSend(caseId: string): string {
     const name = this.contactName(caseId);
-    if (this.s.cases.context(caseId).chat) return name ? this.ctx.tr('Copy the approved reply into your chat with {name}, then confirm you sent it', { name }) : this.ctx.tr('Copy the approved reply into Google Chat, then confirm you sent it');
-    return name ? this.ctx.tr('Copy the approved reply into your email to {name}, then confirm you sent it', { name }) : this.ctx.tr('Copy the approved reply into your email, then confirm you sent it');
+    if (this.s.cases.context(caseId).chat) return name ? this.ctx.tr('Send the approved reply to {name} in Google Chat, then confirm you sent it', { name }) : this.ctx.tr('Send the approved reply in Google Chat, then confirm you sent it');
+    return name ? this.ctx.tr('Send the approved reply to {name} from your own e-mail, then confirm you sent it', { name }) : this.ctx.tr('Send the approved reply from your own e-mail, then confirm you sent it');
   }
 
   reject(approvalId: string, note: string | null): void {
@@ -225,8 +225,8 @@ export class WorkflowService {
     }
   }
 
-  /** Returns the approved text for copying. Copying is recorded, and is not sending. */
-  copyApproved(caseId: string): { subject: string | null; body: string } {
+  /** Returns the approved text for copying. Copying the message is recorded, and is not sending. */
+  copyApproved(caseId: string, part: 'message' | 'subject' = 'message'): { subject: string | null; body: string } {
     this.ctx.policy.enforce('copy-approved-draft', { actor: 'employee' });
     const approval = this.s.approvals.validApproved(caseId);
     if (!approval) {
@@ -234,8 +234,10 @@ export class WorkflowService {
       throw new RuleError('Only the exact approved version can be copied. Review and approve the current draft first.');
     }
     const draft = this.s.drafts.get(approval.draftVersionId);
-    this.ctx.log({ caseId, actor: 'employee', kind: 'draft.copied', summary: this.ctx.tr('Copied approved version {n} (not yet confirmed as sent)', { n: draft.versionNo }) });
-    this.ctx.emit('activity');
+    if (part === 'message') {
+      this.ctx.log({ caseId, actor: 'employee', kind: 'draft.copied', summary: this.ctx.tr('Copied approved version {n} (not yet confirmed as sent)', { n: draft.versionNo }) });
+      this.ctx.emit('cases', 'activity');
+    }
     // A chat message has no subject.
     return { subject: this.s.cases.context(caseId).chat ? null : draft.subject, body: draft.body };
   }
@@ -860,10 +862,10 @@ export class WorkflowService {
     });
   }
 
-  /** The employee saw the client of a case they started here. One that began in the Claude app is confirmed first. */
+  /** A client found after the case was opened is one the employee has not seen yet, so they confirm it before a reply goes out. */
   private linkClient(caseId: string, clientId: string): void {
     this.s.cases.update(caseId, { clientId });
-    if (this.s.cases.context(caseId).viaClaudeApp) this.s.cases.patchContext(caseId, { clientByName: true });
+    this.s.cases.patchContext(caseId, { clientByName: true });
   }
 
   /** When the matched source row names the customer and the case has none, link an exactly matching client. */

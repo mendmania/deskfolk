@@ -8,16 +8,57 @@ import { useAction, useQuery } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button } from '../../ui/controls';
 import { ErrorNote, Loading, Notice, Pill, Section } from '../../ui/feedback';
+import { Dialog } from '../../ui/overlay';
 import { CaseGuide, stageOf, waitingNotes, type Stage } from './CaseGuide';
 import { ColleagueNotes } from './ColleagueNotes';
 import { DecisionBar } from './DecisionBar';
 import { DraftPanel } from './DraftPanel';
+import { MissingLists } from './MissingLists';
 import { useDraftEdit } from './useDraftEdit';
 import { WhoWrote } from './WhoWrote';
 import { ExampleNotice } from '../shared/Example';
 import { MailNotes } from '../shared/MailNotes';
 import { EvidencePanel } from './EvidencePanel';
 import { MemoryProposals, RemindersPanel, SourcesPanel, TasksPanel, TimelinePanel } from './SidePanels';
+
+/** Stands beside the button that only closes the window, and undoes more than people expect. So it asks. */
+function CloseCase({ id }: { id: string }) {
+  const t = useT();
+  const { run, busy } = useAction();
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>
+        {t('Close case')}
+      </Button>
+      <Dialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={t('Close this case?')}
+        width={460}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAsking(false)}>
+              {t('Keep it open')}
+            </Button>
+            <Button
+              variant="danger"
+              data-autofocus
+              busy={busy === 'cases.setStatus'}
+              onClick={async () => {
+                if ((await run('cases.setStatus', { id, status: 'cancelled' }, t('Case closed'))) !== undefined) setAsking(false);
+              }}
+            >
+              {t('Close case')}
+            </Button>
+          </>
+        }
+      >
+        <p>{t('No more work is done on it, and its reminders are cancelled. You find it again in Cases, under Closed.')}</p>
+      </Dialog>
+    </>
+  );
+}
 
 function Header({ detail, compact, stage }: { detail: CaseDetail; compact: boolean; stage: Stage | null }) {
   const t = useT();
@@ -45,9 +86,7 @@ function Header({ detail, compact, stage }: { detail: CaseDetail; compact: boole
           </div>
         </div>
         {summary.status !== 'completed' && summary.status !== 'cancelled' ? (
-          <Button size="sm" variant="ghost" onClick={() => run('cases.setStatus', { id: summary.id, status: 'cancelled' })}>
-            {t('Close case')}
-          </Button>
+          <CloseCase id={summary.id} />
         ) : null}
       </div>
       {active ? (
@@ -234,6 +273,7 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
       <WhoWrote detail={detail} />
       <NotesOrSummary detail={detail} />
       {noteWaits ? notes : null}
+      {stage === 'check' || stage === 'missing' ? <MissingLists detail={detail} /> : null}
       <OutdatedSources detail={detail} stage={stage} />
       {panelOrder(stage).map((panel) => panels[panel])}
       {noteWaits ? null : notes}
@@ -262,7 +302,7 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
           <aside className="scroll-area w-[320px] shrink-0 space-y-5 border-l border-line bg-surface px-4 py-4">{side}</aside>
         </div>
       )}
-      <DecisionBar detail={detail} dirty={draft.dirty} acknowledged={acknowledged} />
+      <DecisionBar detail={detail} draft={draft} acknowledged={acknowledged} />
     </div>
   );
 }

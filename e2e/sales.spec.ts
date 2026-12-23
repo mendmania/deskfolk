@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIXTURES, finishOnboarding, freshDataDir, launch, nextOpenDialog, shot } from './app';
+import { FIXTURES, copied, finishOnboarding, freshDataDir, goTo, launch, nextOpenDialog, shot } from './app';
 
 /**
  * The first complete business scenario, driven through the real desktop app:
@@ -19,16 +19,16 @@ test('B2B sales: Lisi Studio quotation from request to forgotten memory', async 
   await nextOpenDialog(app, [join(FIXTURES, 'profiles/arta-sales.deskfolk.json')]);
   await page.getByRole('button', { name: 'Import my profile' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Arta.');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Arta Demo');
+  await finishOnboarding(page);
   await expect(page.getByText("Arta's Sales Office")).toBeVisible();
-  await finishOnboarding(page, 'sample');
 
-  // 3. Create the B2B case from the pasted inquiry.
-  await expect(page.getByRole('dialog', { name: 'New work' })).toBeVisible();
+  // 3. Create the B2B case from the inquiry, on the first screen.
   await page.getByRole('button', { name: 'Sales inquiry (Lisi Studio)' }).click();
   await expect(page.getByText('Recognised from the sender’s e-mail address.')).toBeVisible();
-  await expect(page.getByLabel('Client')).toHaveValue(/.+/);
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue(/.+/);
   await shot(page, '02-capture');
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Prepare the reply' }).click();
   const workspace = page.getByRole('dialog', { name: 'Case' });
   await expect(workspace.getByRole('heading', { level: 1 })).toContainText('50 ST-14');
 
@@ -59,7 +59,7 @@ test('B2B sales: Lisi Studio quotation from request to forgotten memory', async 
   // 7. Introduce conflicting information.
   await workspace.getByRole('button', { name: 'prices-conflict.csv' }).click();
   await expect(workspace.getByText('Two sources disagree on the unit price of ST-14')).toBeVisible();
-  await expect(workspace.getByRole('button', { name: 'Approve this version' })).toHaveCount(0);
+  await expect(workspace.getByRole('button', { name: 'Approve and copy' })).toHaveCount(0);
   await expect(workspace.getByText('Needs your decision')).toBeVisible();
   await shot(page, '05-conflict');
 
@@ -68,25 +68,19 @@ test('B2B sales: Lisi Studio quotation from request to forgotten memory', async 
   await workspace.getByLabel('Reason').fill('Official December list');
   await workspace.getByRole('button', { name: 'Use this value' }).click();
   await expect(workspace.getByText(/You decided the unit price of ST-14: EUR 18\.40/)).toBeVisible();
-  await expect(workspace.getByRole('button', { name: 'Approve this version' })).toBeEnabled();
+  await expect(workspace.getByRole('button', { name: 'Approve and copy' })).toBeEnabled();
 
   // 9. Edit the draft.
-  const original = await body.inputValue();
-  await body.fill(original.replace('Hi Mira,', 'Hello Mira,'));
-  await expect(workspace.getByRole('button', { name: 'Approve this version' })).toBeDisabled();
+  const edited = (await body.inputValue()).replace('Hi Mira,', 'Hello Mira,');
+  await body.fill(edited);
   await workspace.getByRole('button', { name: 'Save changes' }).click();
-  await expect(workspace.getByRole('button', { name: 'Approve this version' })).toBeEnabled();
+  await expect(page.getByText('Saved as a new version')).toBeVisible();
 
-  // 10. Approve the draft.
-  await workspace.getByRole('button', { name: 'Approve this version' }).click();
-  await expect(workspace.getByText('Approved, not sent')).toBeVisible();
-
-  // 11. Copy the approved version; the clipboard holds exactly the approved text.
-  await workspace.getByRole('button', { name: 'Copy approved reply' }).click();
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain('Hello Mira,');
-  const clipboard = await app.evaluate(({ clipboard: c }) => c.readText());
-  expect(clipboard).toContain('Quotation for 50 ST-14 laptop stands');
-  expect(clipboard).toContain('EUR 920.00 excluding VAT');
+  // 10–11. Approve and copy it; the clipboard holds exactly the approved text.
+  await workspace.getByRole('button', { name: 'Approve and copy' }).click();
+  await expect.poll(() => copied(app)).toBe(edited);
+  await workspace.getByRole('button', { name: 'Copy the subject' }).click();
+  await expect.poll(() => copied(app)).toBe('Quotation for 50 ST-14 laptop stands');
   // Copying is not sending.
   await expect(workspace.getByText('Approved, not sent')).toBeVisible();
   await shot(page, '06-approved');
@@ -101,10 +95,10 @@ test('B2B sales: Lisi Studio quotation from request to forgotten memory', async 
   // 14–15. Restart the application; the case and the reminder are still there.
   await app.close();
   ({ app, page, errors } = await launch(dataDir));
-  await page.getByRole('button', { name: 'Calendar' }).click();
+  await goTo(page, 'Calendar');
   await expect(page.getByText(/Follow up with Mira/)).toBeVisible();
   await expect(page.getByText('Wed 23 Dec, 09:15')).toBeVisible();
-  await page.getByRole('button', { name: 'Cases' }).click();
+  await goTo(page, 'Cases');
   await page.getByRole('radio', { name: 'Waiting' }).click();
   await page.getByRole('button', { name: /Quote: 50 ST-14/ }).click();
   const pane = page.getByRole('main');
@@ -129,7 +123,7 @@ test('B2B sales: Lisi Studio quotation from request to forgotten memory', async 
   await pane.getByRole('button', { name: 'Remember', exact: true }).click();
 
   // 19. The memory is scoped to the correct client.
-  await page.getByRole('button', { name: 'Memory' }).click();
+  await goTo(page, 'Memory');
   const memory = page.getByRole('main');
   await expect(memory.getByText('EUR', { exact: true })).toBeVisible();
   await expect(memory.getByText('Only Lisi Studio')).toBeVisible();
@@ -144,7 +138,7 @@ test('B2B sales: Lisi Studio quotation from request to forgotten memory', async 
   // 21. Restart and verify it stays forgotten.
   await app.close();
   ({ app, page, errors } = await launch(dataDir));
-  await page.getByRole('button', { name: 'Memory' }).click();
+  await goTo(page, 'Memory');
   await expect(page.getByRole('main').getByText('Nothing remembered yet')).toBeVisible();
   await expect(page.getByRole('main').getByText('Only Lisi Studio')).toHaveCount(0);
   expect(errors).toEqual([]);

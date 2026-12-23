@@ -739,6 +739,8 @@ export interface CaseDetail {
   summary: CaseSummary;
   /** Lists this reply was built from that are older than the employee wants them to be. */
   outdatedSources: { id: string; title: string; ageDays: number }[];
+  /** Lists a reply like this needs that nothing can be looked up in yet. */
+  missingLists: DocumentCategory[];
   client: Client | null;
   /** Who is this message from? Null when that is known. */
   clientQuestion: ClientQuestion | null;
@@ -761,6 +763,10 @@ export interface CaseDetail {
   refusedSources: string[];
   /** Whether the current draft may be copied right now (an approval matches it exactly). */
   canCopy: boolean;
+  /** Whether it was copied since it was approved. What is left is then to send it. */
+  copied: boolean;
+  /** Who the reply goes to. Part of what is approved. */
+  replyTo: Contact | null;
   /** The latest mailbox draft for this case, if any. */
   mailboxDraft: MailboxDraft | null;
   /** The e-mails behind this case's messages, when they came from Gmail. */
@@ -785,11 +791,12 @@ export interface CaptureAnalysis {
   language: Language;
   /** What the assistant understood, in one or two sentences. */
   understood: string;
-  client: { id: string; name: string; matchedBy: 'email' | 'company-name' } | null;
+  /** Matched by nothing when the employee chose the client. */
+  client: { id: string; name: string; matchedBy: 'email' | 'company-name' | null } | null;
   /** A client named in the message that does not exist yet. Offered for creation, never auto-created. */
   newClient: { name: string; contactName: string | null; contactEmail: string | null } | null;
   similarClients: { id: string; name: string }[];
-  reminder: { title: string; local: string; rule: string; recurring: boolean; ambiguity: string | null } | null;
+  reminder: { title: string; local: string; rule: string | null; recurring: boolean; ambiguity: string | null } | null;
   /** `about: 'app'` explains Deskfolk itself; `records` comes from the employee's own work and files. */
   answer: { title: string; items: BriefingItem[]; about: 'records' | 'app' } | null;
   /** Focused questions to ask before starting, at most two. */
@@ -797,3 +804,18 @@ export interface CaptureAnalysis {
   /** Source categories this workflow needs that are not available yet. */
   missingSources: DocumentCategory[];
 }
+
+/** What can be said about a text while it is still in the box, on this computer and without an AI. */
+export interface CaptureGlance {
+  kind: CaptureAnalysis['kind'];
+  /** Who seems to have written it. The employee sees this before anything starts. */
+  client: CaptureAnalysis['client'];
+}
+
+/** What became of a message the employee wants answered. */
+export type MessageStart =
+  | { outcome: 'opened' | 'added' | 'already-here'; summary: CaseSummary }
+  /** This client has open cases. Only the employee knows whether the message belongs to one of them. */
+  | { outcome: 'which-case'; client: string; cases: CaseSummary[] }
+  /** No client wrote this, as far as Deskfolk can tell. Nothing was started. */
+  | { outcome: 'ask'; analysis: CaptureAnalysis };

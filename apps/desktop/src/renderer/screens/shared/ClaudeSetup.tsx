@@ -11,7 +11,7 @@ import { Pill } from '../../ui/feedback';
 type ClaudeSettings = AppSettings['claude'];
 
 /** The company's Claude API key. Write-only: once stored it never comes back to this screen. */
-function KeyForm() {
+export function KeyForm() {
   const t = useT();
   const { run, busy } = useAction();
   const key = useQuery('host.claudeKeyStatus', {}, ['workspace']);

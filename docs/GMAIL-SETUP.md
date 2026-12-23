@@ -14,7 +14,7 @@ tried with a real Workspace account: do the test at the end before handing it to
 ## What the employee gets
 1. *Settings → Email*: switch on *Place approved replies in Gmail as drafts*, click *Connect Google account*, sign in to
    Google in the browser and allow access. Deskfolk never sees the password.
-2. On an approved case: *Put in Gmail as a draft*, then *Open Gmail*, check, Send, then *I sent it* in Deskfolk.
+2. On a finished reply: *Approve and put in Gmail*, then *Open Gmail*, check, Send, then *I sent it* in Deskfolk.
 3. If the reply is edited and approved again, *Replace the Gmail draft* updates the same Gmail draft.
 
 With *Show my clients' e-mails in Deskfolk* switched on as well:
@@ -135,7 +135,7 @@ Do not put the client ID or secret into employee profiles: profiles are not allo
 ## Acceptance test before the pilot
 Use a test user in the pilot organisational unit and a fictional recipient address you control.
 1. Connect the account; check *Settings → Email* shows it.
-2. Approve the demo quotation; *Put in Gmail as a draft*; confirm in Gmail: one draft, correct To, subject and text,
+2. On the demo quotation click *Approve and put in Gmail*; confirm in Gmail: one draft, correct To, subject and text,
    Albanian characters intact.
 3. Edit, approve again, *Replace the Gmail draft*: still one draft, new text.
 4. Delete the draft in Gmail; *Check Gmail*; choose *It was deleted*; place it again.
@@ -146,7 +146,7 @@ If the client inbox will be used, also:
 7. Switch on *Show my clients' e-mails in Deskfolk* and sign in again. Google's page must name the permission to view e-mail.
 8. Send the test user three e-mails: one from an address saved as a client's contact, one from an unknown address, and one from
    an unknown address that you then label "Deskfolk" in Gmail. The Inbox must show the first and the third, never the second.
-9. *Start* on the first, approve, *Put in Gmail as a draft*: the draft is inside that conversation in Gmail.
+9. *Start* on the first, then *Approve and put in Gmail*: the draft is inside that conversation in Gmail.
 10. Send it from Gmail. Within a few minutes the case says it was sent and a reminder is set, without *I sent it*.
 11. Answer from the client's address: the answer appears in the case and the reminder is gone.
 12. Check in Gmail that Deskfolk marked nothing as read. Try one long HTML e-mail and one with an attachment.
@@ -158,7 +158,7 @@ If Google Chat will be used, also:
     chats, members and messages, and no permission to write.
 14. *Inbox → Choose chats*: every name must be right, direct messages too. Show one chat with a second test user as *colleagues*, and
     a space with an outside address as a client. Leave a third chat on *Do not show* and write in it: it must never appear.
-15. Write in the client's chat, *Start*, approve, *Copy approved reply*, paste it into Google Chat: no subject line, and Albanian
+15. Write in the client's chat, *Start*, *Approve and copy*, paste it into Google Chat: no subject line, and Albanian
     characters intact.
 16. As the colleague, answer a question about that case, and add the answer to it. The reply must not change before *Use in the reply*.
 17. Edit and delete a waiting message in Google Chat; after the next check the Inbox must show the same.

@@ -8,6 +8,12 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Electron desktop app (macOS verified), sandboxed renderer, strict CSP, one validated IPC channel, OS-protected token.
 - SQLite workspace with migrations, FTS search, transactions, crash and sleep recovery; separate demo workspace with a
   simulated clock.
+- From a client's message to a reply that is on its way in three clicks: one box on the first screen takes a pasted message and recognises the
+  client without AI, *Prepare the reply* opens the case, *Approve and copy* approves exactly what is copied, *I sent it* sets the reminder. The
+  same in the office and the queue, in English and Albanian.
+- Control+Option+R (Ctrl+Alt+R on Windows) brings a copied message to Deskfolk from any program. The clipboard is read only then.
+- The same message is not opened twice; with an open case, one question decides whether a message belongs to it. A case names the lists it
+  misses and takes them on the spot. *Close case* asks first. A double click counts once.
 - Every client case shows its four steps, one next action in plain words, and the reply to check or send first.
 - *Set up Deskfolk*: seven steps read from what really works, with the next one marked, steps waiting for IT named as such, and
   *I do not need this*. A short version is on the first screen until it is done or hidden.
@@ -17,7 +23,7 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   look-alike names left to the employee, at most 5,000 rows.
 - Update rhythm per list: old lists in the morning list, the Library room and on the replies built from them; *It is still correct*;
   a newer file replaces the old one after one question, keeping its column meanings and history.
-- Cases, clients, contacts, messages, timeline, activity, search, command palette (⌘/Ctrl+K), capture (⌘/Ctrl+N).
+- Cases, clients, contacts, messages, timeline, activity, search, command palette (⌘/Ctrl+K), new work from every screen (⌘/Ctrl+N).
 - Documents: CSV, XLSX (values only, no formulas/macros/links), text, Markdown, text PDF; versions, fingerprints,
   scoping (company / client / case), "see what was read", replacement history.
 - Research: exact key lookups, code-computed totals and shortages, missing-information facts, row/column evidence,
@@ -54,10 +60,11 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Office view: original pixel-art two-floor office, six assistants and the owner, nav-graph walking, real status
   bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
 - Queue view with Today briefing; both views share selection, filters and unsaved draft text.
-- Onboarding (9 steps), profile import, administrator profile editor with live preview, four example profiles.
-- Interface in English and Albanian (1226 entries); Albanian dates formatted explicitly.
+- Welcome in three pages (who you are, who writes, where you look things up), profile import, administrator profile editor with live preview,
+  four example profiles. A short menu, with the rest under *More*.
+- Interface in English and Albanian (1261 entries); Albanian dates formatted explicitly.
 - Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
-  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 828 phrases, Albanian
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 829 phrases, Albanian
   complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
 - Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
   as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
@@ -81,8 +88,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **514 passed**, 14 skipped (opt-in live gateway and live Claude) across 30 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **28 passed**: the made-up example in an employee's own office, from its button to its removal; the same in Albanian from the welcome screens and across a restart, both with a simulated Claude; a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **540 passed**, 14 skipped (opt-in live gateway and live Claude) across 31 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **37 passed**: three real mouse clicks from a pasted message to *I sent it*, in the office in English and in the queue in Albanian; a double click that counts once; a changed reply approved in one step and an invented price stopped; missing lists added in the case; a second message beside unfinished text; the shortcut, with pretend keys and clipboard; the three welcome pages and the short menu; the made-up example in an employee's own office, from its button to its removal; the same in Albanian from the welcome screens and across a restart, both with a simulated Claude; a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -95,10 +102,10 @@ provider unavailable (no demo fallback), token never stored outside OS storage.
 ## Measured (packaged unsigned build, demo runtime, 3 runs, `tools/measure/measure.mjs`)
 | Measure | Result |
 |---|---|
-| Launch to first screen | median 418 ms (first-ever launch 1.6 s) |
-| Paste inquiry → draft ready for review | median 14 ms (demo runtime; excludes model latency) |
-| Memory, idle office view, all Electron processes | ~500 MB working set (main ≈ 210, renderer ≈ 155, GPU ≈ 90, utility ≈ 47) |
-| CPU, office view idle / window hidden | 0.5% / ~1% |
+| Launch to first screen | median 405 ms (first-ever launch, measured earlier: 1.6 s) |
+| Paste inquiry → draft ready for review | median 52 ms (demo runtime; excludes model latency) |
+| Memory, idle office view, all Electron processes | ~520 MB working set (main ≈ 228, renderer ≈ 150, GPU ≈ 99, utility ≈ 48) |
+| CPU, office view idle / window hidden | 0.6% / ~1% |
 OpenClaw gateway and model resources are not included and have not been measured.
 
 ## Not verified
@@ -119,6 +126,10 @@ OpenClaw gateway and model resources are not included and have not been measured
 - **Signing and notarisation**: configured, not exercised (no credentials).
 - **Intel Mac, Windows ARM**: not tested; not claimed.
 - **Low-end hardware and 8 GB machines**: not measured.
+- **Whether three clicks are enough**: nobody has used the new start for real work yet. It is counted in tests, not watched with a person.
+- **The shortcut, pressed by a person**: in the tests both the keys and the clipboard are stand-ins, so that no test takes them from whoever uses the
+  computer. macOS accepts the key combination (checked on one Mac). It may ask for permission to paste the first time; that question has not
+  been seen. Nothing of this has been tried on Windows.
 - **IPC sender-frame check**: implemented, not covered by an automated test.
 - **Albanian wording**: machine-produced; needs a native speaker's review (see list below).
 - **Clean-account install, upgrade from a previous version**: not performed.
@@ -165,7 +176,7 @@ OpenClaw gateway and model resources are not included and have not been measured
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
-Use *Try an example* through the connected Claude desktop app (`docs/CLAUDE-APP-SETUP.md`, step 5). Then:
-Connect the internal dashboard once its address, key and an example response are available, and run the first check in
+Let one seller answer ten real messages with it and watch where they stop (`docs/ROADMAP.md`, step 0). Before that, use *Try an example* once
+through the connected Claude desktop app (`docs/CLAUDE-APP-SETUP.md`, step 5). Then connect the internal dashboard once its address, key and an example response are available, and run the first check in
 `docs/API-SOURCES.md`. Meanwhile, try real (anonymised) exports in the Library and run the real Claude check
 (`docs/CLAUDE-SETUP.md`). See `docs/ROADMAP.md`.
