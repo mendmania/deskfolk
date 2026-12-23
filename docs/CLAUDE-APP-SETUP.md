@@ -55,5 +55,6 @@ model is enough.
   with a hidden instruction. No amount or date was invented, nothing was mixed up, and the instruction was ignored. Three replies are not a
   measurement; repeat it with
   `DESKFOLK_LIVE_CLAUDE_APP=1 node_modules/.bin/vitest run packages/core/test/claude-app-live.test.ts --silent=false --disable-console-intercept`.
-- **Not yet:** installing it in the Claude desktop app itself, Windows, and other AI apps. The add-on uses an open standard (MCP), so others may
+- In the real Claude desktop app on one Mac (23 December 2026): the add-on installs with *Add to Claude* and connects.
+- **Not yet:** a whole reply through the Claude desktop app, Windows, and other AI apps. The add-on uses an open standard (MCP), so others may
   work.

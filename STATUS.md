@@ -106,8 +106,8 @@ OpenClaw gateway and model resources are not included and have not been measured
 - **Real Claude models**: one small trial through the add-on (Sonnet via Claude Code, 23 December 2026, fictional data): three correct replies in
   about 18 seconds, one in Albanian, none following a hidden instruction. That is not a measurement of quality. The API key connection has never called
   a real model; its requests, errors, model choice, budget and cost are tested against a local fake.
-- **The Claude desktop app itself**: the add-on follows Anthropic's documented format and runs from its own manifest, but has not been installed in the
-  real app, on Mac or Windows. Opening the app with the sentence filled in uses a documented link and has not been tried either.
+- **The Claude desktop app itself**: the add-on was installed in the real app on one Mac and connected (23 December 2026). A whole reply through it, the
+  *Open Claude* link and Windows are not confirmed yet.
 - **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
   The generated gateway configuration has not been validated against a real `openclaw config schema`.
 - **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
@@ -160,7 +160,7 @@ OpenClaw gateway and model resources are not included and have not been measured
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
-Install the add-on in the Claude desktop app and prepare the sample case with it (`docs/CLAUDE-APP-SETUP.md`). Then:
+Prepare the sample case through the connected Claude desktop app (`docs/CLAUDE-APP-SETUP.md`). Then:
 Connect the internal dashboard once its address, key and an example response are available, and run the first check in
 `docs/API-SOURCES.md`. Meanwhile, try real (anonymised) exports in the Library and run the real Claude check
 (`docs/CLAUDE-SETUP.md`). See `docs/ROADMAP.md`.
