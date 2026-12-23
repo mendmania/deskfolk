@@ -34,6 +34,7 @@ import { Library } from '../screens/Library';
 import { Memory } from '../screens/Memory';
 import { OfficeHome } from '../screens/OfficeHome';
 import { Settings } from '../screens/Settings';
+import { Setup } from '../screens/Setup';
 import { Today } from '../screens/Today';
 import { Kbd, Segmented } from '../ui/controls';
 import { CaptureDialog } from './CaptureDialog';
@@ -190,6 +191,8 @@ function ScreenOutlet() {
       return <ActivityScreen />;
     case 'settings':
       return <Settings />;
+    case 'setup':
+      return <Setup />;
     case 'admin':
       return <AdminProfile />;
   }

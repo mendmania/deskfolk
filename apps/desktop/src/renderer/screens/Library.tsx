@@ -1,6 +1,6 @@
 import { DOCUMENT_CATEGORIES, type ApiSource, type DocumentCategory, type DocumentSummary } from '@deskfolk/core/contracts';
 import { Eye, FilePlus2, FlaskConical, RefreshCw, Settings2, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { bytes, formatDateTime } from '../lib/format';
 import { useLocale, useT } from '../lib/i18n';
 import { categoryLabel } from '../lib/labels';
@@ -11,6 +11,7 @@ import { Empty, ErrorNote, Notice, Pill } from '../ui/feedback';
 import { Page } from '../ui/page';
 import { ApiSourceDialog, ConnectSystemButton, intervalLabel } from './shared/ApiSourceSetup';
 import { ColumnCheckButton } from './shared/ColumnSetup';
+import { useAddFiles } from './shared/useAddFiles';
 
 function Versions({ documentId }: { documentId: string }) {
   const t = useT();
@@ -57,9 +58,36 @@ function LiveStatus({ source }: { source: ApiSource }) {
   );
 }
 
-function SourceRow({ document, source }: { document: DocumentSummary; source: ApiSource | null }) {
+const RHYTHMS = [1, 7, 30, 90, 0];
+
+/** How often the employee wants to be asked for a newer copy. */
+function UpdateRhythm({ document }: { document: DocumentSummary }) {
   const t = useT();
-  const { language, timeZone, now } = useLocale();
+  const { run } = useAction();
+  const { updateDays } = document;
+  const label = (days: number) =>
+    days === 0 ? t('Never') : days === 1 ? t('Every day') : days === 7 ? t('Every week') : days === 30 ? t('Every month') : days === 90 ? t('Every 3 months') : t('Every {n} days', { n: days });
+  return (
+    <label className="mt-2 flex items-center gap-2 text-sm">
+      <span className="text-muted">{t('Ask me for a newer copy')}</span>
+      <Select value={updateDays} onChange={(event) => run('documents.update', { id: document.id, patch: { updateDays: Number(event.target.value) } })} className="h-7 w-40 text-sm">
+        {(RHYTHMS.includes(updateDays) ? RHYTHMS : [updateDays, ...RHYTHMS]).map((days) => (
+          <option key={days} value={days}>
+            {label(days)}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
+}
+
+function SourceRow({ document, source, focused }: { document: DocumentSummary; source: ApiSource | null; focused: boolean }) {
+  const t = useT();
+  const { language, timeZone } = useLocale();
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focused) row.current?.scrollIntoView({ block: 'center' });
+  }, [focused]);
   const { run, busy } = useAction();
   const [editing, setEditing] = useState(false);
   const toast = useUi((state) => state.toast);
@@ -67,8 +95,6 @@ function SourceRow({ document, source }: { document: DocumentSummary; source: Ap
   const clients = useQuery('clients.list', {}, ['clients']);
   const [expanded, setExpanded] = useState(false);
   const { current } = document;
-  const reference = current.effectiveDate ? `${current.effectiveDate}T00:00:00.000Z` : current.importedAt;
-  const ageDays = Math.floor((Date.parse(now) - Date.parse(reference)) / 86_400_000);
   const scopeValue = document.scope === 'organization' ? 'organization' : document.scope === 'case' ? 'case' : `client:${document.clientId ?? ''}`;
 
   const replace = async () => {
@@ -79,7 +105,7 @@ function SourceRow({ document, source }: { document: DocumentSummary; source: Ap
   };
 
   return (
-    <li className="border-b border-line py-3">
+    <li ref={row} className={`border-b border-line py-3 ${focused ? 'shadow-[inset_3px_0_0_var(--accent)] -ml-3 pl-3' : ''}`}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2">
@@ -88,7 +114,7 @@ function SourceRow({ document, source }: { document: DocumentSummary; source: Ap
             </button>
             {document.versionCount > 1 ? <Pill>{t('{n} versions', { n: document.versionCount })}</Pill> : null}
             {current.extractionStatus !== 'ok' ? <Pill tone="attention">{t('Partly read')}</Pill> : null}
-            {ageDays > 30 ? <Pill tone="attention">{t('{n} days old', { n: ageDays })}</Pill> : null}
+            {document.outdated ? <Pill tone="attention">{document.ageDays === 1 ? t('1 day old') : t('{n} days old', { n: document.ageDays })}</Pill> : null}
           </p>
           {source ? (
             <LiveStatus source={source} />
@@ -97,6 +123,19 @@ function SourceRow({ document, source }: { document: DocumentSummary; source: Ap
               {current.effectiveDate ? t('Dated {date}', { date: current.effectiveDate }) : t('Imported {when}', { when: formatDateTime(current.importedAt, language, timeZone) })}, {current.rowCount > 0 ? t('{n} rows', { n: current.rowCount }) : t('{n} passages', { n: current.chunkCount })}, {bytes(current.sizeBytes)}
             </p>
           )}
+          {document.outdated && !source ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="primary" icon={<FilePlus2 />} busy={busy === 'host.importDocuments'} onClick={replace}>
+                {t('Choose the newer file')}
+              </Button>
+              <Button size="sm" onClick={() => run('documents.confirmCurrent', { id: document.id }, t('Noted. It counts as today’s copy.'))}>
+                {t('It is still correct')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)}>
+                {t('Change how often')}
+              </Button>
+            </div>
+          ) : null}
           {document.columnStatus === 'check' ? <p className="mt-1 text-sm text-attention">{document.category === 'data-table' ? t('Your assistants can answer questions from this table once you say what may be used from it.') : t('Deskfolk is not sure what some columns mean, so it does not use this file yet.')}</p> : null}
           {document.category === 'other' && current.rowCount > 0 ? <p className="mt-1 text-sm text-muted">{t('Not used to look things up. If it is a price, stock or order list, choose that on the right.')}</p> : null}
           {current.warnings.map((warning) => (
@@ -149,7 +188,12 @@ function SourceRow({ document, source }: { document: DocumentSummary; source: Ap
           <Button size="sm" variant="ghost" icon={<Trash2 />} aria-label={t('Stop using this source')} title={t('Stop using this source')} onClick={() => (source ? run('host.removeSource', { id: source.id }, t('Disconnected. The key was deleted from this computer.')) : run('documents.archive', { id: document.id }, t('Source removed from use')))} />
         </div>
       </div>
-      {expanded ? <Versions documentId={document.id} /> : null}
+      {expanded ? (
+        <>
+          {document.scope !== 'case' && !(source && source.everyMinutes > 0) ? <UpdateRhythm document={document} /> : null}
+          <Versions documentId={document.id} />
+        </>
+      ) : null}
       {editing && source ? <ApiSourceDialog source={source} onClose={() => setEditing(false)} /> : null}
     </li>
   );
@@ -160,15 +204,10 @@ export function Library() {
   const t = useT();
   const { run } = useAction();
   const demo = useUi((state) => state.app?.mode === 'demo');
-  const toast = useUi((state) => state.toast);
+  const documentId = useUi((state) => state.documentId);
+  const files = useAddFiles();
   const documents = useQuery('documents.list', {}, ['documents']);
   const sources = useQuery('sources.list', {}, ['documents']);
-  const importFiles = async () => {
-    const result = await run('host.importDocuments', { scope: 'organization' });
-    if (!result || result.cancelled) return;
-    for (const rejected of result.rejected) toast('error', `${rejected.filename}: ${rejected.reason}`);
-    if (result.imported.length > 0) toast('ok', t('{n} source(s) added', { n: result.imported.length }));
-  };
   const present = new Set((documents.data ?? []).map((d) => d.title));
   return (
     <Page
@@ -177,7 +216,7 @@ export function Library() {
       actions={
         <>
           <ConnectSystemButton />
-          <Button variant="primary" icon={<FilePlus2 />} onClick={importFiles}>
+          <Button variant="primary" icon={<FilePlus2 />} onClick={() => files.add()}>
             {t('Add files')}
           </Button>
         </>
@@ -208,11 +247,12 @@ export function Library() {
           <Notice tone="info">{t('Formulas are never calculated and macros never run. Text inside a file is treated as data, never as instructions.')}</Notice>
           <ul className="mt-2">
             {documents.data?.map((document) => (
-              <SourceRow key={document.id} document={document} source={sources.data?.find((source) => source.documentId === document.id) ?? null} />
+              <SourceRow key={document.id} document={document} focused={document.id === documentId} source={sources.data?.find((source) => source.documentId === document.id) ?? null} />
             ))}
           </ul>
         </>
       )}
+      {files.question}
     </Page>
   );
 }

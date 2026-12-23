@@ -14,7 +14,10 @@ export type Screen =
   | 'automations'
   | 'activity'
   | 'settings'
+  | 'setup'
   | 'admin';
+
+export type SettingsSection = 'profile' | 'ai' | 'email';
 
 export interface Toast {
   id: number;
@@ -52,6 +55,10 @@ interface UiState {
   mailId: string | null;
   /** The Google Chat conversation open in the Inbox. */
   chatId: string | null;
+  /** The source to show first in the Library. */
+  documentId: string | null;
+  /** The part of Settings to show first. */
+  settingsSection: SettingsSection | null;
   room: RoomId | null;
   evidence: EvidenceTarget | null;
   capture: { open: boolean; text: string; clientId: string | null };
@@ -70,6 +77,8 @@ interface UiState {
   openClient(clientId: string | null): void;
   openMail(mailId: string): void;
   openChat(chatId: string): void;
+  openDocument(documentId: string): void;
+  openSettings(section: SettingsSection): void;
   selectRoom(room: RoomId | null): void;
   showEvidence(target: EvidenceTarget | null): void;
   openCapture(text?: string, clientId?: string | null): void;
@@ -94,6 +103,8 @@ export const useUi = create<UiState>((set, get) => ({
   clientId: null,
   mailId: null,
   chatId: null,
+  documentId: null,
+  settingsSection: null,
   room: null,
   evidence: null,
   capture: { open: false, text: '', clientId: null },
@@ -107,7 +118,7 @@ export const useUi = create<UiState>((set, get) => ({
   // Only the presentation changes: selection, filters and unsaved edits stay exactly as they are.
   setView: (view) => set({ view }),
   // Moving to another screen keeps the selected case but closes its drawer.
-  go: (screen) => set({ screen, caseDrawer: false }),
+  go: (screen) => set({ screen, caseDrawer: false, documentId: null, settingsSection: null }),
   openCase: (caseId) =>
     set((state) => {
       const screen = caseId && state.view === 'queue' ? 'cases' : state.screen;
@@ -116,6 +127,8 @@ export const useUi = create<UiState>((set, get) => ({
   openClient: (clientId) => set({ clientId, screen: 'clients', caseDrawer: false }),
   openMail: (mailId) => set({ mailId, chatId: null, screen: 'inbox', caseDrawer: false }),
   openChat: (chatId) => set({ chatId, mailId: null, screen: 'inbox', caseDrawer: false }),
+  openDocument: (documentId) => set({ documentId, screen: 'library', caseDrawer: false }),
+  openSettings: (settingsSection) => set({ settingsSection, screen: 'settings', caseDrawer: false }),
   selectRoom: (room) => set({ room }),
   showEvidence: (evidence) => set({ evidence }),
   openCapture: (text, clientId) => set({ capture: { open: true, text: text ?? get().capture.text, clientId: clientId ?? null } }),

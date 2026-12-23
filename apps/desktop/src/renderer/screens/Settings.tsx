@@ -155,13 +155,19 @@ export function Settings() {
   const t = useT();
   const app = useUi((state) => state.app);
   const go = useUi((state) => state.go);
+  const section = useUi((state) => state.settingsSection);
   const { run } = useAction();
+  useEffect(() => {
+    if (section) document.getElementById(`settings-${section}`)?.scrollIntoView({ block: 'start' });
+  }, [section]);
   if (!app) return null;
   const { settings } = app;
   return (
-    <Page title={t('Settings')} width="max-w-[900px]">
+    <Page title={t('Settings')} width="max-w-[900px]" actions={<Button onClick={() => go('setup')}>{t('See what is set up')}</Button>}>
       <div className="flex flex-col gap-9">
-        <ProfileSection />
+        <div id="settings-profile">
+          <ProfileSection />
+        </div>
 
         <Section title={t('Appearance')}>
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
@@ -200,10 +206,10 @@ export function Settings() {
           </div>
         </Section>
 
-        <Section title={t('AI connection')}>
+        <Section title={t('AI connection')} id="settings-ai">
           <div className="flex flex-col gap-5">
             <RuntimeStatusPanel />
-            <details>
+            <details open={section === 'ai'}>
               <summary className="cursor-default font-medium text-accent">{t('Connection settings (normally set by IT)')}</summary>
               <div className="mt-3">
                 <RuntimeSetup />
@@ -212,7 +218,7 @@ export function Settings() {
           </div>
         </Section>
 
-        <Section title={t('Email')}>
+        <Section title={t('Email')} id="settings-email">
           <MailboxSettings />
         </Section>
 

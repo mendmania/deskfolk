@@ -8,7 +8,9 @@ import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import type { OfficeContext } from './context.ts';
 import type { FactStore } from './facts.ts';
+import { DEFAULT_PROFILE } from '../contracts/profile.ts';
 import type { ChatService } from './chats.ts';
+import type { DocumentService } from './documents.ts';
 import type { InboxService } from './inbox.ts';
 import type { MemoryService } from './memory.ts';
 import type { ReminderService } from './reminders.ts';
@@ -24,6 +26,7 @@ interface Services {
   memory: MemoryService;
   inbox: InboxService;
   chats: ChatService;
+  documents: DocumentService;
 }
 
 /**
@@ -116,15 +119,20 @@ export class BriefingService {
       }
     }
 
+    const data = this.s.documents.outdated().map((document) =>
+      item({ kind: 'data', title: document.title, detail: document.ageDays === 1 ? this.ctx.tr('1 day old. Add a newer copy') : this.ctx.tr('{n} days old. Add a newer copy', { n: document.ageDays }), documentId: document.id }),
+    );
+
     const sections: Briefing['sections'] = [
       { id: 'high', items: high },
       { id: 'inbox', items: mail },
       { id: 'review', items: review },
       { id: 'followups', items: followups },
       { id: 'tasks', items: tasks },
+      { id: 'data', items: data },
       { id: 'waiting', items: waiting },
     ];
-    const total = high.length + mail.length + review.length + followups.length + tasks.length;
+    const total = high.length + mail.length + review.length + followups.length + tasks.length + data.length;
     const tr = this.ctx.tr;
     const count = (n: number, one: string, many: string) => (n === 1 ? tr(one) : tr(many, { n }));
     const headline: string[] = [];
@@ -140,17 +148,19 @@ export class BriefingService {
     if (overdue > 0) headline.push(count(overdue, phrase('1 item is overdue.'), phrase('{n} items are overdue.')));
     const clarify = tasks.filter((t) => t.kind === 'blocked').length;
     if (clarify > 0) headline.push(count(clarify, phrase('1 case is waiting for information.'), phrase('{n} cases are waiting for information.')));
+    if (data.length > 0) headline.push(count(data.length, phrase('1 list needs a newer copy.'), phrase('{n} lists need a newer copy.')));
     if (waiting.length > 0) headline.push(count(waiting.length, phrase('1 client is yet to reply.'), phrase('{n} clients are yet to reply.')));
     if (headline.length === 0) headline.push(tr('Nothing needs your attention right now.'));
 
+    const { displayName } = this.ctx.profile().employee;
     return {
       forDate: `${local.year}-${String(local.month).padStart(2, '0')}-${String(local.day).padStart(2, '0')}`,
       generatedAt: nowIso,
-      greetingName: this.ctx.profile().employee.displayName.trim().split(/\s+/)[0] ?? '',
+      greetingName: displayName === DEFAULT_PROFILE.employee.displayName ? '' : (displayName.trim().split(/\s+/)[0] ?? ''),
       partOfDay: local.hour < 12 ? 'morning' : local.hour < 18 ? 'afternoon' : 'evening',
       headline,
       sections,
-      suggestedNext: high[0] ?? mail[0] ?? review[0] ?? followups[0] ?? tasks[0] ?? null,
+      suggestedNext: high[0] ?? mail[0] ?? review[0] ?? followups[0] ?? tasks[0] ?? data[0] ?? null,
       total,
     };
   }

@@ -372,6 +372,18 @@ export interface DocumentSummary {
   versionCount: number;
   /** Whether Deskfolk can look things up in this file, or needs the employee to say what a column means. */
   columnStatus: ColumnStatus;
+  /** How many days old the data is, in the employee's calendar. */
+  ageDays: number;
+  /** How often the employee updates it, in days; 0 when they never want to be asked. */
+  updateDays: number;
+  /** Older than that, or a connected system that has stopped answering. */
+  outdated: boolean;
+}
+
+/** A new file that looks like a later copy of a list already in use. It is not used until the employee answers. */
+export interface NewerCopyQuestion {
+  document: DocumentSummary;
+  earlier: { id: string; title: string };
 }
 
 export interface DocumentRow {
@@ -434,7 +446,7 @@ export interface RoomSignal {
 }
 
 export interface BriefingItem {
-  kind: 'overdue' | 'due-today' | 'review' | 'send' | 'conflict' | 'blocked' | 'waiting' | 'follow-up' | 'task' | 'unfinished' | 'mail' | 'reply';
+  kind: 'overdue' | 'due-today' | 'review' | 'send' | 'conflict' | 'blocked' | 'waiting' | 'follow-up' | 'task' | 'unfinished' | 'mail' | 'reply' | 'data';
   priority: 'high' | 'normal';
   title: string;
   detail: string | null;
@@ -445,16 +457,19 @@ export interface BriefingItem {
   mailId?: string;
   /** The Google Chat conversation to open in the Inbox. */
   chatId?: string;
+  /** The list in the Library that needs a newer copy. */
+  documentId?: string;
 }
 
 export interface Briefing {
   forDate: string;
   generatedAt: string;
+  /** First name; empty until the employee has filled in their profile. */
   greetingName: string;
   partOfDay: 'morning' | 'afternoon' | 'evening';
   /** Deterministic sentences built from persisted work only. */
   headline: string[];
-  sections: { id: 'high' | 'inbox' | 'review' | 'followups' | 'tasks' | 'waiting'; items: BriefingItem[] }[];
+  sections: { id: 'high' | 'inbox' | 'review' | 'followups' | 'tasks' | 'data' | 'waiting'; items: BriefingItem[] }[];
   suggestedNext: BriefingItem | null;
   total: number;
 }
@@ -701,6 +716,8 @@ export interface CaseMail {
 
 export interface CaseDetail {
   summary: CaseSummary;
+  /** Lists this reply was built from that are older than the employee wants them to be. */
+  outdatedSources: { id: string; title: string; ageDays: number }[];
   client: Client | null;
   contacts: Contact[];
   messages: Message[];

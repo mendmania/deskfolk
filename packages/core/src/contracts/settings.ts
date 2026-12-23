@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MODEL_LEVELS } from './models.ts';
+import { SETUP_STEPS } from './setup.ts';
 
 const taskLevel = z.enum(['auto', ...MODEL_LEVELS.filter((level) => level !== 'top')]);
 
@@ -65,6 +66,13 @@ export const appSettingsSchema = z.strictObject({
     /** Google's number for the account, which tells the employee's own chat messages apart; set by the sign-in. */
     userId: z.string().max(100).nullable(),
   }),
+  /** What the employee said about the steps of setting up. */
+  setup: z.strictObject({
+    /** Steps they do not need. */
+    skipped: z.array(z.enum(SETUP_STEPS)).max(SETUP_STEPS.length),
+    /** No longer shown on the first screen. */
+    hidden: z.boolean(),
+  }),
 });
 
 export type AppSettings = z.infer<typeof appSettingsSchema>;
@@ -93,4 +101,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   background: { tray: false, startAtLogin: false },
   approvalExpiryDays: 7,
   mailbox: { provider: 'none', clientId: '', account: null, readInbox: false, canRead: false, readChat: false, canReadChat: false, userId: null },
+  setup: { skipped: [], hidden: false },
 };

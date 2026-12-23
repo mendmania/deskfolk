@@ -67,7 +67,7 @@ export class AssistantService {
   }
 
   /** What needs the employee in each room, counted from real records. */
-  roomSignals(): RoomSignal[] {
+  roomSignals(outdated: number): RoomSignal[] {
     const count = (sql: string, params: string[] = []) => this.ctx.db.get<{ n: number }>(sql, params)?.n ?? 0;
     const nowIso = this.ctx.now();
     const pending = count("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND (snoozedUntil IS NULL OR snoozedUntil <= ?)", [nowIso]);
@@ -81,7 +81,7 @@ export class AssistantService {
     const info = count("SELECT COUNT(*) AS n FROM cases WHERE status = 'waiting_for_information'");
     return [
       { room: 'intake', attention: fresh, label: fresh > 0 ? this.ctx.tr('{n} new', { n: fresh }) : null },
-      { room: 'research', attention: blocked, label: blocked > 0 ? this.ctx.tr('{n} to decide', { n: blocked }) : null },
+      { room: 'research', attention: blocked + outdated, label: blocked > 0 ? this.ctx.tr('{n} to decide', { n: blocked }) : outdated > 0 ? this.ctx.tr('{n} to update', { n: outdated }) : null },
       { room: 'writing', attention: 0, label: null },
       { room: 'review', attention: pending + toCopy, label: pending > 0 ? this.ctx.tr('{n} to review', { n: pending }) : toCopy > 0 ? this.ctx.tr('{n} to send', { n: toCopy }) : null },
       { room: 'followup', attention: due, label: due > 0 ? this.ctx.tr('{n} due', { n: due }) : null },

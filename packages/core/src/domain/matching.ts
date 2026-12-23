@@ -81,6 +81,11 @@ export function clientNamedIn<T extends { name: string }>(clients: readonly T[],
   );
 }
 
+/** Equal for company names that differ only in accents, punctuation or legal form ("Lisi Studio" and "LISI STUDIO Sh.p.k."). */
+export function companyKey(name: string): string {
+  return plainWords(name) || name;
+}
+
 /** Whether two people's names are the same, whatever the accents and spacing. */
 export function samePerson(a: string, b: string): boolean {
   return plainWords(a) !== '' && plainWords(a) === plainWords(b);

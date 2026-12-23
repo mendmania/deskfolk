@@ -49,6 +49,13 @@ by e-mail or chat.
    they choose. Choose the first chats together.
 6. Notifications and background mode. Recommend *Keep running in the background* so reminders still appear.
 
+After the last step the first screen shows *Set up Deskfolk*, with what is still missing. Work through it together:
+- **Clients**: *Add a list of clients* takes an Excel or CSV export with one client per row. Include e-mail addresses: the Gmail inbox
+  shows only e-mails from addresses Deskfolk knows. Only company, contact, e-mail and language are kept.
+- **Company data**: the step names the lists this role usually needs. Agree how often each one is updated (*Library*, click the
+  file name, *Ask me for a newer copy*).
+- **Gmail and Google Chat** say *Waiting for IT* until the app settings are entered (`docs/GMAIL-SETUP.md`).
+
 ## 7. Connect AI
 Claude: *Settings → AI connection → Connection settings*, paste the key, *Store key*, and check the monthly budget. The
 connection check should turn green.
@@ -70,6 +77,9 @@ page with ten steps in English, using a pretend Google Chat.
 - [ ] Gateway: status `--deep --require-rpc` OK; security audit reviewed; diagnostic in the app green where verified.
 - [ ] Model and processing location declared in the app match what IT configured.
 - [ ] At least one real source added and its rows visible (*Library → See what was read*).
+- [ ] *Set up Deskfolk* shows no step the employee still has to do; steps they do not need are marked as such.
+- [ ] Clients added from a list, with e-mail addresses.
+- [ ] The employee knows where new copies of the price, stock or order lists come from, and how often.
 - [ ] Company systems connected with a read-only key, if used, and their columns checked (`docs/API-SOURCES.md`).
 - [ ] Notifications allowed by the OS; background mode decided.
 - [ ] Employee completed the demo case and knows: approve ≠ sent; "I sent it"; "Record client reply".

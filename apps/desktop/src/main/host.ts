@@ -65,20 +65,32 @@ export function createHost(context: HostContext) {
         properties: replaceDocumentId ? ['openFile'] : ['openFile', 'multiSelections'],
         filters: DOCUMENT_FILTERS,
       });
-      if (result.canceled) return { imported: [], rejected: [], cancelled: true };
+      if (result.canceled) return { imported: [], questions: [], rejected: [], cancelled: true };
       const imported = [];
+      const questions = [];
       const rejected = [];
       for (const filePath of result.filePaths) {
         const filename = basename(filePath);
         try {
           // Only the chosen file is read, once. Deskfolk keeps its own snapshot and never revisits the path.
           const bytes = readFileSync(filePath);
-          imported.push(await office.importDocument({ filename, bytes, scope, clientId, caseId, replaceDocumentId }));
+          // A file for one case is used there and then; in the Library a second copy of a list would contradict the first.
+          const askAboutCopies = !caseId && !replaceDocumentId;
+          const { document, earlier } = await office.addSource({ filename, bytes, scope, clientId, caseId, replaceDocumentId, askAboutCopies });
+          if (earlier) questions.push({ document, earlier });
+          else imported.push(document);
         } catch (error) {
-          rejected.push({ filename, reason: error instanceof Error ? error.message : 'The file could not be read.' });
+          rejected.push({ filename, reason: office.describeError(error).message });
         }
       }
-      return { imported, rejected, cancelled: false };
+      return { imported, questions, rejected, cancelled: false };
+    },
+
+    'host.readClientList': async () => {
+      const result = await open({ title: 'Choose your list of clients', properties: ['openFile'], filters: [{ name: 'Tables', extensions: ['csv', 'xlsx', 'json'] }] });
+      const filePath = result.filePaths[0];
+      if (result.canceled || !filePath) return { cancelled: true };
+      return { cancelled: false, file: await office.readClientList(basename(filePath), readFileSync(filePath)) };
     },
 
     'host.importProfile': async () => {

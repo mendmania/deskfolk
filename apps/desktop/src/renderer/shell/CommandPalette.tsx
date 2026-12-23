@@ -65,6 +65,7 @@ export function CommandPalette() {
       { id: 'automations', label: t('Go to Automations'), hint: '', run: go('automations') },
       { id: 'activity', label: t('Go to Activity'), hint: '', run: go('activity') },
       { id: 'settings', label: t('Go to Settings'), hint: '', run: go('settings') },
+      { id: 'setup', label: t('Set up Deskfolk'), hint: t('What is connected and what is left'), run: go('setup') },
     ];
     const needle = query.trim().toLowerCase();
     return needle ? all.filter((c) => c.label.toLowerCase().includes(needle)) : all;

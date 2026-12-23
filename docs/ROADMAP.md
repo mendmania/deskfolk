@@ -17,6 +17,7 @@ Ordered by business value and dependency. Each step must keep every existing tes
 7. **Pilot measurement kit**: a local, opt-in export of case timings for the three pilot sellers (no automatic upload).
 
 ## Then: daily value
+- **Watch a folder the employee chooses** and offer newer copies of known lists from it, so exports need no clicks.
 - **Prepare connections centrally**, so IT does not enter the same address and column meanings on every computer.
 - **Discounts and tiered prices** in quotes, from a table the employee explains.
 8. Shipping-rate lookups (the reply scenario's missing piece) and generic "rate table" sources.

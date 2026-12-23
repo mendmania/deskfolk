@@ -12,6 +12,15 @@ Nothing is ever sent for you.**
 **Start your day.** Open Deskfolk. *Office* shows your assistants at work; the panel on the right tells you what needs
 you. *Queue* shows the same as a list. Switch with the control at the top right.
 
+**The first time.** The box *Set up Deskfolk* on the first screen shows what is left: your name, the AI, your clients, your company's
+data, Gmail and Google Chat. Click *Continue* and do the marked step. Skip what you do not need with *I do not need this*. Steps
+that say *Waiting for IT* are not yours to do. You can start working before everything is done. Later you find the same list under
+*Settings → See what is set up*.
+
+**Add your clients at once.** *Clients → Add a list* and choose an Excel or CSV file with one client per row. Check that company,
+contact, e-mail and language come from the right columns, look at the preview, then *Add*. Nothing else in the file is kept. Clients
+you already have are not added twice. If a name looks like one you have, Deskfolk leaves it out unless you tick it.
+
 **Start a task.** Click *Paste a message or say what you need* (or press ⌘N / Ctrl+N). Paste a client's e-mail, meeting
 notes, or type something like "Remind me to call Lisi Studio on Thursday at 10". Check what was understood, then
 *Start*.
@@ -29,6 +38,11 @@ colleague's answer: *Add to this case*, read it there, correct it if needed and 
 
 **Add a document.** *Library → Add files*, or *Add files* on a case. Price lists, stock lists and order exports work best
 as CSV or Excel. Only files you choose are read.
+
+**Keep your lists current.** When a list gets old, it appears on the first screen under *Lists to update*: stock and order lists after
+a week, price lists after a month. Click it, then *Choose the newer file*, or *It is still correct* if nothing changed. *Change how
+often* sets another rhythm. You can also just use *Add files*: when Deskfolk asks *Is this a newer copy?*, choose *Yes, replace the
+old one*. If a reply was built on an old list, the case tells you before you approve.
 
 **Several products in one quote.** The case shows a table with the quantity, price, stock and subtotal of each product, and the
 total. If something was misread, or the client changes their mind, click *Change products*: prices, total and draft follow.
@@ -98,6 +112,16 @@ përcjelljet. **Vendimi është juaji. Asgjë nuk dërgohet në emrin tuaj.**
 **Fillimi i ditës.** Hapni Deskfolk. *Zyra* tregon asistentët tuaj në punë; paneli djathtas tregon çfarë kërkon
 vëmendjen tuaj. *Radha* tregon të njëjtat gjëra si listë. Ndërroni pamjen lart djathtas.
 
+**Herën e parë.** Kutia *Përgatitni Deskfolk* në ekranin e parë tregon çfarë mbetet: emri juaj, IA, klientët, të dhënat e kompanisë,
+Gmail dhe Google Chat. Klikoni *Vazhdo* dhe kryeni hapin e shënuar. Çfarë nuk ju duhet, kalojeni me *Nuk më duhet*. Hapat ku shkruan
+*Në pritje të IT-së* nuk i kryeni ju. Mund të filloni punën para se të jetë gati gjithçka. Më vonë të njëjtën listë e gjeni te
+*Cilësimet → Shih çfarë është gati*.
+
+**Shtoni klientët njëherësh.** *Klientët → Shto listë* dhe zgjidhni një skedar Excel ose CSV me nga një klient në çdo rresht.
+Kontrolloni që kompania, kontakti, e-maili dhe gjuha të merren nga kolonat e duhura, shikoni pamjen paraprake, pastaj *Shto*. Asgjë
+tjetër nga skedari nuk ruhet. Klientët që i keni tashmë nuk shtohen dy herë. Nëse një emër ngjan me një që e keni, Deskfolk e lë
+jashtë, përveç nëse e shënoni.
+
 **Krijoni një detyrë.** Klikoni *Ngjitni një mesazh ose thoni çfarë ju duhet* lart (ose shtypni ⌘N / Ctrl+N). Ngjitni emailin e klientit, shënimet e
 takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 10". Kontrolloni çfarë u kuptua, pastaj
 *Nis*.
@@ -115,6 +139,12 @@ Shkruani data të sakta në vend të "nesër". Derisa të klikoni, ajo nuk ësht
 
 **Shtoni një dokument.** *Biblioteka → Shto skedarë*, ose *Shto skedarë* te rasti. Listat e çmimeve, të stokut dhe të
 porosive funksionojnë më mirë si CSV ose Excel. Lexohen vetëm skedarët që zgjidhni ju.
+
+**Mbajini listat të përditësuara.** Kur një listë vjetrohet, shfaqet në ekranin e parë te *Lista për përditësim*: listat e stokut dhe
+të porosive pas një jave, ato të çmimeve pas një muaji. Klikojeni, pastaj *Zgjidh skedarin më të ri*, ose *Është ende e saktë* nëse
+nuk ka ndryshuar asgjë. *Ndrysho sa shpesh* vendos një ritëm tjetër. Mund të përdorni edhe thjesht *Shto skedarë*: kur Deskfolk pyet
+*A është kjo një kopje më e re?*, zgjidhni *Po, zëvendëso të vjetrën*. Nëse një përgjigje u ndërtua mbi një listë të vjetër, rasti ju
+tregon para se ta miratoni.
 
 **Disa produkte në një ofertë.** Rasti shfaq një tabelë me sasinë, çmimin, stokun dhe nëntotalin e çdo produkti, dhe shumën
 gjithsej. Nëse diçka u lexua gabim, ose klienti ndryshon mendje, klikoni *Ndrysho produktet*: çmimet, shuma dhe drafti

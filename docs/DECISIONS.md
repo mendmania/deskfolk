@@ -222,3 +222,19 @@ permission covers every chat, so the employee picks them one by one, and says fo
 The draft check knew "delivery on Friday" but not "50 copë do të mbërrijnë më 4 janar", "Malli vjen të premten" or "They will reach
 you on Monday". Now a sentence that says goods arrive, come, leave or ship on a day needs evidence for that day, in English and
 Albanian. An "if" or "when" elsewhere in the sentence no longer excuses it.
+
+### D34 — Setting up is read from what works, and old data asks for itself
+A new employee finished onboarding and met an empty office: no clients, no data, and nothing that said what to do. Data had the
+opposite problem: a price list imported once looked just as reliable three months later.
+- **Setup steps are derived, never ticked off** (`services/setup.ts`). A mailbox counts when it can be read, a price list when a price
+  can be looked up in it. A step that waits for IT says so and is never offered as the next one. The employee can only say "I do not
+  need this" or hide the box.
+- **Clients come from a spreadsheet, four columns only.** The rest of such files is often private (debts, notes), so it never reaches
+  the database. Names that differ only in legal form are left for the employee to decide, never merged. An address belongs to one
+  client, because it decides whose e-mail it is.
+- **Age, not a calendar.** Each list has its own rhythm (stock and orders 7 days, prices 30, shipping 90, others never), and the age
+  counts from the date in the file, its import or the last *It is still correct*. A connected system is old only when it has stopped
+  answering. Old data is pointed out, not blocked: the employee may know that nothing changed.
+- **A later copy replaces the earlier list, after one question.** People add the new export instead of looking for *Replace*. Two active
+  copies would contradict each other in every quote, so the new one is held back, unused, until the employee answers. Files added to
+  one case are not asked about: there, a second price is often the point.

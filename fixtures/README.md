@@ -11,3 +11,5 @@ company exports in Kosovo and Albania often look: a title above the header, semi
 names, a purchase price beside two selling prices, and a planned (not confirmed) delivery date.
 `general/kerkesat.csv` (support requests that belong to different clients, with internal notes) and `general/garancia.csv`
 (a warranty table with an internal margin column) test lookups for teams beyond sales and orders.
+`sales/klientet.csv` is a client list with the usual flaws: two people at one company, a missing name, an unreadable
+address, a look-alike company name and a private note that must not be stored.

@@ -51,6 +51,10 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - **Any table can answer questions.** Support requests, warranties, contracts, sellers: say which column names a row and what
   clients may see. Deskfolk finds the row a message mentions, uses only those columns, and never uses one client's row in a
   reply to another. Your own quick questions (`Ku është kërkesa nr. 2042?`) are answered from your files without AI.
+- **A guided start.** One list shows what is connected and what is left, read from what really works. Clients come in at once from
+  a spreadsheet, checked before anything is stored.
+- **Data that stays current.** Each list has an update rhythm. Old ones appear in the morning list and on replies built from them,
+  and a newer file replaces the old one after one question.
 - **Live data from company systems.** IT connects a list from an internal API with a read-only key. Deskfolk keeps it current,
   shows how old it is, keeps the earlier copy when an update fails, and never writes to the other system.
 - **Conflicts are yours to decide.** When two sources disagree, nothing can be approved until you choose; the decision is

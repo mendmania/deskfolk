@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { apiSourceSchema, type ApiSource, type ApiSourcePreview } from './api-source.ts';
+import { MAX_CLIENT_ROWS, clientListRowSchema, type ClientListFile, type ClientPlan } from './client-list.ts';
 import { columnChoiceSchema, type ColumnOverview } from './columns.ts';
 import { MAX_QUOTE_ITEMS, quoteItemSchema } from './quote.ts';
 import {
@@ -29,6 +30,7 @@ import {
   type MailboxDraft,
   type MemoryFact,
   type MemoryUse,
+  type NewerCopyQuestion,
   type Reminder,
   type RoomSignal,
   type Run,
@@ -41,6 +43,7 @@ import {
 import { employeeProfileSchema, type EmployeeProfile, type ProfileIssue } from './profile.ts';
 import type { RoleTemplate } from './roles.ts';
 import { appSettingsSchema, type AppSettings } from './settings.ts';
+import type { SetupState } from './setup.ts';
 
 /**
  * The complete command surface between presentation and core.
@@ -92,6 +95,7 @@ export const API = {
   'settings.update': z.strictObject({ patch: settingsPatch }),
   'policy.describe': none,
   'runtime.status': none,
+  'setup.status': none,
   'usage.summary': none,
 
   'briefing.daily': none,
@@ -167,11 +171,23 @@ export const API = {
   'clients.addContact': z.strictObject({ clientId: id, name: text(120).min(1), email: text(200).nullable().optional(), role: text(120).nullable().optional() }),
   'clients.removeContact': z.strictObject({ contactId: id }),
   'clients.briefing': z.strictObject({ id }),
+  /** What a spreadsheet of clients would add. Changes nothing. */
+  'clients.planImport': z.strictObject({ rows: z.array(clientListRowSchema).max(MAX_CLIENT_ROWS) }),
+  'clients.import': z.strictObject({
+    filename: text(200),
+    rows: z.array(clientListRowSchema).max(MAX_CLIENT_ROWS),
+    /** Names that resemble an existing client and that the employee says are other ones. */
+    alsoAdd: z.array(text(160)).max(MAX_CLIENT_ROWS),
+  }),
 
   'documents.list': z.strictObject({ caseId: id.optional(), clientId: id.optional(), includeArchived: z.boolean().optional() }),
   'documents.get': z.strictObject({ id }),
   'documents.content': z.strictObject({ versionId: id, offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(500).optional() }),
-  'documents.update': z.strictObject({ id, patch: z.strictObject({ category: z.enum(DOCUMENT_CATEGORIES).optional(), scope: scope.optional(), clientId: id.nullable().optional() }) }),
+  'documents.update': z.strictObject({ id, patch: z.strictObject({ category: z.enum(DOCUMENT_CATEGORIES).optional(), scope: scope.optional(), clientId: id.nullable().optional(), updateDays: z.number().int().min(0).max(365).optional() }) }),
+  /** The employee looked, and the list is still right. */
+  'documents.confirmCurrent': z.strictObject({ id }),
+  /** Answers whether a new file replaces an earlier list, is used beside it, or is not wanted. */
+  'documents.settleCopy': z.strictObject({ id, earlierId: id, answer: z.enum(['replace', 'both', 'neither']) }),
   'documents.columns': z.strictObject({ id }),
   'documents.setColumns': z.strictObject({ id, choice: columnChoiceSchema }),
   'sources.list': none,
@@ -265,6 +281,7 @@ export interface ApiOutputs {
   'settings.update': AppState;
   'policy.describe': PolicyRow[];
   'runtime.status': RuntimeStatus;
+  'setup.status': SetupState;
   'usage.summary': UsageSummary;
   'briefing.daily': Briefing;
   'office.snapshot': { assistants: AssistantView[]; rooms: RoomSignal[]; activeRuns: Run[] };
@@ -321,10 +338,14 @@ export interface ApiOutputs {
   'clients.addContact': Contact;
   'clients.removeContact': null;
   'clients.briefing': ClientBriefing;
+  'clients.planImport': ClientPlan;
+  'clients.import': { added: number; contacts: number };
   'documents.list': DocumentSummary[];
   'documents.get': { document: DocumentSummary; versions: DocumentVersion[] };
   'documents.content': DocumentContent;
   'documents.update': DocumentSummary;
+  'documents.confirmCurrent': DocumentSummary;
+  'documents.settleCopy': DocumentSummary | null;
   'documents.columns': ColumnOverview;
   'documents.setColumns': ColumnOverview;
   'sources.list': ApiSource[];
@@ -368,6 +389,8 @@ export type ApiOutput<K extends ApiName> = ApiOutputs[K];
  */
 export const HOST_API = {
   'host.importDocuments': z.strictObject({ scope, clientId: id.nullable().optional(), caseId: id.nullable().optional(), replaceDocumentId: id.optional() }),
+  /** Reads a spreadsheet of clients the employee picks, for them to check. Stores nothing. */
+  'host.readClientList': none,
   'host.importProfile': none,
   'host.exportProfile': z.strictObject({ profile: employeeProfileSchema }),
   'host.copyApproved': z.strictObject({ caseId: id }),
@@ -417,7 +440,8 @@ export interface Diagnostics {
 }
 
 export interface HostOutputs {
-  'host.importDocuments': { imported: DocumentSummary[]; rejected: { filename: string; reason: string }[]; cancelled: boolean };
+  'host.importDocuments': { imported: DocumentSummary[]; questions: NewerCopyQuestion[]; rejected: { filename: string; reason: string }[]; cancelled: boolean };
+  'host.readClientList': { cancelled: true } | { cancelled: false; file: ClientListFile };
   'host.importProfile': { cancelled: true } | { cancelled: false; ok: true; profile: EmployeeProfile } | { cancelled: false; ok: false; issues: ProfileIssue[] };
   'host.exportProfile': { cancelled: boolean; path: string | null };
   'host.copyApproved': { subject: string | null; body: string };

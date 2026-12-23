@@ -11,6 +11,7 @@ import { Notice } from '../ui/feedback';
 import { PermissionsOverview } from './shared/Permissions';
 import { ProfileForm } from './shared/ProfileForm';
 import { RuntimeStatusPanel } from './shared/RuntimePanel';
+import { useAddFiles } from './shared/useAddFiles';
 
 const STEPS = ['welcome', 'profile', 'language', 'appearance', 'ai', 'sources', 'permissions', 'notifications', 'example'] as const;
 type Step = (typeof STEPS)[number];
@@ -30,6 +31,7 @@ export function Onboarding() {
   const t = useT();
   const app = useUi((state) => state.app);
   const toast = useUi((state) => state.toast);
+  const files = useAddFiles();
   const { run, busy } = useAction();
   const [step, setStep] = useState<Step>('welcome');
   const [draft, setDraft] = useState<EmployeeProfile | null>(app?.profile ?? null);
@@ -78,11 +80,6 @@ export function Onboarding() {
     useUi.getState().setApp(state);
     useUi.getState().setView(state.profile.preferences.defaultView);
     if (openSample) useUi.getState().openCapture();
-  };
-  const importSources = async () => {
-    const result = await run('host.importDocuments', { scope: 'organization' });
-    if (!result || result.cancelled) return;
-    for (const rejected of result.rejected) toast('error', `${rejected.filename}: ${rejected.reason}`);
   };
 
   const accent = app.profile.brand.accent;
@@ -199,7 +196,7 @@ export function Onboarding() {
       body = (
         <Frame title={t('What may your assistants read?')} lead={t('Only files you choose. Deskfolk copies them in, and never looks anywhere else on your computer.')}>
           <div className="flex flex-wrap gap-2">
-            <Button icon={<FilePlus2 />} onClick={importSources}>
+            <Button icon={<FilePlus2 />} onClick={() => files.add()}>
               {t('Choose files')}
             </Button>
             {demo
@@ -272,6 +269,7 @@ export function Onboarding() {
     <div className="flex h-full flex-col bg-paper">
       <div className="drag h-10 shrink-0" />
       <div className="scroll-area flex min-h-0 flex-1 items-start px-10 pt-[6vh] pb-8">{body}</div>
+      {files.question}
       <footer className="flex shrink-0 items-center gap-3 border-t border-line bg-surface px-10 py-3">
         <ol className="flex items-center gap-1.5" aria-label={t('Step {n} of {total}', { n: index + 1, total: STEPS.length })}>
           {STEPS.map((name, position) => (

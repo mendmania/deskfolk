@@ -5,7 +5,7 @@ import type { BriefingService } from './briefing.ts';
 import type { CaseService } from './cases.ts';
 import { NotFoundError, type OfficeContext } from './context.ts';
 import type { DraftService } from './drafts.ts';
-import type { TaskService } from './tasks.ts';
+import type { DocumentService } from './documents.ts';
 import type { WorkflowService } from './workflows.ts';
 
 type AutomationRow = Omit<Automation, 'enabled' | 'history'> & { enabled: number };
@@ -16,8 +16,6 @@ const DEFINITIONS: { kind: Automation['kind']; localTime: string; weekday: numbe
   { kind: 'weekly-summary', localTime: '16:00', weekday: 5 },
   { kind: 'stale-sources', localTime: '10:00', weekday: 1 },
 ];
-
-const STALE_AFTER_DAYS = 30;
 
 const AUTOMATION_NAMES: Record<Automation['kind'], string> = {
   'morning-briefing': phrase('morning briefing'),
@@ -30,7 +28,7 @@ interface Services {
   briefing: BriefingService;
   cases: CaseService;
   drafts: DraftService;
-  tasks: TaskService;
+  documents: DocumentService;
   workflows: WorkflowService;
 }
 
@@ -145,7 +143,7 @@ export class AutomationService {
       case 'morning-briefing': {
         const briefing = this.s.briefing.daily();
         const greeting = briefing.partOfDay === 'morning' ? phrase('Good morning, {name}') : briefing.partOfDay === 'afternoon' ? phrase('Good afternoon, {name}') : phrase('Good evening, {name}');
-        this.ctx.notify({ title: this.ctx.tr(greeting, { name: briefing.greetingName }), body: briefing.headline.slice(0, 2).join(' '), caseId: null });
+        this.ctx.notify({ title: briefing.greetingName ? this.ctx.tr(greeting, { name: briefing.greetingName }) : this.ctx.tr('Your morning briefing'), body: briefing.headline.slice(0, 2).join(' '), caseId: null });
         return this.ctx.tr('Morning briefing ready: {n} item(s) need attention', { n: briefing.total });
       }
       case 'overdue-followups': {
@@ -169,17 +167,11 @@ export class AutomationService {
         return this.ctx.tr('This week: {closed} case(s) completed, {sent} message(s) confirmed sent, {open} still open', { closed, sent, open });
       }
       case 'stale-sources': {
-        const cutoff = new Date(this.ctx.clock.now().getTime() - STALE_AFTER_DAYS * 86_400_000).toISOString();
-        const stale = this.ctx.db.all<{ id: string; title: string }>(
-          `SELECT d.id, d.title FROM documents d JOIN document_versions v ON v.documentId = d.id AND v.isCurrent = 1
-            WHERE d.status = 'active' AND d.category IN ('price-list','stock-list','order-list','shipping-rates')
-              AND COALESCE(v.effectiveDate || 'T00:00:00.000Z', v.importedAt) < ?`,
-          [cutoff],
-        );
-        for (const doc of stale) {
-          this.s.tasks.propose({ title: this.ctx.tr('Refresh {file}: it is more than {days} days old', { file: doc.title, days: STALE_AFTER_DAYS }), dedupeKey: `stale:${doc.id}:${cutoff.slice(0, 7)}` });
-        }
-        return stale.length === 0 ? this.ctx.tr('All business sources are recent') : this.ctx.tr('{n} source(s) look out of date; refresh suggested', { n: stale.length });
+        const outdated = this.s.documents.outdated();
+        if (outdated.length === 0) return this.ctx.tr('All lists are up to date');
+        const names = outdated.slice(0, 3).map((document) => document.title).join(', ');
+        this.ctx.notify({ title: this.ctx.tr('Lists that need a newer copy'), body: names, caseId: null });
+        return this.ctx.tr('{n} list(s) need a newer copy: {names}', { n: outdated.length, names });
       }
     }
   }

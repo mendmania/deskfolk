@@ -27,8 +27,8 @@ function describe(t: Translate, kind: Automation['kind']): { title: string; does
     },
     'stale-sources': {
       title: t('Spot out-of-date sources'),
-      does: t('Suggests refreshing price, stock and order lists that are more than 30 days old.'),
-      needs: t('Reads source dates only. Suggests a task; changes nothing.'),
+      does: t('Tells you when a price, stock or order list is older than you want it to be.'),
+      needs: t('Reads the dates of your lists only. Shows a notification; changes nothing.'),
     },
   };
   return all[kind];

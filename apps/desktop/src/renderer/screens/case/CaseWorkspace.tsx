@@ -171,6 +171,28 @@ export function CaseWorkspace({ caseId, compact = false }: { caseId: string; com
   return <Loaded detail={query.data} compact={compact} />;
 }
 
+/** Old numbers look exactly like new ones, so the reply says when it was built from a list that may have changed. */
+function OutdatedSources({ detail, stage }: { detail: CaseDetail; stage: Stage | null }) {
+  const t = useT();
+  const openDocument = useUi((state) => state.openDocument);
+  const { outdatedSources } = detail;
+  const first = outdatedSources[0];
+  if (!first || (stage !== 'check' && stage !== 'decide' && stage !== 'missing' && stage !== 'send')) return null;
+  return (
+    <Notice
+      tone="attention"
+      title={first.ageDays === 1 ? t('{file} is 1 day old', { file: first.title }) : t('{file} is {n} days old', { file: first.title, n: first.ageDays })}
+      action={
+        <Button size="sm" onClick={() => openDocument(first.id)}>
+          {t('Update it')}
+        </Button>
+      }
+    >
+      {outdatedSources.length > 1 ? t('This reply uses it and {n} other old list(s). Add newer copies, or check the numbers yourself.', { n: outdatedSources.length - 1 }) : t('This reply uses it. Add a newer copy, or check the numbers yourself.')}
+    </Notice>
+  );
+}
+
 /** What the employee has to act on comes first; what it is based on follows. */
 function panelOrder(stage: Stage | null): ('messages' | 'evidence' | 'draft')[] {
   if (stage === 'check' || stage === 'send') return ['draft', 'evidence', 'messages'];
@@ -207,6 +229,7 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
     <>
       <NotesOrSummary detail={detail} />
       {noteWaits ? notes : null}
+      <OutdatedSources detail={detail} stage={stage} />
       {panelOrder(stage).map((panel) => panels[panel])}
       {noteWaits ? null : notes}
     </>

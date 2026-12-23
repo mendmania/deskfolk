@@ -11,6 +11,7 @@ import { Button, Field, Select, TextArea, TextInput } from '../ui/controls';
 import { Empty, ErrorNote, Loading, Notice, Pill, Section } from '../ui/feedback';
 import { Dialog } from '../ui/overlay';
 import { MasterDetail } from '../ui/page';
+import { ClientListButton } from './shared/ClientList';
 
 function NewClientDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
@@ -270,13 +271,14 @@ export function Clients() {
     <>
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
         <h2 className="flex-1 text-lg font-semibold">{t('Clients')}</h2>
+        <ClientListButton size="sm" short />
         <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setCreating(true)}>
           {t('New')}
         </Button>
       </div>
       <div className="scroll-area min-h-0 flex-1">
         {clients.error ? <div className="p-4"><ErrorNote message={clients.error} onRetry={clients.refetch} /></div> : null}
-        {clients.data?.length === 0 ? <div className="px-4"><Empty title={t('No clients yet')}>{t('Clients are added when you start work for them, or here.')}</Empty></div> : null}
+        {clients.data?.length === 0 ? <div className="px-4"><Empty title={t('No clients yet')}>{t('Add them all at once from a spreadsheet, or one by one. A new client is also added when you start work for them.')}</Empty></div> : null}
         <ul>
           {clients.data?.map((client) => (
             <li key={client.id}>

@@ -98,7 +98,6 @@ export function Toasts() {
   );
 }
 
-/** A titled block separated by a hairline: the page's basic unit, instead of a card. */
 /** A section that stays out of the way until it is opened. */
 export function FoldedSection({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
@@ -113,9 +112,10 @@ export function FoldedSection({ title, count, children }: { title: string; count
   );
 }
 
-export function Section({ title, count, action, children, className = '' }: { title: string; count?: number; action?: ReactNode; children: ReactNode; className?: string }) {
+/** A titled block separated by a hairline: the page's basic unit, instead of a card. */
+export function Section({ title, count, action, children, className = '', id }: { title: string; count?: number; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
-    <section className={className}>
+    <section id={id} className={className}>
       <header className="mb-2 flex h-7 items-center gap-2 border-b border-line">
         <h2 className="text-sm font-semibold text-ink">{title}</h2>
         {count !== undefined ? <span className="text-sm text-faint">{count}</span> : null}

@@ -7,17 +7,17 @@ import { Button } from '../ui/controls';
 import { Empty, ErrorNote, Loading, Section } from '../ui/feedback';
 import { AssistantRow } from './shared/AssistantRow';
 import { greetingOf, headlineOf } from '../lib/briefing-text';
-import { BriefingSections } from './shared/BriefingList';
+import { SetupStrip } from './Setup';
+import { BriefingSections, openItem } from './shared/BriefingList';
 
 /** The Queue view's home: what needs the employee, in the order it should be handled. */
 export function Today() {
   const t = useT();
   const { language, timeZone, now } = useLocale();
   const app = useUi((state) => state.app);
-  const openCase = useUi((state) => state.openCase);
   const openCapture = useUi((state) => state.openCapture);
   const go = useUi((state) => state.go);
-  const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace', 'inbox']);
+  const briefing = useQuery('briefing.daily', {}, ['cases', 'approvals', 'reminders', 'tasks', 'workspace', 'inbox', 'documents']);
   const snapshot = useQuery('office.snapshot', {}, ['runs', 'approvals', 'reminders', 'cases', 'tasks', 'inbox']);
 
   if (briefing.error && !briefing.data) return <div className="p-6"><ErrorNote message={briefing.error} onRetry={briefing.refetch} /></div>;
@@ -36,7 +36,7 @@ export function Today() {
           {next ? (
             <button
               type="button"
-              onClick={() => (next.caseId ? openCase(next.caseId) : go('calendar'))}
+              onClick={() => openItem(next)}
               className="mt-5 flex w-full items-center gap-3 rounded-md border border-ink/60 bg-surface px-4 py-3 text-left shadow-pixel hover:bg-accent-soft"
             >
               <span className="min-w-0 flex-1">
@@ -67,6 +67,7 @@ export function Today() {
         </div>
       </div>
       <aside className="scroll-area w-[320px] shrink-0 space-y-5 border-l border-line bg-surface px-4 py-5">
+        <SetupStrip />
         <Section title={t('Your assistants')}>
           <div className="flex flex-col">
             {(snapshot.data?.assistants ?? [])

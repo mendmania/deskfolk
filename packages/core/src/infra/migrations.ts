@@ -556,6 +556,14 @@ CREATE INDEX colleague_notes_case ON colleague_notes (caseId, createdAt);
 ALTER TABLE chat_spaces ADD COLUMN sure INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    version: 9,
+    name: 'data-freshness',
+    sql: `
+ALTER TABLE documents ADD COLUMN updateDays INTEGER;
+ALTER TABLE documents ADD COLUMN confirmedAt TEXT;
+`,
+  },
 ];
 
 export function currentSchemaVersion(db: Db): number {

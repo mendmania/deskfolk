@@ -13,6 +13,8 @@ import { currencyIn, parseDateCell, taxBasisIn } from '../domain/cells.ts';
 import { FIELDS_FOR, detectCategory, listDateColumn, looksInternal, readColumns, type ColumnSetup, type SourceReading } from '../domain/columns.ts';
 import { buildIndex, type KeyIndex } from '../domain/records.ts';
 import { sha256 } from '../domain/fingerprint.ts';
+import { daysBetween, looksLikeSameList, updateDaysFor } from '../domain/freshness.ts';
+import { localDateString, toLocal } from '../domain/time.ts';
 import { findInstructionLikeText } from '../domain/injection.ts';
 import { parseJson } from '../infra/db.ts';
 import { newId } from '../infra/ids.ts';
@@ -34,6 +36,16 @@ export interface ImportRequest {
   asOf?: string;
   /** Import as a new version of this document instead of a new source. */
   replaceDocumentId?: string;
+  /** If this looks like a later copy of a list in use, hold it back until the employee says whether it is. */
+  askAboutCopies?: boolean;
+}
+
+export interface ImportOutcome {
+  document: DocumentSummary;
+  /** The same content was here already. */
+  unchanged: boolean;
+  /** Set when the file is held back: the list it seems to be a later copy of. */
+  earlier: { id: string; title: string } | null;
 }
 
 export interface ScopedSource {
@@ -55,7 +67,13 @@ type VersionRow = Omit<DocumentVersion, 'warnings' | 'isCurrent' | 'rowCount' | 
   storedName: string | null;
 };
 
-type DocumentRowDb = Omit<DocumentSummary, 'current' | 'versionCount' | 'clientName' | 'columnStatus'> & { clientName: string | null; columnSetup: string | null; columnsFrom: string | null };
+type DocumentRowDb = Omit<DocumentSummary, 'current' | 'versionCount' | 'clientName' | 'columnStatus' | 'ageDays' | 'updateDays' | 'outdated'> & {
+  clientName: string | null;
+  columnSetup: string | null;
+  columnsFrom: string | null;
+  updateDays: number | null;
+  confirmedAt: string | null;
+};
 
 export class DocumentService {
   constructor(
@@ -64,7 +82,7 @@ export class DocumentService {
     private readonly pdf?: PdfExtractor,
   ) {}
 
-  async import(request: ImportRequest): Promise<{ document: DocumentSummary; unchanged: boolean }> {
+  async import(request: ImportRequest): Promise<ImportOutcome> {
     this.ctx.policy.enforce('add-data-source', { actor: 'employee' });
     if (request.scope === 'client' && !request.clientId) throw new RuleError('Choose which client this source belongs to.');
     const filename = (request.title ?? request.filename).replace(/[\\/]/g, '_').slice(0, 200);
@@ -77,10 +95,19 @@ export class DocumentService {
       if (current.sha256 === hash) {
         // The same content, seen again today, is as current as today.
         this.ctx.db.run('UPDATE document_versions SET effectiveDate = ? WHERE id = ?', [effectiveDate, current.id]);
-        this.ctx.db.run('UPDATE documents SET title = ? WHERE id = ?', [filename, request.replaceDocumentId]);
-        return { document: this.get(request.replaceDocumentId), unchanged: true };
+        this.ctx.db.run('UPDATE documents SET title = ?, confirmedAt = ? WHERE id = ?', [filename, this.ctx.now(), request.replaceDocumentId]);
+        this.ctx.emit('documents');
+        return { document: this.get(request.replaceDocumentId), unchanged: true, earlier: null };
       }
     }
+
+    const known = request.replaceDocumentId ? null : this.confirmedBefore(extraction.columns);
+    const category = request.category ?? known?.category ?? detectCategory(extraction.columns, filename);
+    const inUse = request.askAboutCopies ? this.alreadyInUse(request) : [];
+    const same = inUse.find((document) => document.sha256 === hash);
+    // Added a second time, the same file only says that it is still right.
+    if (same) return { document: this.confirmCurrent(same.id), unchanged: true, earlier: null };
+    const earlier = inUse.find((document) => looksLikeSameList(document, { title: filename, category, columns: extraction.columns })) ?? null;
 
     const now = this.ctx.now();
     const versionId = newId('ver');
@@ -94,19 +121,18 @@ export class DocumentService {
         const doc = this.rawDocument(documentId);
         versionNo = (this.ctx.db.get<{ n: number }>('SELECT MAX(versionNo) AS n FROM document_versions WHERE documentId = ?', [documentId])?.n ?? 0) + 1;
         this.ctx.db.run('UPDATE document_versions SET isCurrent = 0 WHERE documentId = ?', [documentId]);
-        this.ctx.db.run('UPDATE documents SET updatedAt = ?, title = ? WHERE id = ?', [now, filename, doc.id]);
+        this.ctx.db.run('UPDATE documents SET updatedAt = ?, title = ?, confirmedAt = NULL WHERE id = ?', [now, filename, doc.id]);
       } else {
-        const known = this.confirmedBefore(extraction.columns);
         this.ctx.db.run(
           'INSERT INTO documents (id, title, category, scope, clientId, caseId, status, createdAt, updatedAt, columnSetup, columnsFrom) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             documentId,
             filename,
-            request.category ?? known?.category ?? detectCategory(extraction.columns, filename),
+            category,
             request.scope,
             request.scope === 'organization' ? null : (request.clientId ?? null),
             request.scope === 'case' ? (request.caseId ?? null) : null,
-            'active',
+            earlier ? 'archived' : 'active',
             now,
             now,
             known && (!request.category || request.category === known.category) ? known.columnSetup : null,
@@ -154,6 +180,7 @@ export class DocumentService {
       }
       if (request.caseId) this.link(request.caseId, documentId);
       const doc = this.rawDocument(documentId);
+      if (earlier) return;
       this.search.index('document', documentId, {
         title: filename,
         body: searchableText(extraction),
@@ -172,7 +199,85 @@ export class DocumentService {
       });
     });
     this.ctx.emit('documents', 'activity');
-    return { document: this.get(documentId), unchanged: false };
+    return { document: this.get(documentId), unchanged: false, earlier: earlier ? { id: earlier.id, title: earlier.title } : null };
+  }
+
+  /** Lists a new file could be a later copy of. A connected system keeps its own list up to date. */
+  private alreadyInUse(request: ImportRequest): { id: string; title: string; category: DocumentCategory; sha256: string; columns: string[] }[] {
+    return this.ctx.db
+      .all<{ id: string; title: string; category: DocumentCategory; sha256: string; columns: string }>(
+        `SELECT d.id, d.title, d.category, v.sha256, v.columns FROM documents d JOIN document_versions v ON v.documentId = d.id AND v.isCurrent = 1
+          WHERE d.status = 'active' AND d.scope = ? AND d.clientId IS ? AND d.scope != 'case'
+            AND NOT EXISTS (SELECT 1 FROM api_sources a WHERE a.documentId = d.id)
+          ORDER BY d.updatedAt DESC, d.rowid DESC`,
+        [request.scope, request.scope === 'organization' ? null : (request.clientId ?? null)],
+      )
+      .map((row) => ({ ...row, columns: parseJson<string[]>(row.columns, []) }));
+  }
+
+  /**
+   * The employee's answer about a file that was held back. "replace" turns it
+   * into the next version of the earlier list, so what its columns mean, how
+   * often it is updated and its history all stay.
+   */
+  settleCopy(documentId: string, earlierId: string, answer: 'replace' | 'both' | 'neither'): DocumentSummary | null {
+    this.ctx.policy.enforce('add-data-source', { actor: 'employee' });
+    const held = this.rawDocument(documentId);
+    const version = this.versionRow(documentId);
+    const used = this.ctx.db.get('SELECT 1 AS found FROM evidence WHERE versionId = ?', [version.id]) !== undefined;
+    if (held.status !== 'archived' || version.versionNo !== 1 || used) throw new RuleError('This file is already in use.');
+
+    if (answer === 'neither') {
+      this.ctx.db.run('DELETE FROM documents WHERE id = ?', [documentId]);
+      if (version.storedName && this.ctx.documentsDir) rmSync(join(this.ctx.documentsDir, version.storedName), { force: true });
+      this.ctx.emit('documents');
+      return null;
+    }
+    const targetId = answer === 'replace' ? earlierId : documentId;
+    this.ctx.db.tx(() => {
+      if (answer === 'replace') {
+        const earlier = this.rawDocument(earlierId);
+        if (earlier.status !== 'active' || earlier.scope !== held.scope || earlier.clientId !== held.clientId) throw new RuleError('The earlier list is no longer in use.');
+        const versionNo = this.versionRow(earlierId).versionNo + 1;
+        this.ctx.db.run('UPDATE document_versions SET isCurrent = 0 WHERE documentId = ?', [earlierId]);
+        this.ctx.db.run('UPDATE document_versions SET documentId = ?, versionNo = ? WHERE id = ?', [earlierId, versionNo, version.id]);
+        this.ctx.db.run('UPDATE documents SET title = ?, updatedAt = ?, confirmedAt = NULL WHERE id = ?', [held.title, this.ctx.now(), earlierId]);
+        this.ctx.db.run('DELETE FROM documents WHERE id = ?', [documentId]);
+        this.ctx.log({ clientId: held.clientId, actor: 'employee', kind: 'document.replaced', summary: this.ctx.tr('Replaced {file} with a new version (v{n})', { file: held.title, n: versionNo }), data: { documentId: earlierId, versionId: version.id, sha256: version.sha256 } });
+      } else {
+        this.ctx.db.run("UPDATE documents SET status = 'active' WHERE id = ?", [documentId]);
+        this.ctx.log({ clientId: held.clientId, actor: 'employee', kind: 'document.imported', summary: this.ctx.tr('Imported {file}', { file: held.title }), data: { documentId, versionId: version.id, sha256: version.sha256 } });
+      }
+      this.search.index('document', targetId, { title: held.title, body: searchableText({ rows: this.rows(version.id), chunks: [] }), clientId: held.clientId, caseId: null });
+    });
+    this.ctx.emit('documents', 'activity');
+    return this.get(targetId);
+  }
+
+  /** The employee looked at a list and it is still right, so it counts as today's. */
+  confirmCurrent(documentId: string): DocumentSummary {
+    const doc = this.rawDocument(documentId);
+    this.ctx.db.run('UPDATE documents SET confirmedAt = ? WHERE id = ?', [this.ctx.now(), documentId]);
+    this.ctx.log({ actor: 'employee', kind: 'document.confirmed', summary: this.ctx.tr('Confirmed that {file} is still right', { file: doc.title }) });
+    this.ctx.emit('documents', 'activity');
+    return this.get(documentId);
+  }
+
+  /** Lists in use that are older than the employee wants them to be, oldest first. */
+  outdated(): DocumentSummary[] {
+    return this.list().filter((document) => document.outdated).sort((a, b) => b.ageDays - a.ageDays);
+  }
+
+  /** The outdated lists that what is known about a case comes from. */
+  outdatedFor(caseId: string): DocumentSummary[] {
+    return this.ctx.db
+      .all<{ id: string }>(
+        `SELECT DISTINCT v.documentId AS id FROM facts f JOIN evidence e ON e.factId = f.id JOIN document_versions v ON v.id = e.versionId
+           JOIN documents d ON d.id = v.documentId WHERE f.caseId = ? AND d.status = 'active'`,
+        [caseId],
+      )
+      .map(({ id }) => this.get(id))
+      .filter((document) => document.outdated);
   }
 
   list(filter: { caseId?: string; clientId?: string; includeArchived?: boolean } = {}): DocumentSummary[] {
@@ -249,15 +354,16 @@ export class DocumentService {
       .slice(0, maxChars);
   }
 
-  update(documentId: string, patch: { category?: DocumentCategory; scope?: DocumentScope; clientId?: string | null }): DocumentSummary {
+  update(documentId: string, patch: { category?: DocumentCategory; scope?: DocumentScope; clientId?: string | null; updateDays?: number }): DocumentSummary {
     const doc = this.rawDocument(documentId);
     const scope = patch.scope ?? doc.scope;
     const clientId = scope === 'organization' ? null : patch.clientId === undefined ? doc.clientId : patch.clientId;
     if (scope === 'client' && !clientId) throw new RuleError('Choose which client this source belongs to.');
-    this.ctx.db.run('UPDATE documents SET category = ?, scope = ?, clientId = ?, updatedAt = ? WHERE id = ?', [
+    this.ctx.db.run('UPDATE documents SET category = ?, scope = ?, clientId = ?, updateDays = ?, updatedAt = ? WHERE id = ?', [
       patch.category ?? doc.category,
       scope,
       clientId,
+      patch.updateDays ?? doc.updateDays,
       this.ctx.now(),
       documentId,
     ]);
@@ -484,8 +590,28 @@ export class DocumentService {
   private toSummary(row: DocumentRowDb): DocumentSummary {
     const versionCount = this.ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM document_versions WHERE documentId = ?', [row.id])?.n ?? 1;
     const version = this.versionRow(row.id);
-    const { columnSetup: _setup, columnsFrom: _from, ...summary } = row;
-    return { ...summary, current: this.toVersion(version), versionCount, columnStatus: this.columnStatus(row, version.id, parseJson<string[]>(version.columns, [])) };
+    const { columnSetup: _setup, columnsFrom: _from, confirmedAt: _confirmed, ...summary } = row;
+    return {
+      ...summary,
+      current: this.toVersion(version),
+      versionCount,
+      columnStatus: this.columnStatus(row, version.id, parseJson<string[]>(version.columns, [])),
+      ...this.freshness(row, version),
+    };
+  }
+
+  private freshness(row: DocumentRowDb, version: VersionRow): Pick<DocumentSummary, 'ageDays' | 'updateDays' | 'outdated'> {
+    const { timeZone } = this.ctx.calendar();
+    const dayOf = (iso: string) => localDateString(toLocal(new Date(iso), timeZone));
+    const today = dayOf(this.ctx.now());
+    const updateDays = updateDaysFor(row.category, row.updateDays);
+    const live = this.ctx.db.get<{ everyMinutes: number; lastOkAt: string | null }>('SELECT everyMinutes, lastOkAt FROM api_sources WHERE documentId = ?', [row.id]);
+    const says = live?.lastOkAt ? dayOf(live.lastOkAt) : (version.effectiveDate ?? dayOf(version.importedAt));
+    const confirmed = row.confirmedAt ? dayOf(row.confirmedAt) : says;
+    const ageDays = daysBetween(confirmed > says ? confirmed : says, today);
+    // Data that updates itself needs the employee only when it has stopped doing so.
+    const limit = live && live.everyMinutes > 0 ? Math.max(1, Math.ceil((2 * live.everyMinutes) / 1440)) : updateDays;
+    return { ageDays, updateDays, outdated: row.status === 'active' && row.scope !== 'case' && limit > 0 && ageDays >= limit };
   }
 
   private toVersion(row: VersionRow): DocumentVersion {
@@ -558,7 +684,7 @@ function effectiveDateOf(extraction: Extraction): string | null {
   return values.map((value) => parseDateCell(value, evidence)).filter((date) => date !== null).sort().at(-1) ?? null;
 }
 
-function searchableText(extraction: Extraction): string {
+function searchableText(extraction: { rows: Pick<DocumentRow, 'cells'>[]; chunks: Extraction['chunks'] }): string {
   const rows = extraction.rows.slice(0, 2000).map((row) => Object.values(row.cells).join(' '));
   return [...rows, ...extraction.chunks.map((chunk) => chunk.text)].join('\n');
 }

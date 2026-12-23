@@ -1,5 +1,5 @@
 import type { Briefing, BriefingItem } from '@deskfolk/core/contracts';
-import { AlarmClock, CircleAlert, ClipboardCheck, Hourglass, ListChecks, Mail, Reply, Scale, Send } from 'lucide-react';
+import { AlarmClock, CircleAlert, ClipboardCheck, FileClock, Hourglass, ListChecks, Mail, Reply, Scale, Send } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { sectionTitle } from '../../lib/briefing-text';
 import { useT } from '../../lib/i18n';
@@ -18,22 +18,23 @@ const ICONS: Record<BriefingItem['kind'], ReactNode> = {
   mail: <Mail className="text-accent" />,
   reply: <Reply className="text-attention" />,
   unfinished: <ListChecks className="text-faint" />,
+  data: <FileClock className="text-attention" />,
 };
 
+/** Opens the place where an item is dealt with. */
+export function openItem(item: BriefingItem): void {
+  const ui = useUi.getState();
+  if (item.caseId) ui.openCase(item.caseId);
+  else if (item.mailId) ui.openMail(item.mailId);
+  else if (item.chatId) ui.openChat(item.chatId);
+  else if (item.documentId) ui.openDocument(item.documentId);
+  else ui.go('calendar');
+}
+
 export function BriefingRow({ item }: { item: BriefingItem }) {
-  const openCase = useUi((state) => state.openCase);
-  const openMail = useUi((state) => state.openMail);
-  const openChat = useUi((state) => state.openChat);
-  const go = useUi((state) => state.go);
-  const open = () => {
-    if (item.caseId) openCase(item.caseId);
-    else if (item.mailId) openMail(item.mailId);
-    else if (item.chatId) openChat(item.chatId);
-    else go('calendar');
-  };
   return (
     <li>
-      <button type="button" onClick={open} className="group flex w-full items-start gap-2.5 border-b border-line px-1 py-2 text-left hover:bg-sunken">
+      <button type="button" onClick={() => openItem(item)} className="group flex w-full items-start gap-2.5 border-b border-line px-1 py-2 text-left hover:bg-sunken">
         <span className="mt-0.5 shrink-0 [&>svg]:size-4" aria-hidden>
           {ICONS[item.kind]}
         </span>
@@ -59,7 +60,7 @@ export function BriefingSections({ briefing, only }: { briefing: Briefing; only?
           </h3>
           <ul>
             {section.items.map((item, index) => (
-              <BriefingRow key={`${item.kind}-${item.caseId ?? item.reminderId ?? item.taskId ?? item.mailId ?? item.chatId ?? index}-${index}`} item={item} />
+              <BriefingRow key={`${item.kind}-${item.caseId ?? item.reminderId ?? item.taskId ?? item.mailId ?? item.chatId ?? item.documentId ?? index}-${index}`} item={item} />
             ))}
           </ul>
         </section>

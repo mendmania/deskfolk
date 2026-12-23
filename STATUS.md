@@ -1,4 +1,4 @@
-# Status — 22 December 2026
+# Status — 23 December 2026
 
 **Stage:** working pilot build. The first business scenario (B2B sales) runs end to end in the real desktop app and is
 covered by automated tests; the second (operations, Albanian) and third (meeting notes) run on the same engine.
@@ -9,6 +9,12 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - SQLite workspace with migrations, FTS search, transactions, crash and sleep recovery; separate demo workspace with a
   simulated clock.
 - Every client case shows its four steps, one next action in plain words, and the reply to check or send first.
+- *Set up Deskfolk*: seven steps read from what really works, with the next one marked, steps waiting for IT named as such, and
+  *I do not need this*. A short version is on the first screen until it is done or hidden.
+- Clients from a CSV or Excel list: columns recognised in English and Albanian, preview before storing, several contacts per company,
+  look-alike names left to the employee, at most 5,000 rows.
+- Update rhythm per list: old lists in the morning list, the Library room and on the replies built from them; *It is still correct*;
+  a newer file replaces the old one after one question, keeping its column meanings and history.
 - Cases, clients, contacts, messages, timeline, activity, search, command palette (⌘/Ctrl+K), capture (⌘/Ctrl+N).
 - Documents: CSV, XLSX (values only, no formulas/macros/links), text, Markdown, text PDF; versions, fingerprints,
   scoping (company / client / case), "see what was read", replacement history.
@@ -44,9 +50,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
 - Queue view with Today briefing; both views share selection, filters and unsaved draft text.
 - Onboarding (9 steps), profile import, administrator profile editor with live preview, four example profiles.
-- Interface in English and Albanian (1045 entries); Albanian dates formatted explicitly.
+- Interface in English and Albanian (1156 entries); Albanian dates formatted explicitly.
 - Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
-  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 792 phrases, Albanian
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 803 phrases, Albanian
   complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
 - Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
   as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
@@ -70,8 +76,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **427 passed**, 6 skipped (opt-in live gateway and live Claude) across 24 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **19 passed**: the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **440 passed**, 6 skipped (opt-in live gateway and live Claude) across 25 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **22 passed**: a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -114,6 +120,9 @@ OpenClaw gateway and model resources are not included and have not been measured
 - **Google Chat with a real account**: not performed, like Gmail. No real chat has been listed or read.
 
 ## Known issues and limitations
+- Client lists: an existing client's name and language are never changed by an import, only new contacts are added.
+- A "newer copy" is recognised by the same columns, or the same name and kind. A renamed file with changed columns is added as a
+  second list.
 - Client inbox: checks only while Deskfolk runs and automations are not paused; attachments are named, not opened; Gmail only
   (no Outlook).
 - Google Chat: up to 20 chosen chats; checked only while Deskfolk runs and automations are not paused; it cannot see that a copied

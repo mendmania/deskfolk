@@ -1,4 +1,6 @@
+import type { ClientListRow, ClientPlan } from '../contracts/client-list.ts';
 import type { Client, Contact, Language } from '../contracts/domain.ts';
+import { planClients } from '../domain/client-list.ts';
 import { matchClientName, samePerson } from '../domain/matching.ts';
 import { newId } from '../infra/ids.ts';
 import { NotFoundError, RuleError, type OfficeContext } from './context.ts';
@@ -51,19 +53,60 @@ export class ClientService {
     const name = input.name.trim();
     if (!name) throw new RuleError('A client needs a name.');
     if (matchClientName(this.list(), name).exact) throw new RuleError('A client named "{name}" already exists.', { name });
-    const now = this.ctx.now();
-    const id = newId('cli');
-    this.ctx.db.tx(() => {
-      this.ctx.db.run(
-        'INSERT INTO clients (id, name, preferredLanguage, communicationNotes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
-        [id, name, input.preferredLanguage ?? null, input.communicationNotes ?? '', now, now],
-      );
-      if (input.contact?.name.trim()) this.addContact(id, { ...input.contact, isPrimary: true });
-      this.reindex(id);
-      this.ctx.log({ clientId: id, actor: 'employee', kind: 'client.created', summary: this.ctx.tr('Added client {name}', { name }) });
+    const id = this.ctx.db.tx(() => {
+      const created = this.insert({ ...input, name });
+      this.ctx.log({ clientId: created, actor: 'employee', kind: 'client.created', summary: this.ctx.tr('Added client {name}', { name }) });
+      return created;
     });
     this.ctx.emit('clients');
     return this.get(id);
+  }
+
+  private insert(input: NewClient): string {
+    const now = this.ctx.now();
+    const id = newId('cli');
+    this.ctx.db.run(
+      'INSERT INTO clients (id, name, preferredLanguage, communicationNotes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, input.name, input.preferredLanguage ?? null, input.communicationNotes ?? '', now, now],
+    );
+    if (input.contact?.name.trim()) this.addContact(id, { ...input.contact, isPrimary: true });
+    this.reindex(id);
+    return id;
+  }
+
+  /** What a spreadsheet of clients would add. Changes nothing. */
+  planImport(rows: ClientListRow[]): ClientPlan {
+    const emails = new Map<string, string[]>();
+    for (const { clientId, email } of this.ctx.db.all<{ clientId: string; email: string }>('SELECT clientId, email FROM contacts WHERE email IS NOT NULL')) {
+      emails.set(clientId, [...(emails.get(clientId) ?? []), email]);
+    }
+    return planClients(rows, this.list().map(({ id, name }) => ({ id, name, emails: emails.get(id) ?? [] })));
+  }
+
+  /** Adds the clients of a spreadsheet the employee has checked. All of them, or none if something goes wrong. */
+  importList(request: { filename: string; rows: ClientListRow[]; alsoAdd: string[] }): { added: number; contacts: number } {
+    this.ctx.policy.enforce('add-data-source', { actor: 'employee' });
+    const plan = this.planImport(request.rows);
+    const fresh = [...plan.fresh, ...plan.similar.filter((client) => request.alsoAdd.includes(client.name))];
+    let contacts = 0;
+    this.ctx.db.tx(() => {
+      for (const client of fresh) {
+        const [first, ...others] = client.contacts;
+        const id = this.insert({ name: client.name, preferredLanguage: client.language, contact: first });
+        for (const contact of others) this.addContact(id, contact);
+      }
+      for (const client of plan.known) {
+        for (const contact of client.contacts) {
+          this.addContact(client.clientId as string, { ...contact, isPrimary: this.contacts(client.clientId as string).length === 0 });
+          contacts += 1;
+        }
+      }
+      if (fresh.length > 0 || contacts > 0) {
+        this.ctx.log({ actor: 'employee', kind: 'client.imported', summary: this.ctx.tr('Added {n} client(s) from {file}', { n: fresh.length, file: request.filename }) });
+      }
+    });
+    this.ctx.emit('clients', 'activity');
+    return { added: fresh.length, contacts };
   }
 
   update(id: string, patch: { name?: string; preferredLanguage?: Language | null; communicationNotes?: string }): Client {

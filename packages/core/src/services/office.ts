@@ -10,14 +10,16 @@ import {
   type ClientListItem,
   type CommandResult,
 } from '../contracts/api.ts';
+import { MAX_CLIENT_ROWS, type ClientListFile } from '../contracts/client-list.ts';
 import type { CaseDetail } from '../contracts/domain.ts';
+import { guessClientColumns } from '../domain/client-list.ts';
 import { DEFAULT_PROFILE, employeeProfileSchema, parseProfileJson, type EmployeeProfile } from '../contracts/profile.ts';
 import { ROLE_TEMPLATES } from '../contracts/roles.ts';
 import { DEFAULT_SETTINGS, appSettingsSchema, type AppSettings } from '../contracts/settings.ts';
 import type { Topic } from '../contracts/topics.ts';
 import { PolicyDeniedError, PolicyEngine } from '../domain/policy.ts';
 import { DEFAULT_CALENDAR, fromLocal, parseLocalString, type WorkCalendar } from '../domain/time.ts';
-import type { PdfExtractor } from '../documents/extract.ts';
+import { extractDocument, type PdfExtractor } from '../documents/extract.ts';
 import { extractPdf } from '../documents/pdf.ts';
 import { DEMO_CLOCK_START, ManualClock, systemClock, type Clock } from '../infra/clock.ts';
 import { Db, parseJson } from '../infra/db.ts';
@@ -38,7 +40,7 @@ import { BriefingService } from './briefing.ts';
 import { CaseService } from './cases.ts';
 import { ClientService } from './clients.ts';
 import { NotFoundError, RuleError, type LogEntry, type NotificationRequest, type OfficeContext } from './context.ts';
-import { DocumentService } from './documents.ts';
+import { DocumentService, type ImportOutcome, type ImportRequest } from './documents.ts';
 import { DraftService } from './drafts.ts';
 import { FactStore } from './facts.ts';
 import { ChatService } from './chats.ts';
@@ -54,6 +56,7 @@ import { ReminderService } from './reminders.ts';
 import { ResearchService } from './research.ts';
 import { RunQueue } from './runs.ts';
 import { SearchService } from './search.ts';
+import { SetupService } from './setup.ts';
 import { TaskService } from './tasks.ts';
 import { WorkflowService } from './workflows.ts';
 
@@ -135,6 +138,7 @@ export class Office {
   readonly notes: ColleagueNotes;
   readonly chats: ChatService;
   readonly apiSources: ApiSourceService;
+  readonly setup: SetupService;
 
   private profileCache!: EmployeeProfile;
   private settingsCache!: AppSettings;
@@ -244,12 +248,14 @@ export class Office {
       memory: this.memory,
       inbox: this.inbox,
       chats: this.chats,
+      documents: this.documents,
     });
+    this.setup = new SetupService(ctx, { documents: this.documents, inbox: this.inbox, chats: this.chats });
     this.automations = new AutomationService(ctx, {
       briefing: this.briefing,
       cases: this.cases,
       drafts: this.drafts,
-      tasks: this.tasks,
+      documents: this.documents,
       workflows: this.workflows,
     });
     this.intake = new IntakeService(ctx, {
@@ -468,6 +474,7 @@ export class Office {
     const client = summary.clientId ? this.clients.get(summary.clientId) : null;
     return {
       summary,
+      outdatedSources: this.documents.outdatedFor(id).map((document) => ({ id: document.id, title: document.title, ageDays: document.ageDays })),
       client,
       contacts: client ? this.clients.contacts(client.id) : [],
       messages: this.cases.messages(id),
@@ -534,13 +541,19 @@ export class Office {
         return this.state();
       },
       'policy.describe': () => this.policy.describe().map((row) => ({ ...row, reason: this.tr(row.reason) })),
-      'runtime.status': () => this.runtime().checkHealth(),
+      'runtime.status': async () => {
+        const runtime = this.runtime();
+        const status = await runtime.checkHealth();
+        this.setup.remember(runtime, status.ready);
+        return status;
+      },
+      'setup.status': () => this.setup.state(),
       'usage.summary': () => this.assistants.usage(),
 
       'briefing.daily': () => this.briefing.daily(),
       'office.snapshot': () => ({
         assistants: this.assistants.views(),
-        rooms: this.assistants.roomSignals(),
+        rooms: this.assistants.roomSignals(this.documents.outdated().length),
         activeRuns: this.runs.list({ active: true, limit: 20 }),
       }),
 
@@ -679,13 +692,22 @@ export class Office {
         return done;
       },
       'clients.briefing': ({ id }) => this.briefing.clientBriefing(id),
+      'clients.planImport': ({ rows }) => this.clients.planImport(rows),
+      'clients.import': (request) => this.clients.importList(request),
 
       'documents.list': (filter) => this.documents.list(filter),
       'documents.get': ({ id }) => ({ document: this.documents.get(id), versions: this.documents.versions(id) }),
       'documents.content': ({ versionId, offset, limit }) => this.documents.content(versionId, { offset, limit }),
       'documents.update': ({ id, patch }) => {
         const document = this.documents.update(id, patch);
-        this.workflows.sourcesChanged(this.tr('A source was reclassified.'));
+        // How often a list is updated says nothing about what it means.
+        if (patch.category || patch.scope || patch.clientId !== undefined) this.workflows.sourcesChanged(this.tr('A source was reclassified.'));
+        return document;
+      },
+      'documents.confirmCurrent': ({ id }) => this.documents.confirmCurrent(id),
+      'documents.settleCopy': ({ id, earlierId, answer }) => {
+        const document = this.documents.settleCopy(id, earlierId, answer);
+        if (document) this.workflows.sourcesChanged(answer === 'replace' ? this.tr('A source was replaced with a new version.') : this.tr('A new source was added.'));
         return document;
       },
       'documents.columns': ({ id }) => this.documents.columns(id),
@@ -792,10 +814,21 @@ export class Office {
   }
 
   /** Imports a source and brings every affected case up to date. Used by commands and by the desktop host. */
-  async importDocument(request: Parameters<DocumentService['import']>[0]) {
-    const { document, unchanged } = await this.documents.import(request);
-    if (!unchanged) this.workflows.sourcesChanged(request.replaceDocumentId ? this.tr('A source was replaced with a new version.') : this.tr('A new source was added.'));
-    return document;
+  async importDocument(request: ImportRequest) {
+    return (await this.addSource(request)).document;
+  }
+
+  async addSource(request: ImportRequest): Promise<ImportOutcome> {
+    const outcome = await this.documents.import(request);
+    if (!outcome.unchanged && !outcome.earlier) this.workflows.sourcesChanged(request.replaceDocumentId ? this.tr('A source was replaced with a new version.') : this.tr('A new source was added.'));
+    return outcome;
+  }
+
+  /** Reads a spreadsheet of clients for the employee to check. Nothing of it is stored. */
+  async readClientList(filename: string, bytes: Uint8Array): Promise<ClientListFile> {
+    const { columns, rows } = await extractDocument(filename, bytes);
+    if (columns.length === 0 || rows.length === 0) throw new RuleError('This file has no table with clients in it. Choose a CSV or Excel file with one client in each row.');
+    return { filename, columns, rows: rows.slice(0, MAX_CLIENT_ROWS).map((row) => row.cells), total: rows.length, guess: guessClientColumns(columns) };
   }
 
   private restoreWaitingAfterSnooze(caseId: string | null): void {
