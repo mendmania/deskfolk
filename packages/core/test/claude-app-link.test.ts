@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -174,6 +174,18 @@ describe('the private line', () => {
     expect(await send(address, `${JSON.stringify({ secret, request: { method: 'hello' } })}\n`)).toContain('Connected');
     link.close();
     if (process.platform !== 'win32') expect(existsSync(dirname(address))).toBe(false);
+  });
+
+  it('takes away the socket of a Deskfolk that was ended from outside, and nothing else', async () => {
+    const dir = join(tempDir(), 'claude-app');
+    mkdirSync(dir);
+    for (const name of ['d-0123456789ab.sock', 'Deskfolk.mcpb']) writeFileSync(join(dir, name), '');
+    const link = new ClaudeAppLink(dir, () => Promise.resolve({ ok: true, text: '' }));
+    await link.open();
+    open.push(link);
+    expect(existsSync(join(dir, 'd-0123456789ab.sock'))).toBe(false);
+    expect(existsSync(join(dir, 'Deskfolk.mcpb'))).toBe(true);
+    expect(existsSync((JSON.parse(readFileSync(link.file, 'utf8')) as LinkFile).address)).toBe(process.platform !== 'win32');
   });
 
   it('replaces a file left behind by a crash', async () => {

@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,6 +59,7 @@ export class ClaudeAppLink {
     const secret = randomBytes(32).toString('hex');
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     chmodSync(this.dir, 0o700);
+    this.removeLeftovers();
     const address = this.newAddress();
     const server = createServer((socket) => this.serve(socket, secret));
     this.server = server;
@@ -90,6 +91,13 @@ export class ClaudeAppLink {
     for (const socket of this.sockets) socket.destroy();
     if (this.temporary) rmSync(this.temporary, { recursive: true, force: true });
     this.temporary = null;
+  }
+
+  /** When Deskfolk was ended from outside or crashed, nobody took its socket away. */
+  private removeLeftovers(): void {
+    for (const name of readdirSync(this.dir)) {
+      if (/^d-[0-9a-f]{12}\.sock$/.test(name)) rmSync(join(this.dir, name), { force: true });
+    }
   }
 
   private newAddress(): string {
