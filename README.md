@@ -52,7 +52,8 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
   clients may see. Deskfolk finds the row a message mentions, uses only those columns, and never uses one client's row in a
   reply to another. Your own quick questions (`Ku është kërkesa nr. 2042?`) are answered from your files without AI.
 - **A guided start.** One list shows what is connected and what is left, read from what really works. Clients come in at once from
-  a spreadsheet, checked before anything is stored.
+  a spreadsheet, checked before anything is stored. *Try an example* prepares a reply to a made-up client in your own office, kept
+  apart from real work and removed with one click.
 - **Data that stays current.** Each list has an update rhythm. Old ones appear in the morning list and on replies built from them,
   and a newer file replaces the old one after one question.
 - **Live data from company systems.** IT connects a list from an internal API with a read-only key. Deskfolk keeps it current,

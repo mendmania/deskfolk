@@ -52,6 +52,7 @@ export class MailboxService {
     const mailbox = this.provider();
     const settings = this.ctx.settings().mailbox;
     if (!mailbox || settings.provider === 'none' || !settings.account) throw new RuleError('Connect your Google account in Settings → Email first.');
+    if (this.s.cases.context(caseId).example) throw new RuleError('This is an example with a made-up client, so nothing goes into your Gmail.');
     const approval = this.s.approvals.validApproved(caseId);
     if (!approval) throw new RuleError('Only the exact approved version can be placed in your mailbox. Review and approve the current draft first.');
     const recipient = this.recipient(caseId);

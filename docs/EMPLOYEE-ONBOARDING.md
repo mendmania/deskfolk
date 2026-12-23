@@ -69,7 +69,10 @@ Gateway instead: *Settings → AI connection → Connection settings*: address `
 location, paste the token, **Store token**, **Check again**. Every line verified by the app should be green.
 
 ## 8. Guided example
-In *Settings → For administrators* switch to the demo office and run the sales sample together (README, "Try the sales
+Start in the employee's own office: *Try an example* on the first screen. It opens a made-up request and prepares the reply with the AI
+connected in step 7, so it also shows whether that connection really works. Go through it together up to *I sent it*, then *Remove the example*.
+
+To see more, in *Settings → For administrators* switch to the demo office and run the sales sample together (README, "Try the sales
 scenario"). It shows evidence links, a conflict decision, approval, copy, "I sent it", a follow-up and a recorded reply,
 on fictional data. Switch back afterwards; demo and real data are separate.
 
@@ -81,6 +84,7 @@ page with ten steps in English, using a pretend Google Chat.
 - [ ] Profile imported; name, language, signature, accent correct.
 - [ ] Gateway: status `--deep --require-rpc` OK; security audit reviewed; diagnostic in the app green where verified.
 - [ ] Model and processing location declared in the app match what IT configured.
+- [ ] *Try an example* gave a reply with the employee's own AI connection, and the example is removed again.
 - [ ] At least one real source added and its rows visible (*Library → See what was read*).
 - [ ] *Set up Deskfolk* shows no step the employee still has to do; steps they do not need are marked as such.
 - [ ] Clients added from a list, with e-mail addresses.

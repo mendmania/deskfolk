@@ -1,4 +1,4 @@
-import type { EmployeeProfile } from '@deskfolk/core/contracts';
+import { employeeFirstName, type EmployeeProfile } from '@deskfolk/core/contracts';
 import { ArrowLeft, ArrowRight, FileUp, FilePlus2, FlaskConical, Play } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { call, messageOf } from '../lib/api';
@@ -11,6 +11,7 @@ import { Notice } from '../ui/feedback';
 import { PermissionsOverview } from './shared/Permissions';
 import { ProfileForm } from './shared/ProfileForm';
 import { OwnClaudeApp } from './shared/ClaudeApp';
+import { useExample } from './shared/Example';
 import { RuntimeStatusPanel } from './shared/RuntimePanel';
 import { useAddFiles } from './shared/useAddFiles';
 
@@ -40,6 +41,7 @@ export function Onboarding() {
   const demo = app?.mode === 'demo';
   const samples = useQuery('demo.profiles', {}, [], { enabled: Boolean(demo) });
   const documents = useQuery('documents.list', {}, ['documents']);
+  const example = useExample();
   useEffect(() => {
     setDraft(app?.profile ?? null);
   }, [app?.profile]);
@@ -75,16 +77,16 @@ export function Onboarding() {
       toast('ok', translate(result.profile.preferences.uiLanguage, 'Profile applied'));
     } else setProblems(result.issues.map((issue) => `${issue.path}: ${issue.message}`));
   };
-  const finish = async (openSample: boolean) => {
+  const finish = async (then?: () => void) => {
     const state = await run('app.completeOnboarding', {});
     if (!state) return;
     useUi.getState().setApp(state);
     useUi.getState().setView(state.profile.preferences.defaultView);
-    if (openSample) useUi.getState().openCapture();
+    then?.();
   };
 
   const accent = app.profile.brand.accent;
-  const unset = app.profile.employee.displayName === 'New colleague';
+  const name = employeeFirstName(app.profile);
   const sampleLabel = (json: string, fallback: string) => {
     try {
       const parsed = JSON.parse(json) as { employee?: { displayName?: string } };
@@ -98,7 +100,7 @@ export function Onboarding() {
     case 'welcome':
       body = (
         <Frame
-          title={unset ? t('Welcome to Deskfolk.') : t('Welcome, {name}.', { name: app.profile.employee.displayName.split(' ')[0] ?? '' })}
+          title={name ? t('Welcome, {name}.', { name }) : t('Welcome to Deskfolk.')}
           lead={t('This is your office at {company}. A small team of assistants prepares your work here; you review it and decide. Nothing is ever sent for you.', { company: app.profile.brand.company })}
         >
           <div className="flex items-center gap-4 rounded-lg border border-line-strong bg-surface p-4">
@@ -259,10 +261,15 @@ export function Onboarding() {
       body = (
         <Frame title={t('Ready')} lead={t('Start with one real request: paste a client message, and watch your assistants find the facts and prepare a reply for you to review.')}>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" icon={<Play />} busy={busy === 'app.completeOnboarding'} onClick={() => finish(true)}>
+            <Button variant="primary" icon={<Play />} busy={busy === 'app.completeOnboarding'} onClick={() => finish(() => useUi.getState().openCapture())}>
               {demo ? t('Try the sample request') : t('Start my first case')}
             </Button>
-            <Button onClick={() => finish(false)}>{t('Go to my office')}</Button>
+            {example ? (
+              <Button icon={<FlaskConical />} onClick={() => finish(() => void example.open())}>
+                {example.label}
+              </Button>
+            ) : null}
+            <Button onClick={() => finish()}>{t('Go to my office')}</Button>
           </div>
         </Frame>
       );

@@ -22,6 +22,14 @@ export class SearchService {
     this.ctx.db.run('DELETE FROM search_index WHERE kind = ? AND refId = ?', [kind, refId]);
   }
 
+  removeCase(caseId: string): void {
+    this.ctx.db.run('DELETE FROM search_index WHERE caseId = ?', [caseId]);
+  }
+
+  removeClient(clientId: string): void {
+    this.ctx.db.run('DELETE FROM search_index WHERE clientId = ?', [clientId]);
+  }
+
   /**
    * Full-text search. When `clientScope` is given, results owned by any other
    * client are filtered out in SQL, before ranking — not after.

@@ -11,6 +11,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Every client case shows its four steps, one next action in plain words, and the reply to check or send first.
 - *Set up Deskfolk*: seven steps read from what really works, with the next one marked, steps waiting for IT named as such, and
   *I do not need this*. A short version is on the first screen until it is done or hidden.
+- *Try an example* in the employee's own office: a made-up request with its own lists, answered through the employee's own AI connection, never mixed
+  with real data, and removed completely with one click. English and Albanian.
 - Clients from a CSV or Excel list: columns recognised in English and Albanian, preview before storing, several contacts per company,
   look-alike names left to the employee, at most 5,000 rows.
 - Update rhythm per list: old lists in the morning list, the Library room and on the replies built from them; *It is still correct*;
@@ -53,9 +55,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
 - Queue view with Today briefing; both views share selection, filters and unsaved draft text.
 - Onboarding (9 steps), profile import, administrator profile editor with live preview, four example profiles.
-- Interface in English and Albanian (1156 entries); Albanian dates formatted explicitly.
+- Interface in English and Albanian (1226 entries); Albanian dates formatted explicitly.
 - Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
-  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 803 phrases, Albanian
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 828 phrases, Albanian
   complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
 - Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
   as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
@@ -79,8 +81,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **500 passed**, 14 skipped (opt-in live gateway and live Claude) across 29 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **26 passed**: a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **514 passed**, 14 skipped (opt-in live gateway and live Claude) across 30 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **28 passed**: the made-up example in an employee's own office, from its button to its removal; the same in Albanian from the welcome screens and across a restart, both with a simulated Claude; a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -106,7 +108,8 @@ OpenClaw gateway and model resources are not included and have not been measured
   the end of `docs/API-SOURCES.md`.
 - **Real Claude models**: only small trials through the add-on (Sonnet via Claude Code, 23 December 2026, fictional data). Three waiting replies in
   about 18 seconds, and seven messages pasted into a chat in 4 to 15 seconds each: correct amounts, no invented date, two in Albanian, no hidden
-  instruction followed. That is not a measurement of quality. The API key connection has never called
+  instruction followed. The built-in example in three new offices, through add-on 0.1.0, in about 8 seconds each: right as well. That is not a
+  measurement of quality. The API key connection has never called
   a real model; its requests, errors, model choice, budget and cost are tested against a local fake.
 - **The Claude desktop app itself**: the first add-on (0.1.0) was installed in the real app on one Mac and connected (23 December 2026). Not confirmed
   there yet: a whole reply, a pasted message, the update to 0.2.0, the *Open Claude* link, and Windows.
@@ -162,7 +165,7 @@ OpenClaw gateway and model resources are not included and have not been measured
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
-Prepare the sample case through the connected Claude desktop app (`docs/CLAUDE-APP-SETUP.md`). Then:
+Use *Try an example* through the connected Claude desktop app (`docs/CLAUDE-APP-SETUP.md`, step 5). Then:
 Connect the internal dashboard once its address, key and an example response are available, and run the first check in
 `docs/API-SOURCES.md`. Meanwhile, try real (anonymised) exports in the Library and run the real Claude check
 (`docs/CLAUDE-SETUP.md`). See `docs/ROADMAP.md`.

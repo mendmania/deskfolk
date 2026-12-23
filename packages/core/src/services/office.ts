@@ -59,6 +59,7 @@ import { GoogleChat } from '../integrations/google-chat.ts';
 import { ReminderService } from './reminders.ts';
 import { ResearchService } from './research.ts';
 import { RunQueue } from './runs.ts';
+import { ExampleService } from './example.ts';
 import { SearchService } from './search.ts';
 import { SetupService } from './setup.ts';
 import { TaskService } from './tasks.ts';
@@ -144,6 +145,7 @@ export class Office {
   readonly chats: ChatService;
   readonly apiSources: ApiSourceService;
   readonly setup: SetupService;
+  readonly example: ExampleService;
   /** What the add-on in the employee's Claude app talks to. */
   readonly claudeApp: ClaudeAppDesk;
 
@@ -259,7 +261,12 @@ export class Office {
       chats: this.chats,
       documents: this.documents,
     });
-    this.setup = new SetupService(ctx, { documents: this.documents, inbox: this.inbox, chats: this.chats });
+    this.setup = new SetupService(ctx, { cases: this.cases, documents: this.documents, inbox: this.inbox, chats: this.chats });
+    this.example = new ExampleService(
+      ctx,
+      { cases: this.cases, clients: this.clients, documents: this.documents, memory: this.memory, runs: this.runs, workflows: this.workflows },
+      options.fixturesDir ?? null,
+    );
     this.automations = new AutomationService(ctx, {
       briefing: this.briefing,
       cases: this.cases,
@@ -502,7 +509,8 @@ export class Office {
     const client = summary.clientId ? this.clients.get(summary.clientId) : null;
     return {
       summary,
-      outdatedSources: this.documents.outdatedFor(id).map((document) => ({ id: document.id, title: document.title, ageDays: document.ageDays })),
+      // Nobody has a newer copy of a made-up list.
+      outdatedSources: (context.example ? [] : this.documents.outdatedFor(id)).map((document) => ({ id: document.id, title: document.title, ageDays: document.ageDays })),
       client,
       clientQuestion: this.caseClients.question(id),
       contacts: client ? this.clients.contacts(client.id) : [],
@@ -527,6 +535,7 @@ export class Office {
       colleagueNotes: this.notes.list(id),
       repliesInConversation: this.replyStaysInConversation(id),
       unreadReply: context.unreadReply?.length ? { count: context.unreadReply.length, unsentDraft: this.workflows.hasUnsentDraft(id) } : null,
+      example: context.example !== undefined,
       canCopy: this.ctx.db.get("SELECT 1 FROM approvals WHERE caseId = ? AND status = 'approved'", [id]) !== undefined && this.approvals.validApproved(id) !== null,
     };
   }
@@ -578,6 +587,11 @@ export class Office {
         return status;
       },
       'setup.status': () => this.setup.state(),
+      'example.start': () => this.example.start(),
+      'example.remove': async () => {
+        await this.example.remove();
+        return done;
+      },
       'usage.summary': () => this.assistants.usage(),
 
       'briefing.daily': () => this.briefing.daily(),

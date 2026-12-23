@@ -18,7 +18,7 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
   const mailbox = useUi((state) => state.app?.settings.mailbox);
   const caseId = detail.summary.id;
   const draft = detail.mailboxDraft;
-  const connected = mailbox?.provider === 'gmail' && Boolean(mailbox.account);
+  const connected = !detail.example && mailbox?.provider === 'gmail' && Boolean(mailbox.account);
   const readsInbox = connected && Boolean(mailbox?.readInbox && mailbox.canRead);
   const inGmail = draft?.status === 'in-mailbox' && draft.matchesApproval;
   const olderInGmail = draft?.status === 'in-mailbox' && !draft.matchesApproval;
@@ -28,8 +28,9 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
     if (draft?.status === 'in-mailbox') void call('mailbox.check', { caseId }).catch(() => undefined);
   }, [caseId, draft?.status]);
 
+  // Nobody receives the example, so there is nothing to copy it into: saying it was sent is the next step.
   const sentButton = (
-    <Button icon={<MailCheck />} busy={busy === 'cases.confirmSent'} onClick={() => run('cases.confirmSent', { id: caseId, scheduleFollowUp: followUp }, t('Marked as sent'))}>
+    <Button variant={detail.example ? 'primary' : 'secondary'} icon={<MailCheck />} busy={busy === 'cases.confirmSent'} onClick={() => run('cases.confirmSent', { id: caseId, scheduleFollowUp: followUp }, t('Marked as sent'))}>
       {t('I sent it')}
     </Button>
   );
@@ -141,7 +142,7 @@ export function ApprovedActions({ detail, followUp, onFollowUpChange, followUpDa
 
   return (
     <>
-      {copyButton('primary')}
+      {copyButton(detail.example ? 'secondary' : 'primary')}
       {sentButton}
       {followUpToggle}
     </>

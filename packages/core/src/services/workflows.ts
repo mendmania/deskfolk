@@ -1,6 +1,7 @@
 import type { CaseSummary, DraftVersion, Language, Message, Reminder } from '../contracts/domain.ts';
 import { followUpAfter, fromLocal, localString, parseTime, resolveRelativeDate } from '../domain/time.ts';
 import type { ModelLevel } from '../contracts/models.ts';
+import { employeeFirstName } from '../contracts/profile.ts';
 import { byProduct, productKey, splitFactKey, type QuoteItem } from '../contracts/quote.ts';
 import { canMoveCase } from '../domain/case-state.ts';
 import { lookalikes, normalizeKey } from '../domain/matching.ts';
@@ -822,7 +823,7 @@ export class WorkflowService {
 
   /** Company systems are asked for current data first, so a reply does not rest on this morning's stock. */
   private async currentData(tools: RunTools, caseId: string): Promise<void> {
-    if (!this.s.hasLiveSources()) return;
+    if (!this.s.hasLiveSources() || this.s.cases.context(caseId).example) return;
     tools.step('research', this.ctx.tr('Getting current data from your company\u2019s systems'));
     await this.s.refreshLiveSources(caseId);
     tools.guard();
@@ -1008,7 +1009,7 @@ export class WorkflowService {
       tone: profile.preferences.tone,
       intent,
       recipientFirstName: context.recipientFirstName ?? null,
-      senderFirstName: profile.employee.displayName.trim().split(/\s+/)[0] ?? profile.employee.displayName,
+      senderFirstName: employeeFirstName(profile),
       signature: profile.employee.signature,
       subjectHint: intent === 'follow-up-nudge' || intent === 'update' ? (request?.subject ?? summary.title) : null,
       facts: briefFacts,

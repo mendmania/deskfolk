@@ -125,3 +125,8 @@ export const DEFAULT_PROFILE: EmployeeProfile = {
     defaultView: 'office',
   },
 };
+
+/** What to call the employee, and what goes under their replies. Null until they have filled in a name. */
+export function employeeFirstName({ employee }: EmployeeProfile): string | null {
+  return employee.displayName === DEFAULT_PROFILE.employee.displayName ? null : (employee.displayName.trim().split(/\s+/)[0] ?? null);
+}

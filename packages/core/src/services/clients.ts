@@ -174,6 +174,15 @@ export class ClientService {
     return owners.size === 1 ? this.get([...owners][0] as string) : null;
   }
 
+  /** Deletes a client and what is remembered about them. Stays when a case, a file, a reminder or a chat still belongs to them. */
+  eraseUnused(id: string): void {
+    const used = ['cases', 'documents', 'reminders', 'chat_spaces'].some((table) => this.ctx.db.get(`SELECT 1 AS found FROM ${table} WHERE clientId = ? LIMIT 1`, [id]));
+    if (used) return;
+    this.search.removeClient(id);
+    this.ctx.db.run('DELETE FROM events WHERE clientId = ? AND caseId IS NULL', [id]);
+    this.ctx.db.run('DELETE FROM clients WHERE id = ?', [id]);
+  }
+
   private reindex(clientId: string): void {
     const client = this.get(clientId);
     const contacts = this.contacts(clientId).map((c) => `${c.name} ${c.email ?? ''} ${c.role ?? ''}`).join('\n');

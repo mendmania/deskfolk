@@ -84,7 +84,8 @@ export interface ReplyBrief {
   /** Where the reply will be sent. A chat message has no subject and no signature. */
   channel: 'email' | 'chat';
   recipientFirstName: string | null;
-  senderFirstName: string;
+  /** Null while the employee has not filled in a name: the reply then ends without one. */
+  senderFirstName: string | null;
   signature: string;
   subjectHint: string | null;
   facts: BriefFact[];

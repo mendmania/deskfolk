@@ -1,14 +1,16 @@
 import type { DocumentCategory } from '../contracts/domain.ts';
 import { SETUP_STEPS, type SetupState, type SetupStep, type SetupStepId } from '../contracts/setup.ts';
 import { ROLE_TEMPLATES } from '../contracts/roles.ts';
-import { DEFAULT_PROFILE } from '../contracts/profile.ts';
+import { employeeFirstName } from '../contracts/profile.ts';
 import type { AgentRuntime } from '../runtime/types.ts';
+import type { CaseService } from './cases.ts';
 import type { ChatService } from './chats.ts';
 import type { OfficeContext } from './context.ts';
 import type { DocumentService } from './documents.ts';
 import type { InboxService } from './inbox.ts';
 
 interface Services {
+  cases: CaseService;
   documents: DocumentService;
   inbox: InboxService;
   chats: ChatService;
@@ -41,19 +43,22 @@ export class SetupService {
 
   async state(): Promise<SetupState> {
     const { skipped, hidden } = this.ctx.settings().setup;
+    // Trying the made-up example is not a step towards one's own office.
+    const example = this.s.cases.example();
     const clients = this.ctx.db.get<{ total: number; reachable: number }>(
-      'SELECT COUNT(*) AS total, SUM(EXISTS (SELECT 1 FROM contacts WHERE clientId = clients.id AND email IS NOT NULL)) AS reachable FROM clients',
+      'SELECT COUNT(*) AS total, SUM(EXISTS (SELECT 1 FROM contacts WHERE clientId = clients.id AND email IS NOT NULL)) AS reachable FROM clients WHERE id IS NOT ?',
+      [example?.clientId ?? null],
     );
     const lists = this.lists();
     const chats = this.s.chats.view();
     const states: Record<SetupStepId, SetupStep['state']> = {
-      profile: this.ctx.profile().employee.displayName === DEFAULT_PROFILE.employee.displayName ? 'todo' : 'done',
+      profile: employeeFirstName(this.ctx.profile()) ? 'done' : 'todo',
       ai: (await this.aiReady()) ? 'done' : 'todo',
       clients: (clients?.total ?? 0) > 0 ? 'done' : 'todo',
       data: lists.unclear > 0 ? 'problem' : lists.missing.length > 0 || lists.count === 0 ? 'todo' : 'done',
       gmail: this.google(this.ctx.settings().mailbox.readInbox, this.ctx.settings().mailbox.canRead, this.s.inbox.view().error),
       chat: this.google(this.ctx.settings().mailbox.readChat, this.ctx.settings().mailbox.canReadChat, chats.error),
-      'first-reply': this.ctx.db.get("SELECT 1 FROM approvals WHERE status = 'approved' LIMIT 1") ? 'done' : 'todo',
+      'first-reply': this.ctx.db.get("SELECT 1 FROM approvals WHERE status = 'approved' AND caseId IS NOT ? LIMIT 1", [example?.caseId ?? null]) ? 'done' : 'todo',
     };
     const chooseChats = states.chat === 'done' && chats.chosen.length === 0;
     if (chooseChats) states.chat = 'todo';
@@ -68,6 +73,7 @@ export class SetupService {
       lists,
       chosenChats: chats.chosen.length,
       chooseChats,
+      example: example?.caseId ?? null,
     };
   }
 

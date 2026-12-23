@@ -30,4 +30,6 @@ export interface SetupState {
   chosenChats: number;
   /** Google Chat works, but no chat is chosen yet. */
   chooseChats: boolean;
+  /** The case with the made-up example, while there is one. */
+  example: string | null;
 }

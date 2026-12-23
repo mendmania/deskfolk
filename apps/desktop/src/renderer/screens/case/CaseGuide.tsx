@@ -60,11 +60,13 @@ function explain(t: Translate, stage: Stage, detail: CaseDetail, { gmail, readsC
         ? t('The reply below has points marked “Check”. Look them up yourself, tick them, then click “Approve this version”.')
         : t('Your assistants wrote the reply below. Read it and change what you like, then click “Approve this version”. That does not send it.');
     case 'send':
+      if (detail.example) return t('With a real client, you now send the reply from your own e-mail. Nobody gets this one, so just click “I sent it”.');
       if (detail.chat) return t('Deskfolk cannot send messages. Copy the reply, paste it into Google Chat and send it there, then come back and click “I sent it”.');
       return gmail === 'none'
         ? t('Deskfolk cannot send e-mails. Copy the reply, send it from your own e-mail, then come back and click “I sent it”.')
         : t('Deskfolk cannot send e-mails. Put the reply in Gmail as a draft and press Send there.');
     case 'wait':
+      if (detail.example) return t('With a real client, Deskfolk now reminds you if no answer comes. Remove the example above, then paste your first real message.');
       if (detail.chat && readsChat) return t('Nothing to do now. When the client writes in Google Chat, the message appears in your Inbox. You will be reminded if none comes.');
       return gmail === 'inbox'
         ? t('Nothing to do now. The client’s answer will appear here, and you will be reminded if none comes.')
@@ -72,6 +74,16 @@ function explain(t: Translate, stage: Stage, detail: CaseDetail, { gmail, readsC
     case 'remind':
       return t('Send the client a short reminder with “Prepare a follow-up”. If they did answer, click “Record client reply”.');
   }
+}
+
+/** What to do now, in a few words. Null when that is nothing. */
+function nextStep(t: Translate, stage: Stage, detail: CaseDetail, showAction: boolean): string | null {
+  if (stage === 'ask-claude') return t('Ask Claude to prepare this');
+  if (stage === 'check' && detail.clientQuestion?.guess) return t('Say who this message is from');
+  if (detail.example && stage === 'send') return t('Now you would send it yourself');
+  if (detail.example && stage === 'wait') return t('That is all there is to it');
+  // Without anyone at work, "your assistants are preparing" would be wrong.
+  return stage === 'preparing' || !showAction ? null : detail.summary.nextAction;
 }
 
 /** Says in one place what has happened, what to do now, and what comes after. */
@@ -84,8 +96,7 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
   const notes = stage === 'preparing' || stage === 'ask-claude' ? 0 : waitingNotes(detail);
   const steps = [t('Assistants write'), t('You check'), t('You send'), t('Client answers')];
   const current = STEP_OF[stage];
-  // Without anyone at work, "your assistants are preparing" would be wrong.
-  const action = stage === 'ask-claude' ? t('Ask Claude to prepare this') : stage === 'check' && detail.clientQuestion?.guess ? t('Say who this message is from') : stage === 'preparing' || !showAction ? null : detail.summary.nextAction;
+  const action = nextStep(t, stage, detail, showAction);
   return (
     <div className="mt-3">
       <ol className="flex items-center gap-1.5" aria-label={t('Progress')}>

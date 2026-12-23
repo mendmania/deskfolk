@@ -8,7 +8,7 @@ import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import type { OfficeContext } from './context.ts';
 import type { FactStore } from './facts.ts';
-import { DEFAULT_PROFILE } from '../contracts/profile.ts';
+import { employeeFirstName } from '../contracts/profile.ts';
 import type { ChatService } from './chats.ts';
 import type { DocumentService } from './documents.ts';
 import type { InboxService } from './inbox.ts';
@@ -152,11 +152,10 @@ export class BriefingService {
     if (waiting.length > 0) headline.push(count(waiting.length, phrase('1 client is yet to reply.'), phrase('{n} clients are yet to reply.')));
     if (headline.length === 0) headline.push(tr('Nothing needs your attention right now.'));
 
-    const { displayName } = this.ctx.profile().employee;
     return {
       forDate: `${local.year}-${String(local.month).padStart(2, '0')}-${String(local.day).padStart(2, '0')}`,
       generatedAt: nowIso,
-      greetingName: displayName === DEFAULT_PROFILE.employee.displayName ? '' : (displayName.trim().split(/\s+/)[0] ?? ''),
+      greetingName: employeeFirstName(this.ctx.profile()) ?? '',
       partOfDay: local.hour < 12 ? 'morning' : local.hour < 18 ? 'afternoon' : 'evening',
       headline,
       sections,

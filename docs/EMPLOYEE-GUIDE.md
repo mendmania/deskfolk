@@ -17,6 +17,10 @@ data, Gmail and Google Chat. Click *Continue* and do the marked step. Skip what 
 that say *Waiting for IT* are not yours to do. You can start working before everything is done. Later you find the same list under
 *Settings → See what is set up*.
 
+**Try it before you add anything.** When the AI is connected, click *Try an example* on the first screen. Deskfolk opens a made-up client
+message with two made-up lists and prepares the reply. If your own Claude app writes the replies, click *Open Claude* in the case and press
+Enter there. Read the reply and approve it: nobody receives it. *Remove the example* in the case deletes all of it. Your own data is not used.
+
 **Add your clients at once.** *Clients → Add a list* and choose an Excel or CSV file with one client per row. Check that company,
 contact, e-mail and language come from the right columns, look at the preview, then *Add*. Nothing else in the file is kept. Clients
 you already have are not added twice. If a name looks like one you have, Deskfolk leaves it out unless you tick it.
@@ -124,6 +128,10 @@ vëmendjen tuaj. *Radha* tregon të njëjtat gjëra si listë. Ndërroni pamjen 
 Gmail dhe Google Chat. Klikoni *Vazhdo* dhe kryeni hapin e shënuar. Çfarë nuk ju duhet, kalojeni me *Nuk më duhet*. Hapat ku shkruan
 *Në pritje të IT-së* nuk i kryeni ju. Mund të filloni punën para se të jetë gati gjithçka. Më vonë të njëjtën listë e gjeni te
 *Cilësimet → Shih çfarë është gati*.
+
+**Provojeni para se të shtoni diçka.** Kur IA është e lidhur, klikoni *Provo një shembull* në ekranin e parë. Deskfolk hap një mesazh fiktiv
+klienti me dy lista fiktive dhe përgatit përgjigjen. Nëse përgjigjet i shkruan aplikacioni juaj Claude, klikoni *Hap Claude* te rasti dhe shtypni
+Enter atje. Lexojeni përgjigjen dhe miratojeni: nuk e merr askush. *Hiq shembullin* te rasti fshin gjithçka. Të dhënat tuaja nuk përdoren.
 
 **Shtoni klientët njëherësh.** *Klientët → Shto listë* dhe zgjidhni një skedar Excel ose CSV me nga një klient në çdo rresht.
 Kontrolloni që kompania, kontakti, e-maili dhe gjuha të merren nga kolonat e duhura, shikoni pamjen paraprake, pastaj *Shto*. Asgjë

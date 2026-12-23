@@ -9,6 +9,7 @@ import { AssistantRow } from './shared/AssistantRow';
 import { greetingOf, headlineOf } from '../lib/briefing-text';
 import { SetupStrip } from './Setup';
 import { ClaudeWaiting } from './shared/ClaudeApp';
+import { ExampleOffer } from './shared/Example';
 import { BriefingSections, openItem } from './shared/BriefingList';
 
 /** The Queue view's home: what needs the employee, in the order it should be handled. */
@@ -58,9 +59,12 @@ export function Today() {
               <Empty
                 title={t('A clear desk')}
                 action={
-                  <Button variant="primary" icon={<Plus />} onClick={() => openCapture()}>
-                    {t('New work')}
-                  </Button>
+                  <>
+                    <Button variant="primary" icon={<Plus />} onClick={() => openCapture()}>
+                      {t('New work')}
+                    </Button>
+                    <ExampleOffer />
+                  </>
                 }
               >
                 {t('Paste a client message in the box above and your assistants will prepare a reply for you to review.')}

@@ -96,6 +96,8 @@ export const API = {
   'policy.describe': none,
   'runtime.status': none,
   'setup.status': none,
+  'example.start': none,
+  'example.remove': none,
   'usage.summary': none,
 
   'briefing.daily': none,
@@ -284,6 +286,8 @@ export interface ApiOutputs {
   'policy.describe': PolicyRow[];
   'runtime.status': RuntimeStatus;
   'setup.status': SetupState;
+  'example.start': CaseSummary;
+  'example.remove': null;
   'usage.summary': UsageSummary;
   'briefing.daily': Briefing;
   'office.snapshot': { assistants: AssistantView[]; rooms: RoomSignal[]; activeRuns: Run[]; /** Cases whose next step the employee has to ask their own Claude app for. */ waitingForClaude: number };

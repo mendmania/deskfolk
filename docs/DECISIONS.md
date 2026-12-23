@@ -270,3 +270,15 @@ same, so the add-on catches it instead of a guide forbidding it.
   cannot change unnoticed.
 - **Alternatives:** a warning in the guide is not read at that moment; letting Claude search clients and cases would turn one chat into a view of all of
   them (D35).
+
+### D37 — The first try happens in one's own office, with one click
+Twice a first reply through the Claude app was reported as working while nothing had reached Deskfolk. The test needed two files, a pasted message
+and two apps, and a new office offered nothing to click.
+- **An ordinary case, not a tour.** The same assistants, checks and approval, and the employee's own AI connection, so a reply proves that the
+  connection works. The demo office cannot show that: its AI is simulated.
+- **Kept apart by its data.** The two lists belong to that one case, and the case reads nothing else: no real list, no company system. They are not in
+  the Library, and trying the example does not count as setting up. Its reply cannot be placed in Gmail.
+- **The only thing that is deleted.** Real work is closed and keeps its history. The example is marked when it is made, and only what hangs on that mark
+  goes. A client that has become part of real work, or has been renamed, stays. AI requests stay counted, because they were spent.
+- **Offered when it can work, and while it helps:** once an AI is connected, until the first reply of one's own is approved.
+- **Alternatives:** sample data in every new office leaves people to tell made-up from real; more steps in a guide is what had failed.

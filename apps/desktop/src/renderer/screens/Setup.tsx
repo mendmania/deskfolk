@@ -12,6 +12,7 @@ import { Page } from '../ui/page';
 import { ChatPicker } from './inbox/ChatPicker';
 import { ConnectSystemButton } from './shared/ApiSourceSetup';
 import { ClientListButton } from './shared/ClientList';
+import { TryExample } from './shared/Example';
 import { useAddFiles } from './shared/useAddFiles';
 
 type Step = SetupState['steps'][number];
@@ -98,7 +99,12 @@ function StepAction({ step, setup }: { step: Step; setup: SetupState }) {
         );
       return <Button variant={variant} onClick={() => openSettings('email')}>{step.state === 'waiting' ? t('What IT has to do') : step.state === 'problem' ? t('Check the connection') : t('Connect Google Chat')}</Button>;
     case 'first-reply':
-      return <Button variant={variant} onClick={() => openCapture()}>{t('New work')}</Button>;
+      return (
+        <>
+          <Button variant={variant} onClick={() => openCapture()}>{t('New work')}</Button>
+          <TryExample />
+        </>
+      );
   }
 }
 

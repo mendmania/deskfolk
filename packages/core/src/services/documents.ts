@@ -228,8 +228,7 @@ export class DocumentService {
     if (held.status !== 'archived' || version.versionNo !== 1 || used) throw new RuleError('This file is already in use.');
 
     if (answer === 'neither') {
-      this.ctx.db.run('DELETE FROM documents WHERE id = ?', [documentId]);
-      if (version.storedName && this.ctx.documentsDir) rmSync(join(this.ctx.documentsDir, version.storedName), { force: true });
+      this.dropCopies(this.erase(documentId));
       this.ctx.emit('documents');
       return null;
     }
@@ -287,6 +286,9 @@ export class DocumentService {
     if (filter.caseId) {
       conditions.push('d.id IN (SELECT documentId FROM case_documents WHERE caseId = ?)');
       params.push(filter.caseId);
+    } else {
+      // Made-up lists are seen in the example they belong to, and never among real ones.
+      conditions.push("NOT EXISTS (SELECT 1 FROM cases k WHERE d.scope = 'case' AND k.id = d.caseId AND json_extract(k.context, '$.example') IS NOT NULL)");
     }
     if (filter.clientId) {
       conditions.push('d.clientId = ?');
@@ -471,6 +473,33 @@ export class DocumentService {
     this.ctx.emit('documents', 'activity');
   }
 
+  /** Files that were added to this case and are used nowhere else. */
+  onlyIn(caseId: string): string[] {
+    return this.ctx.db
+      .all<{ id: string }>(
+        `SELECT d.id FROM documents d
+          WHERE d.scope = 'case' AND d.caseId = ?
+            AND NOT EXISTS (SELECT 1 FROM case_documents l WHERE l.documentId = d.id AND l.caseId != d.caseId)
+            AND NOT EXISTS (SELECT 1 FROM evidence e JOIN facts f ON f.id = e.factId JOIN document_versions v ON v.id = e.versionId
+                             WHERE v.documentId = d.id AND f.caseId != d.caseId)`,
+        [caseId],
+      )
+      .map(({ id }) => id);
+  }
+
+  /** Deletes a file with all its versions. Returns the copies on disk, to drop once the change is final. */
+  erase(documentId: string): string[] {
+    const copies = this.ctx.db.all<{ storedName: string }>('SELECT storedName FROM document_versions WHERE documentId = ? AND storedName IS NOT NULL', [documentId]);
+    this.search.remove('document', documentId);
+    this.ctx.db.run('DELETE FROM documents WHERE id = ?', [documentId]);
+    return copies.map(({ storedName }) => storedName);
+  }
+
+  dropCopies(names: string[]): void {
+    const { documentsDir } = this.ctx;
+    if (documentsDir) for (const name of names) rmSync(join(documentsDir, name), { force: true });
+  }
+
   link(caseId: string, documentId: string): void {
     this.ctx.db.run('INSERT OR IGNORE INTO case_documents (caseId, documentId) VALUES (?, ?)', [caseId, documentId]);
     this.ctx.emit('documents');
@@ -520,8 +549,9 @@ export class DocumentService {
    * Sources an assistant may read for a case: documents attached to the case,
    * the case client's own documents, and organisation-wide knowledge.
    * A source owned by a different client is refused by policy and reported.
+   * With `attachedOnly`, just the first of these.
    */
-  sourcesForCase(caseId: string, clientId: string | null): { sources: ScopedSource[]; refused: string[] } {
+  sourcesForCase(caseId: string, clientId: string | null, options: { attachedOnly?: boolean } = {}): { sources: ScopedSource[]; refused: string[] } {
     const rows = this.ctx.db.all<{
       documentId: string;
       versionId: string;
@@ -538,11 +568,10 @@ export class DocumentService {
          FROM documents d
          JOIN document_versions v ON v.documentId = d.id AND v.isCurrent = 1
         WHERE d.status = 'active'
-          AND (d.scope = 'organization'
-               OR d.id IN (SELECT documentId FROM case_documents WHERE caseId = ?)
-               OR (d.scope = 'client' AND d.clientId = ?))
+          AND (d.id IN (SELECT documentId FROM case_documents WHERE caseId = ?)
+               OR (? AND (d.scope = 'organization' OR (d.scope = 'client' AND d.clientId = ?))))
         ORDER BY d.createdAt, d.rowid`,
-      [caseId, clientId ?? ''],
+      [caseId, !options.attachedOnly, clientId ?? ''],
     );
     const sources: ScopedSource[] = [];
     const refused: string[] = [];

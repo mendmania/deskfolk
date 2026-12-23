@@ -825,4 +825,7 @@ export const sq: Record<string, string> = {
   "You said that this message is from {client}": "Ju thatë se ky mesazh është nga {client}",
   "This case already has a client.": "Ky rast ka tashmë një klient.",
   "You gave this message to your Claude app, which passed it on": "Këtë mesazh ia dhatë aplikacionit tuaj Claude, i cili e përcolli këtu",
+  "Lisi Studio (example)": "Lisi Studio (shembull)",
+  "Example: a quote for Lisi Studio": "Shembull: një ofertë për Lisi Studio",
+  "This is an example with a made-up client, so nothing goes into your Gmail.": "Ky është një shembull me një klient fiktiv, prandaj asgjë nuk shkon në Gmail-in tuaj.",
 };

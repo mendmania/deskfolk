@@ -44,10 +44,13 @@ const RUN_TIMEOUT_MS = 300_000;
 const START_OVER = Symbol('start over');
 
 interface ActiveRun {
+  caseId: string | null;
   controller: AbortController;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Waits for the employee to start the Claude app. It then takes no place in the queue, and no clock runs. */
   waiting: boolean;
+  /** Settles once the run has written its last word. */
+  ended: Promise<void>;
 }
 
 export type RunHandler = (tools: RunTools) => Promise<void>;
@@ -156,9 +159,11 @@ export class RunQueue {
     for (const run of queued) {
       if (this.busy() >= this.concurrency) break;
       if (this.active.has(run.id) || this.isPaused(run.assistantId)) continue;
-      const busyCase = run.caseId !== null && [...this.active.keys()].some((id) => this.row(id).caseId === run.caseId);
+      const busyCase = run.caseId !== null && [...this.active.values()].some((other) => other.caseId === run.caseId);
       if (busyCase) continue;
-      void this.start(run);
+      const active: ActiveRun = { caseId: run.caseId, controller: new AbortController(), timer: undefined, waiting: false, ended: Promise.resolve() };
+      this.active.set(run.id, active);
+      active.ended = this.start(run, active);
     }
     if (this.busy() === 0) this.resolveIdle();
   }
@@ -167,11 +172,9 @@ export class RunQueue {
     return [...this.active.values()].filter((run) => !run.waiting).length;
   }
 
-  private async start(run: RunRow): Promise<void> {
+  private async start(run: RunRow, active: ActiveRun): Promise<void> {
     const handler = this.handlers.get(run.kind);
-    const controller = new AbortController();
-    const active: ActiveRun = { controller, timer: undefined, waiting: false };
-    this.active.set(run.id, active);
+    const { controller } = active;
     assertRunMove(run.status, 'running');
     this.ctx.db.run("UPDATE runs SET status = 'running', attempt = attempt + 1, startedAt = ?, error = NULL, runtimeName = ? WHERE id = ?", [
       this.ctx.now(),
@@ -446,6 +449,15 @@ export class RunQueue {
     this.ctx.log({ caseId: run.caseId, actor: 'employee', kind: 'run.cancelled', summary: this.ctx.tr('Cancelled work in progress') });
     this.ctx.emit('runs', 'activity');
     return toRun(this.row(runId));
+  }
+
+  /** Ends all work on a case, and resolves when nothing will write to it any more. */
+  async stopAll(caseId: string): Promise<void> {
+    const working = () => [...this.active.values()].filter((run) => run.caseId === caseId);
+    do {
+      for (const run of this.list({ caseId, active: true })) this.cancel(run.id);
+      await Promise.allSettled(working().map((run) => run.ended));
+    } while (working().length > 0);
   }
 
   retry(runId: string): Run {

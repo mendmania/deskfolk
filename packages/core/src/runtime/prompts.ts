@@ -92,7 +92,7 @@ export function buildPrompt(request: RuntimeRequest, rules = BASE_RULES): BuiltP
           `Output shape: { "subject": string, "body": string }. ${
             chat
               ? 'The body is a short plain-text chat message with a brief greeting and no closing or signature. The subject is a short title for our own records.'
-              : 'The body is plain text with blank lines between paragraphs, ending with a closing and the sender name.'
+              : `The body is plain text with blank lines between paragraphs, ending with a closing${brief.senderFirstName ? ' and the sender name' : ' and no name after it, because the sender has not given one'}.`
           }`,
         ].join('\n\n'),
         input: JSON.stringify({

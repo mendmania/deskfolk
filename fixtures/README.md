@@ -13,3 +13,6 @@ names, a purchase price beside two selling prices, and a planned (not confirmed)
 (a warranty table with an internal margin column) test lookups for teams beyond sales and orders.
 `sales/klientet.csv` is a client list with the usual flaws: two people at one company, a missing name, an unreadable
 address, a look-alike company name and a private note that must not be stored.
+`example/` is the Albanian version of the sales inquiry with its price and stock list. *Try an example* uses it in Albanian offices, and
+`sales/inquiry.txt`, `prices.csv` and `stock.csv` in English ones. The app moves the dates from 21 December 2026 to the current day and
+replaces "Arta" with the employee's first name, so keep both.

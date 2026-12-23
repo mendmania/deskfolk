@@ -63,7 +63,8 @@ export class ResearchService {
     const summary = this.cases.get(caseId);
     const context = this.cases.context(caseId);
     const understanding = context.understanding;
-    const { sources, refused } = this.documents.sourcesForCase(caseId, summary.clientId);
+    // Real lists are never mixed into a made-up example, nor sent to an AI because of one.
+    const { sources, refused } = this.documents.sourcesForCase(caseId, summary.clientId, { attachedOnly: context.example !== undefined });
     const request = this.requestMessage(caseId, context.understoodMessageId);
 
     const client = summary.clientName;

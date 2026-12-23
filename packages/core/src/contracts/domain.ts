@@ -773,6 +773,8 @@ export interface CaseDetail {
   repliesInConversation: boolean | null;
   /** Answers from the client nobody has dealt with yet. No assistant reads them until the employee asks. */
   unreadReply: { count: number; unsentDraft: boolean } | null;
+  /** Made-up data to try Deskfolk with. Nobody receives this reply, and all of it can be removed. */
+  example: boolean;
 }
 
 export interface CaptureAnalysis {

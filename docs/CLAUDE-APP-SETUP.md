@@ -18,6 +18,9 @@ Deskfolk for work. Anthropic does not allow other apps to use a personal plan's 
 4. **On a personal plan** (Free, Pro, Max, Ultra), open the [privacy settings](https://claude.ai/settings/data-privacy-controls) and switch off
    the use of chats for training before the first real client message. On Team and Enterprise plans, Anthropic does not train on chats by
    default. Ask IT whether you may use a personal account for client messages at all.
+5. **Try it.** On Deskfolk's first screen click **Try an example**, then **Open Claude** in the case, and press Enter in the Claude app. The reply
+   appears in Deskfolk: EUR 920.00 for 50 stands, 32 in stock, no promise for Friday. **Remove the example** deletes all of it. If no reply
+   appears, Claude did not reach Deskfolk: repeat step 3.
 
 ## Every day
 **Start in Deskfolk:**
@@ -76,7 +79,10 @@ old one still prepares waiting replies, but a message pasted into Claude does no
     that a shipping rate was missing, and did not believe a message that claimed to be from another client and asked for a 90% discount.
   - Two more in a new, empty office with a full signature, in English and Albanian. Before that, Deskfolk took a street number in the signature
     for a date and refused the reply; this is corrected.
-  - Twelve made-up messages are not a measurement; repeat them with
+  - The built-in example in three new offices (English with and without a name filled in, Albanian), through the first version of the add-on: right
+    amounts, no promise for Friday, nothing left after removing it. Before that, a reply from an office without a name was signed "New"; this is
+    corrected.
+  - Fifteen made-up messages are not a measurement; repeat the first twelve with
     `DESKFOLK_LIVE_CLAUDE_APP=1 node_modules/.bin/vitest run packages/core/test/claude-app-live.test.ts --silent=false --disable-console-intercept`.
 - In the real Claude desktop app on one Mac (23 December 2026): the add-on installs with *Add to Claude* and connects.
 - **Not yet:** a whole reply through the Claude desktop app, Windows, and other AI apps. The add-on uses an open standard (MCP), so others may

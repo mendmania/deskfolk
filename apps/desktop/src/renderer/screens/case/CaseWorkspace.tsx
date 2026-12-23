@@ -14,6 +14,7 @@ import { DecisionBar } from './DecisionBar';
 import { DraftPanel } from './DraftPanel';
 import { useDraftEdit } from './useDraftEdit';
 import { WhoWrote } from './WhoWrote';
+import { ExampleNotice } from '../shared/Example';
 import { MailNotes } from '../shared/MailNotes';
 import { EvidencePanel } from './EvidencePanel';
 import { MemoryProposals, RemindersPanel, SourcesPanel, TasksPanel, TimelinePanel } from './SidePanels';
@@ -229,6 +230,7 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
   const noteWaits = waitingNotes(detail) > 0;
   const main = (
     <>
+      {detail.example ? <ExampleNotice caseId={detail.summary.id} /> : null}
       <WhoWrote detail={detail} />
       <NotesOrSummary detail={detail} />
       {noteWaits ? notes : null}

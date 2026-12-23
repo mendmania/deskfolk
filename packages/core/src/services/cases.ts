@@ -47,6 +47,8 @@ export interface CaseContext {
   clientByName?: boolean;
   /** The Google Chat conversation the client wrote in last. An answer then belongs there. */
   chat?: { id: string; name: string | null; url: string | null } | null;
+  /** Made-up data to try Deskfolk with, and the client that was added for it. */
+  example?: { clientId: string; clientName: string };
 }
 
 type CaseRow = Omit<CaseSummary, 'clientName'> & { context: string; clientName: string | null; closedAt: string | null };
@@ -248,6 +250,19 @@ export class CaseService {
         ORDER BY e.id DESC LIMIT ?`,
       [options.beforeId ?? null, options.beforeId ?? null, options.clientId ?? null, options.clientId ?? null, Math.min(options.limit ?? 80, 300)],
     );
+  }
+
+  /** The case with the made-up example, while there is one. */
+  example(): { caseId: string; clientId: string; clientName: string } | null {
+    const row = this.ctx.db.get<{ id: string; context: string }>("SELECT id, context FROM cases WHERE json_extract(context, '$.example') IS NOT NULL LIMIT 1");
+    const example = row ? parseJson<CaseContext>(row.context, {}).example : undefined;
+    return row && example ? { caseId: row.id, ...example } : null;
+  }
+
+  /** Deletes a case and all that belongs to it. Real work is closed instead, so its history stays. */
+  erase(id: string): void {
+    this.search.removeCase(id);
+    this.ctx.db.run('DELETE FROM cases WHERE id = ?', [id]);
   }
 
   private row(id: string): CaseRow {

@@ -253,6 +253,14 @@ export class MemoryService {
     return this.ctx.db.get<{ sourceFingerprint: string }>('SELECT sourceFingerprint FROM memory_facts WHERE id = ?', [id])?.sourceFingerprint ?? '';
   }
 
+  /** Deletes what was learned from a case. Unlike `delete`, the same thing may be suggested again. */
+  eraseFrom(caseId: string): void {
+    for (const { id } of this.ctx.db.all<{ id: string }>('SELECT id FROM memory_facts WHERE sourceCaseId = ? OR caseId = ?', [caseId, caseId])) {
+      this.search.remove('memory', id);
+      this.ctx.db.run('DELETE FROM memory_facts WHERE id = ?', [id]);
+    }
+  }
+
   private tombstone(sourceFingerprint: string): void {
     if (!sourceFingerprint) return;
     this.ctx.db.run('INSERT OR IGNORE INTO memory_tombstones (sourceFingerprint, deletedAt) VALUES (?, ?)', [sourceFingerprint, this.ctx.now()]);

@@ -185,6 +185,10 @@ follow. It uses a pretend Google Chat and needs no account.
    Cmd+Shift+G lets them paste the path. The app then switches to their language and asks a few confirmations; each
    screen explains itself.
 
+7. **Try it.** Once the AI is connected, the first screen has the button *Try an example* (*Provo një shembull*): a made-up client message with
+   made-up lists. With their own Claude app they then click *Open Claude* (*Hap Claude*) in the case and press Enter there. Ask what the reply in
+   Deskfolk says: it should be EUR 920.00 with 32 in stock. *Remove the example* (*Hiq shembullin*) deletes it again.
+
 ## Path C — Prepare an office for another employee
 
 1. Ask the same questions as Path B step 1, **about the other employee**.

@@ -104,7 +104,7 @@ function closing(brief: ReplyBrief): string {
     en: { concise: 'Kind regards,', formal: 'Yours sincerely,', warm: 'Warm regards,' },
     sq: { concise: 'Faleminderit,', formal: 'Me respekt,', warm: 'Me të mira,' },
   };
-  return `${phrase[brief.language][brief.tone]}\n${signature}`;
+  return [phrase[brief.language][brief.tone], signature].filter(Boolean).join('\n');
 }
 
 function assemble(brief: ReplyBrief, subject: string, paragraphs: (string | null)[]): Composed {
