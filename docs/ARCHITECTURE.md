@@ -91,6 +91,10 @@ Each step updates `runs.step` and `runs.assistantId`; the office view animates e
   onboarding example and tests. Selected explicitly; never a fallback.
 - `ClaudeRuntime` — the default for real work. Anthropic's SDK with a company API key: one stand-alone request per task, no
   tools, answers held to a JSON schema and validated again. Uses the model level it is given.
+- `ClaudeAppRuntime` — the employee's own Claude app. `execute` parks the request until the app fetches it; the run is
+  `waiting_for_input` meanwhile, and `queued` work of other cases continues. The add-on (`apps/desktop/src/claude-addon`, an MCP server
+  packed as a desktop extension) talks to `ClaudeAppDesk` over `ClaudeAppLink`, a local socket with a secret per start. Four requests
+  exist: hello, list, take, hand in. Reading a message waits too, so a case can be open before anything has been understood.
 - `OpenClawRuntime` — `POST /v1/responses` on a loopback gateway: model `openclaw/<agent>`, no tools, no session
   reuse, no model override header, redirects refused, request size limited, timeout and bounded retries, `function_call`
   output rejected, empty/incomplete answers rejected. Usage tokens recorded when the gateway reports them.
@@ -98,7 +102,7 @@ Each step updates `runs.step` and `runs.assistantId`; the office view animates e
 - `RunQueue.ask` is the only caller. It applies policy, the daily limit and the monthly budget, picks the level
   (`domain/model-routing.ts`), gives a failed answer one try on the next level, and records tokens and cost per attempt.
 
-See `docs/CLAUDE-SETUP.md`, `docs/OPENCLAW-SETUP.md` and `docs/research/` for the verified gateway facts.
+See `docs/CLAUDE-SETUP.md`, `docs/CLAUDE-APP-SETUP.md`, `docs/OPENCLAW-SETUP.md` and `docs/research/` for the verified gateway facts.
 
 ## Policy
 `domain/policy.ts` decides every capability: allowed, requires the employee, or denied. Profiles, role templates and

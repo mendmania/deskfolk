@@ -36,6 +36,8 @@ export function RuntimeStatusPanel() {
   const where =
     data.runtime === 'claude'
       ? t('Text for a task is sent to Claude, run by Anthropic.')
+      : data.runtime === 'claude-app'
+      ? t('Text for a task goes to Claude, run by Anthropic, when you ask your Claude app for it.')
       : data.inferenceLocation === 'none'
       ? t('No AI provider is contacted.')
       : data.inferenceLocation === 'this-computer'
@@ -78,6 +80,7 @@ export function RuntimeSetup() {
         {(id) => (
           <Select id={id} value={runtime.kind} onChange={(event) => update({ kind: event.target.value as RuntimeName })}>
             <option value="claude">{t('Claude, with a company API key')}</option>
+            <option value="claude-app">{t('Your own Claude app, with your subscription')}</option>
             <option value="openclaw">{t('Dedicated OpenClaw gateway')}</option>
             <option value="demo">{t('Built-in demo assistant (offline)')}</option>
           </Select>

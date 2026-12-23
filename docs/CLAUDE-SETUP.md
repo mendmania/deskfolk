@@ -35,9 +35,11 @@ Click **Create key**. If the dialog first offers other ways to connect, click **
 The Console shows the key only once. If **Create key** is missing or disabled, ask an organization admin.
 
 ### Can an employee use their own Claude plan?
-No. Anthropic does not allow other apps to offer Claude sign-in or to send requests through Free, Pro, Max or Ultra plans
-for their users ([Claude Code: legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Deskfolk
-therefore refuses subscription sign-in tokens. Use API keys.
+Not in this connection. Anthropic does not allow other apps to offer Claude sign-in or to send requests through Free, Pro, Max or Ultra
+plans for their users ([Claude Code: legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Deskfolk
+therefore refuses subscription sign-in tokens, including those from `claude setup-token`.
+
+Instead, the employee's own Claude app can ask Deskfolk for the work: see `CLAUDE-APP-SETUP.md`. It needs no key.
 
 ## Which model does which work
 Deskfolk picks the cheapest model that suits the task. The rules are fixed code (`domain/model-routing.ts`), not a model

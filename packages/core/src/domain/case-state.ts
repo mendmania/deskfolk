@@ -22,7 +22,7 @@ const CASE_TRANSITIONS: Record<CaseStatus, readonly CaseStatus[]> = {
 const RUN_TRANSITIONS: Record<RunStatus, readonly RunStatus[]> = {
   queued: ['running', 'cancelled'],
   running: ['succeeded', 'failed', 'cancelled', 'interrupted', 'waiting_for_input', 'queued'],
-  waiting_for_input: ['queued', 'cancelled'],
+  waiting_for_input: ['running', 'queued', 'cancelled'],
   interrupted: ['queued', 'cancelled', 'failed'],
   succeeded: [],
   failed: ['queued'],

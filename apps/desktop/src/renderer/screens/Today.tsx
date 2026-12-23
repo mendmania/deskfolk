@@ -8,6 +8,7 @@ import { Empty, ErrorNote, Loading, Section } from '../ui/feedback';
 import { AssistantRow } from './shared/AssistantRow';
 import { greetingOf, headlineOf } from '../lib/briefing-text';
 import { SetupStrip } from './Setup';
+import { ClaudeWaiting } from './shared/ClaudeApp';
 import { BriefingSections, openItem } from './shared/BriefingList';
 
 /** The Queue view's home: what needs the employee, in the order it should be handled. */
@@ -23,6 +24,7 @@ export function Today() {
   if (briefing.error && !briefing.data) return <div className="p-6"><ErrorNote message={briefing.error} onRetry={briefing.refetch} /></div>;
   if (!briefing.data) return <div className="p-6"><Loading label={t('Preparing your day')} /></div>;
   const next = briefing.data.suggestedNext;
+  const waitingForClaude = snapshot.data?.waitingForClaude ?? 0;
   const empty = briefing.data.sections.every((section) => section.items.length === 0);
 
   return (
@@ -31,8 +33,11 @@ export function Today() {
         <div className="mx-auto max-w-[760px]">
           <p className="text-sm text-muted">{formatLongDate(now, language, timeZone)}</p>
           <h1 className="mt-0.5 text-2xl font-semibold">{greetingOf(t, briefing.data)}</h1>
-          <p className="mt-2 max-w-[62ch] text-lg leading-relaxed">{headlineOf(t, briefing.data).join(' ')}</p>
+          <p className="mt-2 max-w-[62ch] text-lg leading-relaxed">{headlineOf(t, briefing.data, waitingForClaude).join(' ')}</p>
 
+          <div className="mt-5">
+            <ClaudeWaiting n={waitingForClaude} />
+          </div>
           {next ? (
             <button
               type="button"
@@ -49,7 +54,7 @@ export function Today() {
           ) : null}
 
           <div className="mt-7">
-            {empty ? (
+            {empty && waitingForClaude > 0 ? null : empty ? (
               <Empty
                 title={t('A clear desk')}
                 action={

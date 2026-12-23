@@ -2,7 +2,7 @@
 
 **Stage:** working pilot build. The first business scenario (B2B sales) runs end to end in the real desktop app and is
 covered by automated tests; the second (operations, Albanian) and third (meeting notes) run on the same engine.
-**Not production-ready:** no signed installer, no run against a real AI model, nothing run on Windows.
+**Not production-ready:** no signed installer, only a first small trial with a real AI model, nothing run on Windows.
 
 ## Implemented
 - Electron desktop app (macOS verified), sandboxed renderer, strict CSP, one validated IPC channel, OS-protected token.
@@ -44,7 +44,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Direct Claude connection (default for real work): company API key in OS-protected storage, a model chosen per task, one
   automatic try on a stronger model when an answer fails its checks, *Try a stronger model* on a reply, monthly budget,
   daily limit, cost per model. Setup: `docs/CLAUDE-SETUP.md`.
-- AgentRuntime with DemoRuntime, ClaudeRuntime and OpenClawRuntime; connection diagnostic separating verified checks from IT
+- The employee's own Claude app instead of a key: an add-on fetches waiting work and saves drafts, with the same checks; waiting work
+  survives a restart. Setup: `docs/CLAUDE-APP-SETUP.md`.
+- AgentRuntime with DemoRuntime, ClaudeRuntime, ClaudeAppRuntime and OpenClawRuntime; connection diagnostic separating verified checks from IT
   declarations; daily request limit; local-only requirement.
 - Office view: original pixel-art two-floor office, six assistants and the owner, nav-graph walking, real status
   bubbles and room badges, keyboard and screen-reader buttons, reduced motion, pause when hidden.
@@ -76,8 +78,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **440 passed**, 6 skipped (opt-in live gateway and live Claude) across 25 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **22 passed**: a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **467 passed**, 7 skipped (opt-in live gateway and live Claude) across 28 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **24 passed**: replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -101,9 +103,11 @@ OpenClaw gateway and model resources are not included and have not been measured
   not with actual exports from the company's systems.
 - **Real company systems**: never contacted. Connections are tested only against a local fake dashboard; the first check is at
   the end of `docs/API-SOURCES.md`.
-- **Real Claude models**: never called. Requests, errors, model choice, budget and cost are tested against a local fake that
-  follows Anthropic's documentation. Reply quality (above all in Albanian), real speed and real cost are unknown until
-  the check in `docs/CLAUDE-SETUP.md` is run.
+- **Real Claude models**: one small trial through the add-on (Sonnet via Claude Code, 23 December 2026, fictional data): three correct replies in
+  about 18 seconds, one in Albanian, none following a hidden instruction. That is not a measurement of quality. The API key connection has never called
+  a real model; its requests, errors, model choice, budget and cost are tested against a local fake.
+- **The Claude desktop app itself**: the add-on follows Anthropic's documented format and runs from its own manifest, but has not been installed in the
+  real app, on Mac or Windows. Opening the app with the sentence filled in uses a documented link and has not been tried either.
 - **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
   The generated gateway configuration has not been validated against a real `openclaw config schema`.
 - **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
@@ -149,12 +153,14 @@ OpenClaw gateway and model resources are not included and have not been measured
 - The internal dashboard's API address, a read-only key or service account, one example response with made-up values, and
   whether each seller may see all of its data — owner: dashboard team / IT.
 - Signing credentials (Apple Developer ID, Authenticode) — owner: company.
-- A Claude API key with a small spending limit for the first real check — owner: IT.
+- For employees without their own Claude plan: a Claude API key with a small spending limit for the first real check — owner: IT.
+- Whether employees may use their own Claude accounts for client messages — owner: management / IT.
 - An approved model and a test machine for the first real gateway, if one is wanted — owner: IT.
 - A Google Cloud project with an Internal Desktop OAuth client, and a test Workspace user — owner: Workspace admin.
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
+Install the add-on in the Claude desktop app and prepare the sample case with it (`docs/CLAUDE-APP-SETUP.md`). Then:
 Connect the internal dashboard once its address, key and an example response are available, and run the first check in
 `docs/API-SOURCES.md`. Meanwhile, try real (anonymised) exports in the Library and run the real Claude check
 (`docs/CLAUDE-SETUP.md`). See `docs/ROADMAP.md`.

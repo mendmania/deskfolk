@@ -507,8 +507,8 @@ export interface RuntimeHealthCheck {
   action: string | null;
 }
 
-/** What produces language: the offline demo, Claude directly, or a dedicated OpenClaw gateway. */
-export type RuntimeName = 'demo' | 'claude' | 'openclaw';
+/** What produces language: the offline demo, Claude directly, the employee's own Claude app, or a dedicated OpenClaw gateway. */
+export type RuntimeName = 'demo' | 'claude' | 'claude-app' | 'openclaw';
 
 export interface RuntimeStatus {
   runtime: RuntimeName;
@@ -752,6 +752,7 @@ export interface CaseDetail {
 
 export interface CaptureAnalysis {
   kind: 'message' | 'notes' | 'reminder' | 'question' | 'unknown';
+  /** Null for a message nobody has read yet: what it asks for is then decided when it is read. */
   suggestedWorkflow: WorkflowKind | null;
   title: string;
   language: Language;

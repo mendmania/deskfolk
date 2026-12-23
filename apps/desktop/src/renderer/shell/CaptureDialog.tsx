@@ -50,7 +50,7 @@ function Plan({ analysis, text, onDone, onMessage }: { analysis: CaptureAnalysis
   const openCase = useUi((state) => state.openCase);
   const clients = useQuery('clients.list', {}, ['clients']);
   const documents = useQuery('documents.list', {}, ['documents']);
-  const [workflow, setWorkflow] = useState<WorkflowKind>(analysis.suggestedWorkflow ?? 'general-reply');
+  const [workflow, setWorkflow] = useState<WorkflowKind | ''>(analysis.suggestedWorkflow ?? '');
   const [clientId, setClientId] = useState<string>(analysis.client?.id ?? '');
   const [createClient, setCreateClient] = useState(false);
   const [meetingDate, setMeetingDate] = useState('');
@@ -128,7 +128,7 @@ function Plan({ analysis, text, onDone, onMessage }: { analysis: CaptureAnalysis
   const start = async () => {
     const summary = await run('capture.start', {
       text,
-      workflow,
+      workflow: workflow || null,
       title: analysis.title,
       clientId: clientId || null,
       newClient: !clientId && createClient && analysis.newClient ? analysis.newClient : null,
@@ -150,7 +150,8 @@ function Plan({ analysis, text, onDone, onMessage }: { analysis: CaptureAnalysis
 
       <Field label={t('What should happen')}>
         {(id) => (
-          <Select id={id} value={workflow} onChange={(event) => setWorkflow(event.target.value as WorkflowKind)}>
+          <Select id={id} value={workflow} onChange={(event) => setWorkflow(event.target.value as WorkflowKind | '')}>
+            {analysis.suggestedWorkflow === null ? <option value="">{t('Claude decides when it reads the message')}</option> : null}
             {(['quote-reply', 'order-status-reply', 'general-reply', 'meeting-notes', 'document-summary'] as const).map((kind) => (
               <option key={kind} value={kind}>
                 {workflowLabel(t, kind)}

@@ -28,12 +28,14 @@ import { currentSchemaVersion, migrate } from '../infra/migrations.ts';
 import { DemoRuntime } from '../runtime/demo.ts';
 import { MODEL_LEVELS } from '../contracts/models.ts';
 import { CLAUDE_API_URL, ClaudeRuntime } from '../runtime/claude.ts';
+import { ClaudeAppRuntime } from '../runtime/claude-app.ts';
 import { OPENCLAW_TESTED_VERSION, OpenClawRuntime, type FetchLike } from '../runtime/openclaw.ts';
 import type { AgentRuntime } from '../runtime/types.ts';
 import { LocalizedError, translator, type Tr, type Vars } from '../i18n/index.ts';
 import { ApiSourceService } from './api-sources.ts';
 import { ApprovalService } from './approvals.ts';
 import { AssistantService } from './assistants.ts';
+import { ClaudeAppDesk } from './claude-app.ts';
 import { AutomationService } from './automations.ts';
 import { BackupService } from './backup.ts';
 import { BriefingService } from './briefing.ts';
@@ -139,10 +141,14 @@ export class Office {
   readonly chats: ChatService;
   readonly apiSources: ApiSourceService;
   readonly setup: SetupService;
+  /** What the add-on in the employee's Claude app talks to. */
+  readonly claudeApp: ClaudeAppDesk;
 
   private profileCache!: EmployeeProfile;
   private settingsCache!: AppSettings;
   private runtimeCache: AgentRuntime | null = null;
+  /** One for the whole session: work that waits in it must survive a change of settings. */
+  private readonly claudeAppRuntime = new ClaudeAppRuntime({ tr: (phrase, vars) => this.tr(phrase, vars), lastSeen: () => this.claudeApp.lastSeen() });
   private pendingTopics = new Set<Topic>();
   private flushScheduled = false;
   private readonly handlers: Handlers;
@@ -250,6 +256,10 @@ export class Office {
       chats: this.chats,
       documents: this.documents,
     });
+    this.claudeApp = new ClaudeAppDesk(ctx, this.runs, this.claudeAppRuntime, () => {
+      this.setup.remember(this.claudeAppRuntime, true);
+      this.emit(['workspace']);
+    });
     this.setup = new SetupService(ctx, { documents: this.documents, inbox: this.inbox, chats: this.chats });
     this.automations = new AutomationService(ctx, {
       briefing: this.briefing,
@@ -354,6 +364,7 @@ export class Office {
     if (this.options.runtimeOverride) return this.options.runtimeOverride;
     if (this.runtimeCache) return this.runtimeCache;
     const settings = this.settingsCache.runtime;
+    if (settings.kind === 'claude-app') return this.claudeAppRuntime;
     if (settings.kind === 'claude') {
       this.runtimeCache = this.claudeRuntime();
       return this.runtimeCache;
@@ -462,8 +473,11 @@ export class Office {
       "INSERT INTO settings (key, value, updatedAt) VALUES ('app', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt",
       [JSON.stringify(merged), this.clock.now().toISOString()],
     );
+    const { kind, localOnlyRequired } = this.settingsCache.runtime;
     this.settingsCache = merged;
     this.runtimeCache = null;
+    // Work that waits for the Claude app goes on with the new connection, or is refused by the new rule.
+    if (kind !== merged.runtime.kind || localOnlyRequired !== merged.runtime.localOnlyRequired) this.runs.startOver();
     this.emit(['workspace']);
     return merged;
   }
@@ -555,6 +569,7 @@ export class Office {
         assistants: this.assistants.views(),
         rooms: this.assistants.roomSignals(this.documents.outdated().length),
         activeRuns: this.runs.list({ active: true, limit: 20 }),
+        waitingForClaude: this.db.get<{ n: number }>("SELECT COUNT(DISTINCT caseId) AS n FROM runs WHERE status = 'waiting_for_input'")?.n ?? 0,
       }),
 
       'capture.analyze': ({ text, clientId, asMessage }) => this.intake.analyze(text, { clientId, asMessage }),

@@ -22,6 +22,8 @@ export interface CaseContext {
   understanding?: Understanding;
   /** Id of the message the understanding was derived from. */
   understoodMessageId?: string;
+  /** The case was opened before its message was read, under this title. What it is about is decided then. */
+  undecided?: { title: string } | null;
   /** What the client's most recent reply asks for, when there is one. */
   latestReply?: Understanding;
   latestReplyMessageId?: string;
@@ -148,10 +150,10 @@ export class CaseService {
     return this.get(id);
   }
 
-  update(id: string, patch: { title?: string; objective?: string; priority?: Priority; dueAt?: string | null; clientId?: string | null; assistantId?: AssistantId }): CaseSummary {
+  update(id: string, patch: { title?: string; objective?: string; priority?: Priority; dueAt?: string | null; clientId?: string | null; assistantId?: AssistantId; workflow?: WorkflowKind }): CaseSummary {
     const current = this.row(id);
     this.ctx.db.run(
-      'UPDATE cases SET title = ?, objective = ?, priority = ?, dueAt = ?, clientId = ?, assistantId = ?, updatedAt = ? WHERE id = ?',
+      'UPDATE cases SET title = ?, objective = ?, priority = ?, dueAt = ?, clientId = ?, assistantId = ?, workflow = ?, updatedAt = ? WHERE id = ?',
       [
         patch.title?.trim() || current.title,
         patch.objective ?? current.objective,
@@ -159,6 +161,7 @@ export class CaseService {
         patch.dueAt === undefined ? current.dueAt : patch.dueAt,
         patch.clientId === undefined ? current.clientId : patch.clientId,
         patch.assistantId ?? current.assistantId,
+        patch.workflow ?? current.workflow,
         this.ctx.now(),
         id,
       ],

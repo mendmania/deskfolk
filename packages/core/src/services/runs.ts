@@ -6,7 +6,7 @@ import { parseJson } from '../infra/db.ts';
 import { newId } from '../infra/ids.ts';
 import { CLAUDE_MODELS, NANO_USD, type ModelLevel } from '../contracts/models.ts';
 import { chooseLevel, nextLevel } from '../domain/model-routing.ts';
-import { RuntimeError, type AgentRuntime, type RuntimeRequest, type RuntimeResponse } from '../runtime/types.ts';
+import { RuntimeError, type AgentRuntime, type ExecuteOptions, type RuntimeRequest, type RuntimeResponse } from '../runtime/types.ts';
 import { NotFoundError, type OfficeContext } from './context.ts';
 
 type RunRow = Run & { input: string; idempotencyKey: string; timeoutMs: number; cancelRequested: number };
@@ -28,8 +28,10 @@ type OutputOf<R extends RuntimeRequest> = RuntimeResponse<R['purpose']>['output'
 export interface AskOptions<R extends RuntimeRequest> {
   /** The employee asked for this model level. Without it, the task decides. */
   level?: ModelLevel | null;
-  /** Checks an answer in code. When it says no, one more capable model gets a single try. */
-  acceptable?: (output: OutputOf<R>) => boolean;
+  /** Checks an answer in code and says what is wrong with it. Then one more capable model, or the same one in the Claude app, tries again. */
+  problems?: (output: OutputOf<R>) => string[];
+  /** Builds the request again when it is handed over much later than it was made. */
+  latest?: () => R;
 }
 
 /** Failures a more capable model may well get right. Connection and account problems are not among them. */
@@ -37,6 +39,16 @@ const WORTH_A_STRONGER_MODEL: readonly string[] = ['malformed-output', 'refused'
 
 /** One run may read a message, write a reply and have a stronger model try again. */
 const RUN_TIMEOUT_MS = 300_000;
+
+/** Why a waiting run is stopped: what it was based on has changed, so it begins again. */
+const START_OVER = Symbol('start over');
+
+interface ActiveRun {
+  controller: AbortController;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** Waits for the employee to start the Claude app. It then takes no place in the queue, and no clock runs. */
+  waiting: boolean;
+}
 
 export type RunHandler = (tools: RunTools) => Promise<void>;
 
@@ -67,7 +79,7 @@ export interface EnqueueRequest {
  */
 export class RunQueue {
   private readonly handlers = new Map<string, RunHandler>();
-  private readonly active = new Map<string, AbortController>();
+  private readonly active = new Map<string, ActiveRun>();
   private idleWaiters: (() => void)[] = [];
   private stopped = false;
 
@@ -114,6 +126,8 @@ export class RunQueue {
    * are marked interrupted and queued again while attempts remain.
    */
   recover(): number {
+    // Work the Claude app had not answered is offered again. Nothing failed, so it costs no attempt.
+    this.ctx.db.run("UPDATE runs SET status = 'queued', step = NULL, attempt = MAX(attempt - 1, 0) WHERE status = 'waiting_for_input' OR (status = 'running' AND runtimeName = 'claude-app')");
     const stuck = this.ctx.db.all<RunRow>("SELECT * FROM runs WHERE status = 'running'");
     for (const run of stuck) {
       const retry = run.attempt < run.maxAttempts;
@@ -140,19 +154,24 @@ export class RunQueue {
     if (this.stopped) return;
     const queued = this.ctx.db.all<RunRow>("SELECT * FROM runs WHERE status = 'queued' ORDER BY queuedAt, rowid");
     for (const run of queued) {
-      if (this.active.size >= this.concurrency) break;
-      if (this.isPaused(run.assistantId)) continue;
+      if (this.busy() >= this.concurrency) break;
+      if (this.active.has(run.id) || this.isPaused(run.assistantId)) continue;
       const busyCase = run.caseId !== null && [...this.active.keys()].some((id) => this.row(id).caseId === run.caseId);
       if (busyCase) continue;
       void this.start(run);
     }
-    if (this.active.size === 0) this.resolveIdle();
+    if (this.busy() === 0) this.resolveIdle();
+  }
+
+  private busy(): number {
+    return [...this.active.values()].filter((run) => !run.waiting).length;
   }
 
   private async start(run: RunRow): Promise<void> {
     const handler = this.handlers.get(run.kind);
     const controller = new AbortController();
-    this.active.set(run.id, controller);
+    const active: ActiveRun = { controller, timer: undefined, waiting: false };
+    this.active.set(run.id, active);
     assertRunMove(run.status, 'running');
     this.ctx.db.run("UPDATE runs SET status = 'running', attempt = attempt + 1, startedAt = ?, error = NULL, runtimeName = ? WHERE id = ?", [
       this.ctx.now(),
@@ -160,24 +179,93 @@ export class RunQueue {
       run.id,
     ]);
     this.ctx.emit('runs');
-    const timer = setTimeout(() => controller.abort(new RuntimeError('timeout', 'This took too long and was stopped.', true)), run.timeoutMs);
+    this.startClock(active, run.timeoutMs);
 
     try {
       if (!handler) throw new Error(`No handler is registered for "${run.kind}".`);
       await handler(this.toolsFor(run, controller.signal));
       this.finish(run.id, this.cancelRequested(run.id) ? 'cancelled' : 'succeeded', null);
     } catch (error) {
-      this.settleFailure(run.id, error, controller.signal);
+      // The office is closing: the row stays as it is, and the next start picks it up.
+      if (!this.stopped) this.settleFailure(run.id, error, controller.signal);
     } finally {
-      clearTimeout(timer);
+      clearTimeout(active.timer);
       this.active.delete(run.id);
-      this.ctx.emit('runs');
-      queueMicrotask(() => this.pump());
+      if (!this.stopped) {
+        this.ctx.emit('runs');
+        queueMicrotask(() => this.pump());
+      }
     }
+  }
+
+  private startClock(active: ActiveRun, timeoutMs: number): void {
+    active.timer = setTimeout(() => active.controller.abort(new RuntimeError('timeout', 'This took too long and was stopped.', true)), timeoutMs);
+  }
+
+  /** The run waits for the Claude app, or the app is working on it. Either can take as long as the employee likes. */
+  private hold(runId: string, status: 'waiting_for_input' | 'running'): void {
+    const active = this.active.get(runId);
+    if (!active) return;
+    clearTimeout(active.timer);
+    active.waiting = true;
+    const current = this.row(runId).status;
+    if (current === status) return;
+    assertRunMove(current, status);
+    this.ctx.db.run('UPDATE runs SET status = ? WHERE id = ?', [status, runId]);
+    this.ctx.emit('runs');
+    // Other work can go on in the meantime.
+    queueMicrotask(() => this.pump());
+  }
+
+  private resume(runId: string): void {
+    const active = this.active.get(runId);
+    if (!active?.waiting || active.controller.signal.aborted) return;
+    active.waiting = false;
+    this.startClock(active, this.row(runId).timeoutMs);
+    this.ctx.db.run("UPDATE runs SET status = 'running' WHERE id = ?", [runId]);
+    this.ctx.emit('runs');
+  }
+
+  /**
+   * What waiting work was based on has changed: it begins again, so the Claude
+   * app is never given yesterday's facts. An answer to the old request is refused.
+   */
+  startOver(filter: { caseId?: string; kind?: string } = {}): number {
+    const waiting = this.waitingRuns(filter);
+    for (const { row, active } of waiting) {
+      active.waiting = false;
+      this.ctx.db.run("UPDATE runs SET status = 'queued', step = NULL, attempt = MAX(attempt - 1, 0) WHERE id = ?", [row.id]);
+      active.controller.abort(START_OVER);
+    }
+    if (waiting.length > 0) this.ctx.emit('runs');
+    return waiting.length;
+  }
+
+  /** Waiting work that is no longer needed, for example because the client was answered another way. Returns what it was given to do. */
+  dropWaiting(filter: { caseId: string; kind?: string }): Record<string, unknown>[] {
+    return this.waitingRuns(filter).map(({ row, active }) => {
+      this.finish(row.id, 'cancelled', null);
+      this.ctx.db.run('UPDATE runs SET cancelRequested = 1 WHERE id = ?', [row.id]);
+      active.controller.abort();
+      this.ctx.emit('runs');
+      return parseJson<Record<string, unknown>>(row.input, {});
+    });
+  }
+
+  private waitingRuns(filter: { caseId?: string; kind?: string }): { row: RunRow; active: ActiveRun }[] {
+    return [...this.active.entries()]
+      .filter(([, active]) => active.waiting && !active.controller.signal.aborted)
+      .map(([id, active]) => ({ row: this.row(id), active }))
+      .filter(({ row }) => (!filter.caseId || row.caseId === filter.caseId) && (!filter.kind || row.kind === filter.kind));
   }
 
   private settleFailure(runId: string, error: unknown, signal: AbortSignal): void {
     const run = this.row(runId);
+    if (signal.reason === START_OVER) {
+      // Written again in case the change that caused this was rolled back.
+      this.ctx.db.run("UPDATE runs SET status = 'queued', step = NULL WHERE id = ? AND status != 'cancelled'", [runId]);
+      return;
+    }
     if (error instanceof CancelledError || this.cancelRequested(runId) || (error instanceof RuntimeError && error.code === 'cancelled')) {
       this.finish(runId, 'cancelled', null);
       return;
@@ -237,6 +325,7 @@ export class RunQueue {
    */
   async ask<R extends RuntimeRequest>(request: R, signal?: AbortSignal, options: AskOptions<R> = {}): Promise<OutputOf<R>> {
     const runtime = this.ctx.runtime();
+    if (runtime.name === 'claude-app') return this.handOver(runtime, request, signal, options);
     if (runtime.name !== 'claude') return this.attempt(runtime, request, signal);
 
     const settings = this.ctx.settings().claude;
@@ -244,20 +333,36 @@ export class RunQueue {
     const higher = options.level ? null : nextLevel(level, settings);
     let first: OutputOf<R>;
     try {
-      first = await this.attempt(runtime, request, signal, level);
+      first = await this.attempt(runtime, request, signal, { level });
     } catch (error) {
       if (!higher || !(error instanceof RuntimeError) || !WORTH_A_STRONGER_MODEL.includes(error.code)) throw error;
       this.noteStrongerTry(request.runId);
-      return this.attempt(runtime, request, signal, higher);
+      return this.attempt(runtime, request, signal, { level: higher });
     }
-    if (!higher || !options.acceptable || options.acceptable(first)) return first;
+    if (!higher || !options.problems || options.problems(first).length === 0) return first;
     this.noteStrongerTry(request.runId);
     try {
-      return await this.attempt(runtime, request, signal, higher);
+      return await this.attempt(runtime, request, signal, { level: higher });
     } catch (error) {
       if (error instanceof RuntimeError && error.code === 'cancelled') throw error;
       // The first answer is still usable: its problems are shown to the employee.
       return first;
+    }
+  }
+
+  /** The employee's own Claude app does the work, when the employee asks it to. Until then the run waits. */
+  private async handOver<R extends RuntimeRequest>(runtime: AgentRuntime, request: R, signal: AbortSignal | undefined, { problems, latest }: AskOptions<R>): Promise<OutputOf<R>> {
+    if (!this.active.has(request.runId)) throw new RuntimeError('unsupported', 'The Claude app can only be given work that belongs to a case.');
+    try {
+      return await this.attempt(runtime, request, signal, {
+        handover: {
+          onState: (state) => (state === 'answered' ? this.resume(request.runId) : this.hold(request.runId, state === 'working' ? 'running' : 'waiting_for_input')),
+          problems: problems as ((output: unknown) => string[]) | undefined,
+          latest,
+        },
+      });
+    } finally {
+      if (!this.stopped) this.resume(request.runId);
     }
   }
 
@@ -266,11 +371,12 @@ export class RunQueue {
     this.ctx.emit('runs');
   }
 
-  private async attempt<R extends RuntimeRequest>(runtime: AgentRuntime, request: R, signal?: AbortSignal, level?: ModelLevel): Promise<OutputOf<R>> {
+  private async attempt<R extends RuntimeRequest>(runtime: AgentRuntime, request: R, signal?: AbortSignal, options: ExecuteOptions = {}): Promise<OutputOf<R>> {
+    const { level } = options;
     const settings = this.ctx.settings().runtime;
     this.ctx.policy.enforce('send-to-ai-runtime', {
       actor: 'assistant',
-      remoteInference: runtime.name === 'claude' || (runtime.name === 'openclaw' && settings.declaredLocation !== 'this-computer'),
+      remoteInference: runtime.name === 'claude' || runtime.name === 'claude-app' || (runtime.name === 'openclaw' && settings.declaredLocation !== 'this-computer'),
       localOnlyRequired: settings.localOnlyRequired,
     });
     if (runtime.name !== 'demo') this.enforceLimits(runtime);
@@ -278,15 +384,15 @@ export class RunQueue {
     let response: RuntimeResponse<R['purpose']> | null = null;
     let failure: unknown = null;
     try {
-      response = await runtime.execute(request, signal, { level });
+      response = await runtime.execute(request, signal, options);
       return response.output;
     } catch (error) {
       failure = error;
       throw error;
     } finally {
-      // Unusable answers are billed too, so they count towards the budget.
+      // Unusable answers are billed too, so they count towards the budget. Work the Claude app never answered is not a request.
       const billed = failure instanceof RuntimeError ? failure.billed : null;
-      this.ctx.db.run(
+      if (response !== null || runtime.name !== 'claude-app') this.ctx.db.run(
         'INSERT INTO model_usage (runId, at, runtime, model, purpose, ok, inputTokens, outputTokens, requestBytes, durationMs, level, costNanoUsd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           request.runId,
@@ -298,7 +404,7 @@ export class RunQueue {
           response?.usage.inputTokens ?? billed?.inputTokens ?? null,
           response?.usage.outputTokens ?? billed?.outputTokens ?? null,
           response?.requestBytes ?? 0,
-          Date.now() - started,
+          response?.durationMs ?? Date.now() - started,
           level ?? null,
           response?.costNanoUsd ?? billed?.costNanoUsd ?? null,
         ],
@@ -326,12 +432,11 @@ export class RunQueue {
 
   cancel(runId: string): Run {
     const run = this.row(runId);
-    if (run.status === 'queued' || run.status === 'waiting_for_input' || run.status === 'interrupted') {
-      this.finish(runId, 'cancelled', null);
-    } else if (run.status === 'running') {
+    if (run.status === 'queued' || run.status === 'waiting_for_input' || run.status === 'interrupted') this.finish(runId, 'cancelled', null);
+    if (run.status === 'running' || run.status === 'waiting_for_input') {
       this.ctx.db.run('UPDATE runs SET cancelRequested = 1 WHERE id = ?', [runId]);
       this.ctx.runtime().cancel(runId);
-      this.active.get(runId)?.abort();
+      this.active.get(runId)?.controller.abort();
     }
     this.ctx.log({ caseId: run.caseId, actor: 'employee', kind: 'run.cancelled', summary: this.ctx.tr('Cancelled work in progress') });
     this.ctx.emit('runs', 'activity');
@@ -364,7 +469,7 @@ export class RunQueue {
     return this.ctx.db.all<RunRow>(`SELECT * FROM runs ${where} ORDER BY queuedAt DESC, rowid DESC LIMIT ?`, params).map(toRun);
   }
 
-  /** Resolves when no run is executing and none can start. Used by tests and by shutdown. */
+  /** Resolves when no run is executing and none can start. A run that waits for the Claude app is not executing. */
   whenIdle(): Promise<void> {
     return new Promise((resolve) => {
       this.idleWaiters.push(resolve);
@@ -374,7 +479,10 @@ export class RunQueue {
 
   stop(): void {
     this.stopped = true;
-    for (const controller of this.active.values()) controller.abort();
+    for (const { controller, timer } of this.active.values()) {
+      clearTimeout(timer);
+      controller.abort();
+    }
   }
 
   private resolveIdle(): void {

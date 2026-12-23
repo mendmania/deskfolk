@@ -37,6 +37,9 @@ Claude (default): create this employee's API key as described in `docs/CLAUDE-SE
 it by e-mail or chat. Only if your company uses a gateway instead: follow `docs/OPENCLAW-SETUP.md` on the employee's computer and account. Keep the gateway token for step 7; never send it
 by e-mail or chat.
 
+No key wanted? The employee can use the Claude desktop app with their own seat or subscription (`docs/CLAUDE-APP-SETUP.md`). Decide first
+whether personal accounts are allowed for client messages; a Team or Enterprise seat is the better choice.
+
 ## 6. First launch (with the employee)
 1. Welcome → **Import my profile** → choose the file. The office appears in their name and colours.
 2. Confirm name, role and signature; language and tone; Office or Queue view.
@@ -59,6 +62,8 @@ After the last step the first screen shows *Set up Deskfolk*, with what is still
 ## 7. Connect AI
 Claude: *Settings → AI connection → Connection settings*, paste the key, *Store key*, and check the monthly budget. The
 connection check should turn green.
+
+Own Claude app: *Settings → AI connection → Use my Claude app → Add to Claude*, click *Install* in the Claude app, and wait for *Connected*.
 
 Gateway instead: *Settings → AI connection → Connection settings*: address `http://127.0.0.1:19789`, agent `deskfolk`, declared model and
 location, paste the token, **Store token**, **Check again**. Every line verified by the app should be green.
@@ -90,7 +95,8 @@ page with ten steps in English, using a pretend Google Chat.
 ## Offboarding
 1. Stop scheduled work: *Automations → Pause all*; quit the app.
 2. Preserve required records: the employee or IT creates an encrypted backup to the company archive, per retention policy.
-3. Revoke AI access: switch off the employee's key in the Claude Console. With a gateway, revoke its model key and, on the computer,
+3. Revoke AI access: switch off the employee's key in the Claude Console. With their own Claude app, remove their seat, or have them remove the
+   Deskfolk extension and delete the chats with client messages. With a gateway, revoke its model key and, on the computer,
    `openclaw --profile deskfolk gateway uninstall`, then remove `~/.openclaw-deskfolk` per policy.
 4. Remove the token: Deskfolk *Settings → AI connection → Remove* (or delete the app data `secure/` folder).
 5. Transfer specific cases only if authorised: today this means exporting the text of those cases and recreating them

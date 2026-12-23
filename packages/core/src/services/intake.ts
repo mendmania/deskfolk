@@ -1,10 +1,9 @@
 import type { CaptureAnalysis, CaseSummary, DocumentCategory, Reminder, WorkflowKind } from '../contracts/domain.ts';
-import { ROLE_TEMPLATES } from '../contracts/roles.ts';
 import { appHelp } from '../domain/app-help.ts';
+import { senderOf, splitHeaders } from '../domain/message-headers.ts';
 import { parseReminderIntent } from '../domain/reminder-intent.ts';
 import { localDateString, localString, toLocal } from '../domain/time.ts';
 import { newId } from '../infra/ids.ts';
-import { phrase } from '../i18n/index.ts';
 import { detectLanguage } from '../runtime/language.ts';
 import type { Understanding } from '../runtime/types.ts';
 import type { BriefingService } from './briefing.ts';
@@ -15,6 +14,7 @@ import type { DocumentService } from './documents.ts';
 import type { ReminderService } from './reminders.ts';
 import type { RunQueue } from './runs.ts';
 import type { ResearchService } from './research.ts';
+import { OBJECTIVES, titleFor, workflowFor } from './work-kind.ts';
 import type { WorkflowService } from './workflows.ts';
 
 interface Services {
@@ -30,7 +30,8 @@ interface Services {
 
 export interface StartRequest {
   text: string;
-  workflow: WorkflowKind;
+  /** Null: decided when the message is read. */
+  workflow: WorkflowKind | null;
   title?: string;
   clientId?: string | null;
   /** Creates the client first; only ever on the employee's explicit confirmation. */
@@ -42,9 +43,16 @@ export interface StartRequest {
   versionId?: string | null;
 }
 
-/** A client's message that came from the Inbox: who sent it is known, and it has already been read once. */
+/** Both null when the Claude app will read the message later. */
+export interface MailReading {
+  understanding: Understanding | null;
+  workflow: WorkflowKind | null;
+  title: string;
+}
+
+/** A client's message that came from the Inbox: who sent it is known, and unless the Claude app will read it later, it has been read once. */
 export interface ReceivedMail {
-  understanding: Understanding;
+  understanding: Understanding | null;
   senderName: string | null;
   senderEmail: string | null;
   /** Chat messages have none. */
@@ -135,11 +143,13 @@ export class IntakeService {
       return { ...base, kind: 'unknown', suggestedWorkflow: 'document-summary', understood: tr('A document summary. Choose the document to summarise.'), questions: [tr('Which document should I summarise?')] };
     }
 
+    if (this.readsLater()) return this.unreadMessage(base, input, options.clientId ?? null);
+
     const understanding = await this.read(input);
     const match = options.clientId
       ? { client: this.s.clients.get(options.clientId), matchedBy: null as 'email' | 'company-name' | null, similar: [] }
       : this.s.clients.identify({ email: understanding.senderEmail, company: understanding.company });
-    const workflow = this.workflowFor(understanding);
+    const workflow = workflowFor(understanding, this.ctx.profile().employee.role);
     const needed = NEEDED_SOURCES[workflow] ?? [];
     const available = new Set(this.s.documents.list().filter((d) => d.scope === 'organization' || (match.client && d.clientId === match.client.id)).map((d) => d.category));
     const questions: string[] = [];
@@ -164,14 +174,42 @@ export class IntakeService {
     };
   }
 
+  /** With the Claude app, a message is read when the employee asks the app to, not while they wait here. */
+  private readsLater(): boolean {
+    return this.ctx.runtime().name === 'claude-app';
+  }
+
+  /** What can be said about a message without an AI: who wrote it, if that is on it. */
+  private unreadMessage(base: CaptureAnalysis, input: string, clientId: string | null): CaptureAnalysis {
+    const tr = this.ctx.tr;
+    const { headers, body } = splitHeaders(input);
+    const sender = senderOf(headers.from);
+    const company = headers.company || null;
+    const match = clientId ? { client: this.s.clients.get(clientId), matchedBy: null, similar: [] } : this.s.clients.identify({ email: sender.email, company });
+    return {
+      ...base,
+      kind: 'message',
+      title: provisionalTitle(headers.subject || body, match.client?.name ?? company),
+      understood: tr('A message. Claude reads it when you ask your Claude app to prepare your replies.'),
+      client: match.client ? { id: match.client.id, name: match.client.name, matchedBy: match.matchedBy ?? 'company-name' } : null,
+      newClient: !match.client && company ? { name: company, contactName: sender.name, contactEmail: sender.email } : null,
+      similarClients: match.similar.map((client) => ({ id: client.id, name: client.name })),
+      questions: !match.client && !company && !sender.email ? [tr('Which client is this from?')] : [],
+    };
+  }
+
   /**
    * Reads a client's e-mail. Unlike `analyze`, the text is always a message to
    * the employee: "Remind me on Friday" in it is the client's request, and never
    * a command to Deskfolk.
    */
-  async readMail(text: string, clientName: string | null): Promise<{ understanding: Understanding; workflow: WorkflowKind; title: string }> {
+  async readMail(text: string, clientName: string | null): Promise<MailReading> {
+    if (this.readsLater()) {
+      const { headers, body } = splitHeaders(text.trim());
+      return { understanding: null, workflow: null, title: provisionalTitle(headers.subject || body, clientName) };
+    }
     const understanding = await this.read(text.trim());
-    return { understanding, workflow: this.workflowFor(understanding), title: titleFor(understanding, clientName ?? understanding.company, this.ctx.profile().preferences.uiLanguage) };
+    return { understanding, workflow: workflowFor(understanding, this.ctx.profile().employee.role), title: titleFor(understanding, clientName ?? understanding.company, this.ctx.profile().preferences.uiLanguage) };
   }
 
   private async read(text: string): Promise<Understanding> {
@@ -196,7 +234,8 @@ export class IntakeService {
     }
 
     return this.ctx.db.tx(() => {
-      const workflow = request.workflow;
+      // Decided when the message is read; until then the case is a plain reply.
+      const workflow = request.workflow ?? 'general-reply';
       const summary = this.s.cases.create({
         title: request.title?.trim() || text.split('\n')[0]?.slice(0, 80) || this.ctx.tr('New case'),
         objective: this.ctx.tr(OBJECTIVES[workflow]),
@@ -209,12 +248,12 @@ export class IntakeService {
       if (workflow === 'meeting-notes') {
         this.s.cases.patchContext(summary.id, { notes: { text, meetingDate: request.meetingDate ?? null } });
         this.s.runs.enqueue({ caseId: summary.id, kind: 'process-notes', assistantId: 'chief-of-staff', idempotencyKey: `process-notes:${summary.id}` });
-        return this.s.cases.move(summary.id, 'in_progress', this.ctx.tr('Your assistants are reading the notes'), 'employee');
+        return this.s.cases.move(summary.id, 'in_progress', this.readsLater() ? this.ctx.tr('Waiting for your Claude app') : this.ctx.tr('Your assistants are reading the notes'), 'employee');
       }
       if (workflow === 'document-summary') {
         if (!request.versionId) throw new RuleError('Choose the document to summarise.');
         this.s.runs.enqueue({ caseId: summary.id, kind: 'summarize-document', assistantId: 'research', input: { versionId: request.versionId }, idempotencyKey: `summarize:${summary.id}:${request.versionId}` });
-        return this.s.cases.move(summary.id, 'in_progress', this.ctx.tr('Your assistants are reading the document'), 'employee');
+        return this.s.cases.move(summary.id, 'in_progress', this.readsLater() ? this.ctx.tr('Waiting for your Claude app') : this.ctx.tr('Your assistants are reading the document'), 'employee');
       }
       if (workflow === 'personal-task' || workflow === 'client-briefing') {
         return this.s.cases.move(summary.id, 'in_progress', text.slice(0, 160), 'employee');
@@ -230,6 +269,7 @@ export class IntakeService {
       // Work continues from the reading the employee just confirmed, instead of paying for (and perhaps getting) a different one.
       const understanding = mail?.understanding ?? this.alreadyRead(text);
       if (understanding) this.s.cases.patchContext(summary.id, { understanding, understoodMessageId: message.id });
+      if (request.workflow === null) this.s.cases.patchContext(summary.id, { undecided: { title: summary.title } });
       this.s.workflows.requestReply(summary.id, 'full');
       return this.s.cases.get(summary.id);
     });
@@ -246,13 +286,6 @@ export class IntakeService {
       recurrence: input.recurring ?? null,
       dedupeKey: `manual:${input.caseId ?? ''}:${input.title.toLowerCase()}:${input.local}`,
     }).reminder;
-  }
-
-  private workflowFor(understanding: Understanding): WorkflowKind {
-    const allowed = ROLE_TEMPLATES[this.ctx.profile().employee.role].workflows;
-    const wanted: WorkflowKind = understanding.intent === 'quote' ? 'quote-reply' : understanding.intent === 'order-status' ? 'order-status-reply' : 'general-reply';
-    // Any role may still handle any message; the template only sets what is suggested first.
-    return allowed.includes(wanted) || wanted !== 'general-reply' ? wanted : 'general-reply';
   }
 
   /** Questions about the employee's own work are answered from local records, without a model. */
@@ -285,16 +318,6 @@ export class IntakeService {
   }
 }
 
-const OBJECTIVES: Record<WorkflowKind, string> = {
-  'quote-reply': phrase('Answer the client\u2019s price and availability request with evidence.'),
-  'order-status-reply': phrase('Tell the client the verified status of their order.'),
-  'general-reply': phrase('Prepare a reply for review.'),
-  'meeting-notes': phrase('Summarise the meeting and agree the follow-up tasks.'),
-  'document-summary': phrase('Summarise the selected document.'),
-  'client-briefing': phrase('Understand where things stand with this client.'),
-  'personal-task': phrase('Personal task.'),
-};
-
 /** A short question to Deskfolk itself, or just a code, rather than a client's message or something to write. */
 function isOwnQuestion(text: string): boolean {
   if (text.length > 160 || text.includes('\n')) return false;
@@ -309,18 +332,10 @@ function looksLikeMeetingNotes(text: string): boolean {
   return cues >= 2 && !/^from:/im.test(text);
 }
 
-/** Case titles are the employee's own records, so they follow the interface language. */
-function titleFor(understanding: Understanding, client: string | null, language: 'en' | 'sq'): string {
-  const who = client ? ` \u2014 ${client}` : '';
-  const item = understanding.items[0];
-  if (understanding.intent === 'quote' && item) {
-    const more = new Set(understanding.items.map((entry) => entry.identifier)).size - 1;
-    const rest = more > 0 ? (language === 'sq' ? ` dhe ${more} të tjera` : ` and ${more} more`) : '';
-    return `${language === 'sq' ? 'Ofertë' : 'Quote'}: ${item.quantity ?? ''} ${item.identifier}`.replace(/\s+/g, ' ').trim() + rest + who;
-  }
-  if (understanding.intent === 'order-status' && understanding.orderIds[0]) {
-    const id = understanding.orderIds[0];
-    return (language === 'sq' ? `Porosia ${id}: statusi i dorëzimit` : `Order ${id}: delivery status`) + who;
-  }
-  return (understanding.subject ?? understanding.summary.slice(0, 60)) + who;
+/** Until the message has been read: its subject or first line, and who it is from. */
+function provisionalTitle(text: string, client: string | null): string {
+  const lines = text.split('\n').map((entry) => entry.trim()).filter(Boolean);
+  // "Hi Arta," says nothing about the message.
+  const line = lines.find((entry) => !(entry.endsWith(',') && entry.length < 40)) ?? lines[0] ?? '';
+  return line.slice(0, 80) + (client ? ` \u2014 ${client}` : '');
 }

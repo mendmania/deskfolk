@@ -3,7 +3,8 @@
 Ordered by business value and dependency. Each step must keep every existing test green.
 
 ## Next: pilot readiness (weeks)
-1. **Real Claude check**: `docs/CLAUDE-SETUP.md`, last section, in English and Albanian; adjust the model choice from what
+1. **Install the add-on in a real Claude desktop app**, on Mac and Windows, and prepare ten realistic replies with it
+   (`docs/CLAUDE-APP-SETUP.md`). Then **real key check**: `docs/CLAUDE-SETUP.md`, last section, in English and Albanian; adjust the model choice from what
    it shows. If a gateway is wanted too, **validate it** on one Mac and one Windows laptop: run `docs/OPENCLAW-SETUP.md`, record the unverified
    points, adjust `tools/prepare-gateway.mjs` to the schema, run the opt-in smoke test.
 2. **Windows build and test run**: installer, DPAPI token storage, notifications, startup item, the e2e suite.

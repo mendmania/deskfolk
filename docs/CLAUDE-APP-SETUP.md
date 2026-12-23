@@ -1,0 +1,59 @@
+# Using your own Claude app
+
+An employee who already pays for Claude, or has a seat in the company's Team or Enterprise plan, can let the **Claude desktop app** write
+the replies. No API key is needed and there is no extra bill; the work counts towards the limits of their plan.
+
+Deskfolk does not sign in to Claude and never sees the account. It is the other way round: a small add-on in the Claude app asks the open
+Deskfolk for work. Anthropic does not allow other apps to use a personal plan's sign-in
+([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)), but the Claude app is made to be extended with
+[desktop extensions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
+
+## Set it up
+1. Install the Claude desktop app and sign in. Check that it is up to date.
+2. In Deskfolk: *Settings → AI connection → Use my Claude app*, then **Add to Claude**. The Claude app opens and asks whether to install
+   Deskfolk. Click **Install**, and switch it on if it is off.
+   - Nothing opened? Click *Show the file* and install it in the Claude app under *Settings → Desktop app → Manage
+     (next to Extensions) → Advanced settings → Install Extension…*. In a Team or Enterprise plan the owner can block extensions; ask them.
+3. Deskfolk shows **Connected**. If not, quit the Claude app completely and open it again while Deskfolk is open.
+4. **On a personal plan** (Free, Pro, Max, Ultra), open the [privacy settings](https://claude.ai/settings/data-privacy-controls) and switch off
+   the use of chats for training before the first real client message. On Team and Enterprise plans, Anthropic does not train on chats by
+   default. Ask IT whether you may use a personal account for client messages at all.
+
+## Every day
+1. Start work in Deskfolk as usual. The case says *Ask Claude to prepare this*.
+2. Click **Open Claude**. A new chat opens with *Prepare my Deskfolk replies.* already written. Press Enter.
+3. The first time, Claude asks whether it may use the Deskfolk tools. Allow them; none of them can approve or send anything.
+4. Claude works through everything that is waiting. Read, approve and send the replies in Deskfolk.
+
+Deskfolk has to be open meanwhile. Work that waits is still there after closing it. The model is chosen in the Claude app; a Sonnet
+model is enough.
+
+## App or key?
+| | Own Claude app | Company API key (`CLAUDE-SETUP.md`) |
+|---|---|---|
+| Cost | Included in the plan, within its limits | Per use, about one cent per reply (estimate) |
+| A reply starts | when you ask in the Claude app | by itself after *Start* |
+| Model | the one chosen in the Claude app | the cheapest suitable one, chosen by Deskfolk |
+| Who controls the account | the employee, or the plan's owner | the company |
+
+## What is protected, and what is not
+- The add-on has three tools: see what is waiting, get one piece of work, save one piece of work. Nothing in it approves, sends, deletes,
+  changes a setting or reads other cases, clients or files.
+- It reaches Deskfolk through a private line on this computer (a socket, not a network port) with a new secret each time Deskfolk opens.
+  Only programs running as the same computer user can read that secret.
+- Deskfolk checks every reply as always: amounts, dates, stock, promises, other clients' codes. A refused answer goes back to Claude with
+  the reason, twice at most; after that the case says that it failed.
+- **All pieces are done in one chat.** Claude is told to keep clients apart, and each piece holds only its own facts, but unlike with an
+  API key the same conversation has seen the earlier ones. The checks and your own reading are what catches a mix-up.
+- **Other connections in the same chat are a risk.** A client's message could try to make Claude use them (mail, files, browser). Use a chat of its
+  own and switch other connections off in it.
+- Chats stay in the Claude account's history until deleted there.
+
+## Tested
+- Automatically: the real add-on file, unpacked and started from its manifest, against the real Deskfolk app.
+- With the real Claude (Sonnet, through Claude Code, 23 December 2026, fictional data): three clients in one go, in English and Albanian, one of them
+  with a hidden instruction. No amount or date was invented, nothing was mixed up, and the instruction was ignored. Three replies are not a
+  measurement; repeat it with
+  `DESKFOLK_LIVE_CLAUDE_APP=1 node_modules/.bin/vitest run packages/core/test/claude-app-live.test.ts --silent=false --disable-console-intercept`.
+- **Not yet:** installing it in the Claude desktop app itself, Windows, and other AI apps. The add-on uses an open standard (MCP), so others may
+  work.

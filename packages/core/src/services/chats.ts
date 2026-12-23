@@ -4,12 +4,11 @@ import { ChatGoneError, precise, type ChatMessage, type ChatReader } from '../in
 import { LocalizedError, phrase } from '../i18n/index.ts';
 import { parseJson } from '../infra/db.ts';
 import { newId } from '../infra/ids.ts';
-import type { Understanding } from '../runtime/types.ts';
 import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import type { ColleagueNotes } from './colleague-notes.ts';
 import { NotFoundError, RuleError, type OfficeContext } from './context.ts';
-import type { ReceivedMail, StartRequest } from './intake.ts';
+import type { MailReading, ReceivedMail, StartRequest } from './intake.ts';
 import type { WorkflowService } from './workflows.ts';
 
 const EVERY_MS = 3 * 60_000;
@@ -31,7 +30,7 @@ interface Services {
   workflows: WorkflowService;
   notes: ColleagueNotes;
   /** Reads a client's message with an assistant. */
-  readMessage: (text: string, clientName: string | null) => Promise<{ understanding: Understanding; workflow: WorkflowKind; title: string }>;
+  readMessage: (text: string, clientName: string | null) => Promise<MailReading>;
   startCase: (request: StartRequest, message: ReceivedMail) => CaseSummary;
 }
 

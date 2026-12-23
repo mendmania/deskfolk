@@ -123,7 +123,7 @@ export function DraftPanel({ detail, acknowledged, onToggleAcknowledged }: { det
   const [historyOpen, setHistoryOpen] = useState(false);
   const [instruction, setInstruction] = useState('');
   const caseId = detail.summary.id;
-  const working = detail.runs.some((r) => r.status === 'running' || r.status === 'queued');
+  const working = detail.runs.some((r) => r.status === 'running' || r.status === 'queued' || r.status === 'waiting_for_input');
   const sideVersion = detail.drafts.find((d) => !d.isCurrent && d.author === 'assistant' && draft.current && d.versionNo > draft.current.versionNo);
   const pending = detail.approvals.some((a) => a.status === 'pending');
 

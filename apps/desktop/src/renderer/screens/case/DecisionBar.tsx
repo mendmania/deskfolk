@@ -1,5 +1,5 @@
 import type { CaseDetail } from '@deskfolk/core/contracts';
-import { BellRing, Check, FlaskConical, Hourglass, Reply, RotateCw, Send, X } from 'lucide-react';
+import { BellRing, Check, CircleStop, FlaskConical, Hourglass, Reply, RotateCw, Send, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatLocal } from '../../lib/format';
 import { useLocale, useT } from '../../lib/i18n';
@@ -7,7 +7,9 @@ import { useAction, useQuery } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, TextArea, TextInput } from '../../ui/controls';
 import { Dialog } from '../../ui/overlay';
+import { AskClaude } from '../shared/ClaudeApp';
 import { ApprovedActions } from './ApprovedActions';
+import { waitsForClaude } from './CaseGuide';
 
 function RecordReplyDialog({ caseId, inChat, open, onClose }: { caseId: string; inChat: boolean; open: boolean; onClose: () => void }) {
   const t = useT();
@@ -111,6 +113,15 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
     );
   } else if (openConflicts) {
     hint = t('Decide which value applies above. Until then nothing can be approved.');
+  } else if (waitsForClaude(detail)) {
+    content = (
+      <>
+        <AskClaude />
+        <Button variant="ghost" icon={<CircleStop />} onClick={() => detail.runs.filter((r) => r.status === 'waiting_for_input').forEach((r) => void run('runs.cancel', { id: r.id }))}>
+          {t('Stop waiting')}
+        </Button>
+      </>
+    );
   } else if (pending && current) {
     hint = dirty ? t('Save or discard your changes before approving.') : unchecked.length > 0 ? t('Tick the points you have checked yourself to approve.') : null;
     content = rejecting ? (

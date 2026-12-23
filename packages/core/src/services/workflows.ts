@@ -25,6 +25,7 @@ import type { ReminderService } from './reminders.ts';
 import type { ResearchOutcome, ResearchService } from './research.ts';
 import type { RunQueue, RunTools } from './runs.ts';
 import type { TaskService } from './tasks.ts';
+import { OBJECTIVES, titleFor, workflowFor } from './work-kind.ts';
 
 interface Services {
   cases: CaseService;
@@ -74,6 +75,8 @@ export class WorkflowService {
     if (level) this.requireLevel(level);
     // A rewrite that has not started yet will already see every change made until it does.
     if (mode === 'recompose' && !level && this.s.runs.hasQueued(caseId, 'prepare-reply')) return;
+    // The same goes for one the Claude app has not answered: it begins again.
+    if (mode !== 'nudge' && this.s.runs.startOver({ caseId, kind: 'prepare-reply' }) > 0) return;
     const base = this.s.drafts.current(caseId);
     this.s.runs.enqueue({
       caseId,
@@ -83,9 +86,9 @@ export class WorkflowService {
       idempotencyKey: `prepare-reply:${caseId}:${mode}${level ? `:${level}` : ''}:${base?.id ?? 'none'}:${this.s.facts.sourceVersions(caseId).map((v) => v.versionId).join(',')}:${this.s.cases.messages(caseId).length}${mode === 'recompose' ? `:${fingerprint(amountsOf(this.s.facts.list(caseId)))}` : ''}`,
     });
     const summary = this.s.cases.get(caseId);
-    if (summary.status === 'new') this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a reply'));
+    if (summary.status === 'new') this.s.cases.move(caseId, 'in_progress', this.underway(this.ctx.tr('Your assistants are preparing a reply')));
     if (mode === 'nudge' && summary.status === 'follow_up_due') {
-      this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a follow-up'), 'employee');
+      this.s.cases.move(caseId, 'in_progress', this.underway(this.ctx.tr('Your assistants are preparing a follow-up')), 'employee');
     }
   }
 
@@ -167,6 +170,7 @@ export class WorkflowService {
     const previousStatus = statusOf(this.s.facts.list(caseId));
     const previousWarnings = new Set(this.s.drafts.current(caseId)?.warnings.map((warning) => warning.key));
     this.s.research.run(caseId);
+    if (previousAmounts !== amountsOf(this.s.facts.list(caseId)) || previousStatus !== statusOf(this.s.facts.list(caseId))) this.s.runs.startOver({ caseId });
     this.proposeTasks(caseId);
     const draft = this.s.drafts.revalidateCurrent(caseId);
     this.s.approvals.revalidate(caseId, reason);
@@ -196,7 +200,7 @@ export class WorkflowService {
     const wasMissing = status === 'waiting_for_information' && !this.s.facts.list(caseId).some((fact) => fact.key === 'shipping_cost' && fact.status === 'missing');
     if (!waitsForClient && !wasMissing) return;
     if (waitsForClient) this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('You are writing to the client again.'));
-    this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are preparing a reply'), 'employee');
+    this.s.cases.move(caseId, 'in_progress', this.underway(this.ctx.tr('Your assistants are preparing a reply')), 'employee');
     this.requestReply(caseId, 'recompose');
   }
 
@@ -334,6 +338,8 @@ export class WorkflowService {
 
   private waitForClient(caseId: string, followUp: Reminder | null, actor: 'employee' | 'system'): void {
     const { status } = this.s.cases.get(caseId);
+    // The client has been answered, so whatever the Claude app was still to write is not needed.
+    this.s.runs.dropWaiting({ caseId });
     const when = followUp ? ` ${this.ctx.tr('Follow-up on {date} at {time}.', { date: followUp.localIntent.local.slice(0, 10), time: followUp.localIntent.local.slice(11) })}` : '';
     if (!canMoveCase(status, 'waiting_for_customer')) this.s.cases.move(caseId, 'in_progress', '', actor);
     this.s.cases.move(caseId, 'waiting_for_customer', this.ctx.tr('Waiting for {name} to reply.', { name: this.contactName(caseId) ?? this.ctx.tr('the client') }) + when, actor);
@@ -378,6 +384,9 @@ export class WorkflowService {
       });
       this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('The client replied.'));
       this.s.approvals.withdraw(caseId, this.ctx.tr('The client wrote again.'));
+      // A reply the Claude app has not written yet would answer the old message.
+      this.s.runs.dropWaiting({ caseId, kind: 'revise-draft' });
+      this.s.runs.startOver({ caseId });
       this.s.cases.move(caseId, 'in_progress', this.readReply(name), mail.actor);
       return message;
     });
@@ -389,7 +398,7 @@ export class WorkflowService {
     const reading = this.s.runs.list({ caseId, active: true }).some((run) => run.kind === 'process-reply');
     if (unread.length === 0 || reading) return;
     if (choice === 'prepare') {
-      this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are reading the reply'), 'employee');
+      this.s.cases.move(caseId, 'in_progress', this.underway(this.ctx.tr('Your assistants are reading the reply')), 'employee');
       this.s.runs.enqueue({ caseId, kind: 'process-reply', assistantId: 'chief-of-staff', input: { messageIds: unread }, idempotencyKey: `process-reply:${newId('ask')}` });
       return;
     }
@@ -433,12 +442,14 @@ export class WorkflowService {
       const message = this.s.cases.addMessage({ caseId, direction: 'inbound', body, senderName: this.contactName(caseId) });
       this.ctx.log({ caseId, clientId: summary.clientId, actor: 'employee', kind: 'reply.recorded', summary: this.ctx.tr('Recorded a reply from the client') });
       this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('The client replied.'));
-      this.s.cases.move(caseId, 'in_progress', this.ctx.tr('Your assistants are reading the reply'), 'employee');
+      this.s.cases.move(caseId, 'in_progress', this.underway(this.ctx.tr('Your assistants are reading the reply')), 'employee');
+      // What the Claude app has not written yet would answer an older message. One it has not read is read together with this one.
+      const unanswered = this.s.runs.dropWaiting({ caseId }).flatMap((input) => (input.messageIds as string[] | undefined) ?? []);
       this.s.runs.enqueue({
         caseId,
         kind: 'process-reply',
         assistantId: 'chief-of-staff',
-        input: { messageIds: [message.id] },
+        input: { messageIds: [...unanswered, message.id] },
         idempotencyKey: `process-reply:${message.id}`,
       });
     });
@@ -483,9 +494,13 @@ export class WorkflowService {
       return;
     }
 
+    // The client wrote again in the meantime. The employee reads that first.
+    if (this.unread(caseId).length > 0) return;
+
     tools.step('communication', this.ctx.tr('Writing the reply'));
-    const brief = this.buildBrief(caseId, mode === 'nudge' ? 'follow-up-nudge' : undefined);
-    const composed = await this.compose(tools, caseId, brief, level);
+    const intent = mode === 'nudge' ? 'follow-up-nudge' : undefined;
+    const brief = this.buildBrief(caseId, intent);
+    const composed = await this.compose(tools, caseId, brief, level, intent);
     const { version, applied } = this.s.drafts.addFromAssistant({
       caseId,
       runId: tools.runId,
@@ -520,11 +535,18 @@ export class WorkflowService {
 
     tools.step('communication', revisionLabel(instruction, this.ctx.tr));
     const brief = this.buildBrief(caseId);
-    const before = this.blockingCount(caseId, base);
+    const before = this.blocking(caseId, base).length;
+    const text = { subject: base.subject, body: base.body };
     const revised = await tools.ask(
-      { purpose: 'revise-draft', runId: tools.runId, brief, draft: { subject: base.subject, body: base.body }, instruction },
-      // The employee may have asked for, or already written, something the evidence does not cover. Only new problems count.
-      { acceptable: (draft) => instruction.kind === 'custom' || this.blockingCount(caseId, draft) <= before },
+      { purpose: 'revise-draft', runId: tools.runId, brief, draft: text, instruction },
+      {
+        // The employee may have asked for, or already written, something the evidence does not cover. Only new problems count.
+        problems: (draft) => {
+          const found = instruction.kind === 'custom' ? [] : this.blocking(caseId, draft);
+          return found.length > before ? found : [];
+        },
+        latest: () => ({ purpose: 'revise-draft', runId: tools.runId, brief: this.buildBrief(caseId), draft: text, instruction }),
+      },
     );
     const language: Language = instruction.kind === 'translate' ? instruction.language : base.language;
     const { version, applied } = this.s.drafts.addFromAssistant({
@@ -551,10 +573,17 @@ export class WorkflowService {
     const messages = this.s.cases.messages(caseId).filter((m) => ids.includes(m.id));
     const messageId = messages.at(-1)?.id;
     if (!messageId) throw new RuleError('The recorded reply could not be found.');
-    const summary = this.s.cases.get(caseId);
 
+    // The client wrote again before anyone had read the first message.
+    const context = this.s.cases.context(caseId);
+    const first = this.s.cases.messages(caseId).find((m) => m.direction === 'inbound');
+    if (!context.understanding && first && !ids.includes(first.id)) await this.understand(tools, caseId);
+
+    const summary = this.s.cases.get(caseId);
     tools.step('chief-of-staff', this.ctx.tr('Reading the reply'));
-    const reply = await tools.ask({ purpose: 'understand-message', runId: tools.runId, message: messages.map((m) => m.body).join('\n\n') });
+    // Work that begins again does not read the same message twice.
+    const read = context.latestReplyMessageId === messageId ? context.latestReply : null;
+    const reply = read ?? (await tools.ask({ purpose: 'understand-message', runId: tools.runId, message: messages.map((m) => m.body).join('\n\n') }));
     this.s.cases.patchContext(caseId, { latestReply: reply, latestReplyMessageId: messageId, unreadReply: this.unread(caseId).filter((id) => !ids.includes(id)) });
 
     if (summary.clientId) {
@@ -691,11 +720,16 @@ export class WorkflowService {
   // Shared steps
   // ------------------------------------------------------------------
 
-  private async compose(tools: RunTools, caseId: string, brief: ReplyBrief, level: ModelLevel | null): Promise<Composed> {
+  private async compose(tools: RunTools, caseId: string, brief: ReplyBrief, level: ModelLevel | null, intent?: ReplyBrief['intent']): Promise<Composed> {
     // In an e-mail conversation the reply keeps the client's subject, or mail programs would show it as a new one.
     const conversation = this.s.mail.conversation(caseId);
     const titled = (draft: Composed): Composed => (conversation ? { ...draft, subject: replySubject(conversation.subject) ?? draft.subject } : draft);
-    return titled(await tools.ask({ purpose: 'compose-reply', runId: tools.runId, brief }, { level, acceptable: (draft) => this.passesReview(caseId, titled(draft)) }));
+    return titled(
+      await tools.ask(
+        { purpose: 'compose-reply', runId: tools.runId, brief },
+        { level, problems: (draft) => this.reviewProblems(caseId, titled(draft)), latest: () => ({ purpose: 'compose-reply', runId: tools.runId, brief: this.buildBrief(caseId, intent) }) },
+      ),
+    );
   }
 
   private async understand(tools: RunTools, caseId: string): Promise<Understanding | null> {
@@ -725,10 +759,32 @@ export class WorkflowService {
       understoodMessageId: request.id,
       replyLanguage,
     });
+    this.decideKind(caseId, understanding);
     // Set after the understanding is stored: who wrote decides which contact this is.
     const name = firstName(understanding.senderName) ?? firstName(request.senderName) ?? firstName(replyContact(this.s.cases, this.s.clients, caseId)?.name);
     this.s.cases.patchContext(caseId, { recipientFirstName: name });
     return understanding;
+  }
+
+  /** With the Claude app nothing happens until the employee asks the app, so the case must not say otherwise. */
+  private underway(text: string): string {
+    return this.ctx.runtime().name === 'claude-app' ? this.ctx.tr('Waiting for your Claude app') : text;
+  }
+
+  /** A case opened before its message was read becomes a quote, an order question or a plain reply now. */
+  private decideKind(caseId: string, understanding: Understanding): void {
+    const { undecided } = this.s.cases.context(caseId);
+    if (!undecided) return;
+    const summary = this.s.cases.get(caseId);
+    const { employee, preferences } = this.ctx.profile();
+    const workflow = workflowFor(understanding, employee.role);
+    this.s.cases.patchContext(caseId, { undecided: null });
+    this.s.cases.update(caseId, {
+      workflow,
+      objective: this.ctx.tr(OBJECTIVES[workflow]),
+      // A title the employee has changed stays.
+      ...(summary.title === undecided.title ? { title: titleFor(understanding, summary.clientName ?? understanding.company, preferences.uiLanguage) } : {}),
+    });
   }
 
   /** Company systems are asked for current data first, so a reply does not rest on this morning's stock. */
@@ -747,13 +803,13 @@ export class WorkflowService {
   }
 
   /** The same deterministic review the employee sees, applied before a draft is stored. */
-  private passesReview(caseId: string, draft: Composed): boolean {
-    // An undecided conflict blocks every draft, however good the wording: a stronger model cannot help.
-    return this.s.facts.openConflicts(caseId).length > 0 || this.blockingCount(caseId, draft) === 0;
+  private reviewProblems(caseId: string, draft: Composed): string[] {
+    // An undecided conflict blocks every draft, however good the wording: another try cannot help.
+    return this.s.facts.openConflicts(caseId).length > 0 ? [] : this.blocking(caseId, draft);
   }
 
-  private blockingCount(caseId: string, draft: Composed): number {
-    return this.s.drafts.check(caseId, { subject: draft.subject, body: draft.body }).filter((warning) => warning.severity === 'block').length;
+  private blocking(caseId: string, draft: Composed): string[] {
+    return this.s.drafts.check(caseId, { subject: draft.subject, body: draft.body }).filter((warning) => warning.severity === 'block').map((warning) => warning.message);
   }
 
   private reportReview(caseId: string, version: DraftVersion): void {

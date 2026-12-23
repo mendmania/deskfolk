@@ -149,8 +149,10 @@ follow. It uses a pretend Google Chat and needs no account.
 3. **AI connection.** Ask: *"Has your company's IT set up a Deskfolk AI connection for you?"*
    - **Yes:** after the app starts, they paste the key IT gave them in *Settings → AI connection → Connection settings*
      (in Albanian: *Cilësimet → Lidhja me IA*) and click *Store key*; you never see or handle the key. Background for IT:
-     `docs/CLAUDE-SETUP.md`, or `docs/OPENCLAW-SETUP.md` if the company runs a gateway. A personal Claude plan cannot be
-     used: Anthropic does not allow it for other apps.
+     `docs/CLAUDE-SETUP.md`, or `docs/OPENCLAW-SETUP.md` if the company runs a gateway. Never
+     paste a personal Claude sign-in token there: Anthropic does not allow it for other apps.
+   - **No, but they use the Claude desktop app with a subscription:** after the app starts, *Settings → AI connection → Use my Claude app*, then
+     *Add to Claude*. They click *Install* themselves. Mention the privacy setting in `docs/CLAUDE-APP-SETUP.md`.
    - **No:** they can continue. Without it Deskfolk still keeps their cases, clients, files, reminders and the morning
      briefing, but anything an assistant writes (replies, summaries, tasks from meeting notes) needs the AI connection.
      Suggest trying the demo later to see that part.

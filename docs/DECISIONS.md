@@ -238,3 +238,18 @@ opposite problem: a price list imported once looked just as reliable three month
 - **A later copy replaces the earlier list, after one question.** People add the new export instead of looking for *Replace*. Two active
   copies would contradict each other in every quote, so the new one is held back, unused, until the employee answers. Files added to
   one case are not asked about: there, a second price is often the point.
+
+### D35 — A subscription works when the Claude app asks Deskfolk, not the other way round
+Employees with a Claude subscription do not want to pay for API use as well. Anthropic does not let other apps use a plan's sign-in, and running
+Claude Code in the background with it would be the same thing in disguise. An extension of the Claude app is a supported use.
+- **Work waits; it is not done.** `waiting_for_input` is shown as *Waiting for your Claude app*, never as an assistant at work, and the first screen
+  has one button for it. The office must not suggest that something happens by itself.
+- **The same queue, prompts and checks.** Only the way to the model differs, so a reply from the Claude app meets the same rules as one from the API.
+  Problems go back at most twice, in words, so Claude can correct them.
+- **Reading waits too.** With a key, a message is read before the case opens. Here the case opens unread with a provisional title, and its kind is
+  decided when Claude has read it. What the employee chose themselves is never overruled.
+- **One piece at a time, and nothing else.** No tool searches cases or files. That would be more convenient, and would turn one chat into a view
+  of every client. New messages or data replace a piece that was already handed out; an answer to the old one is refused.
+- **A local socket with a secret, not a port.** No other computer or web page can reach it.
+- **Alternatives:** a remote connector needs a public server and would move client data there; copying prompts by hand works with any chat but is what
+  Deskfolk is meant to end.

@@ -25,6 +25,10 @@ you already have are not added twice. If a name looks like one you have, Deskfol
 notes, or type something like "Remind me to call Lisi Studio on Thursday at 10". Check what was understood, then
 *Start*.
 
+**If your own Claude app writes the replies.** Set it up once: *Settings → AI connection → Use my Claude app → Add to Claude*, then click *Install* in
+the Claude app. After that, when a case says *Ask Claude to prepare this*, click *Open Claude* and press Enter there. Claude prepares everything
+that is waiting. Keep Deskfolk open, and use a chat of its own for this. You still read, approve and send every reply in Deskfolk.
+
 **Your clients' e-mails.** If IT set it up, *Inbox* shows new e-mails from your clients, so you do not paste them. Read one and
 click *Start*. Until then no AI reads it. For someone who is not a client yet, give the e-mail the label *Deskfolk* in Gmail,
 then choose who it is from. *Hide* removes an e-mail from Deskfolk, not from Gmail. Attachments stay in Gmail: if the reply
@@ -125,6 +129,11 @@ jashtë, përveç nëse e shënoni.
 **Krijoni një detyrë.** Klikoni *Ngjitni një mesazh ose thoni çfarë ju duhet* lart (ose shtypni ⌘N / Ctrl+N). Ngjitni emailin e klientit, shënimet e
 takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 10". Kontrolloni çfarë u kuptua, pastaj
 *Nis*.
+
+**Nëse përgjigjet i shkruan aplikacioni juaj Claude.** Përgatiteni një herë: *Cilësimet → Lidhja me IA → Përdor aplikacionin tim Claude → Shto në
+Claude*, pastaj klikoni *Install* në aplikacionin Claude. Më pas, kur rasti thotë *Kërkojini Claude-it ta përgatisë këtë*, klikoni *Hap Claude* dhe
+shtypni Enter atje. Claude përgatit gjithçka që është në pritje. Mbajeni Deskfolk-un të hapur dhe përdorni një bisedë të veçantë për këtë. Çdo
+përgjigje e lexoni, e miratoni dhe e dërgoni ende ju, në Deskfolk.
 
 **E-mailet e klientëve tuaj.** Nëse IT e ka konfiguruar, *Posta* tregon e-mailet e reja nga klientët tuaj, kështu që nuk keni
 nevojë t'i ngjitni. Lexojeni një dhe klikoni *Nis*. Deri atëherë nuk e lexon asnjë IA. Për dikë që ende nuk është klient,

@@ -1,5 +1,6 @@
 import type { Language } from '../contracts/domain.ts';
 import { extractIdentifiers } from '../domain/matching.ts';
+import { senderOf, splitHeaders } from '../domain/message-headers.ts';
 import { words } from '../domain/words.ts';
 import { detectLanguage } from './language.ts';
 import type { AskKind, NotesUnderstanding, Summary, Understanding } from './types.ts';
@@ -10,22 +11,8 @@ import type { AskKind, NotesUnderstanding, Summary, Understanding } from './type
  * offline; they are not a substitute for a model on unfamiliar messages.
  */
 
-const HEADER = /^(from|company|subject|to|date)\s*:\s*(.*)$/i;
 const DAY =
   'monday|tuesday|wednesday|thursday|friday|saturday|sunday|të hënën|të martën|të mërkurën|të enjten|të premten|të shtunën|të dielën';
-
-export function splitHeaders(message: string): { headers: Record<string, string>; body: string } {
-  const lines = message.replace(/\r\n/g, '\n').split('\n');
-  const headers: Record<string, string> = {};
-  let index = 0;
-  while (index < lines.length) {
-    const match = HEADER.exec(lines[index] ?? '');
-    if (!match) break;
-    headers[(match[1] ?? '').toLowerCase()] = (match[2] ?? '').trim();
-    index += 1;
-  }
-  return { headers, body: lines.slice(index).join('\n').trim() };
-}
 
 function signOffName(body: string): string | null {
   const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -37,9 +24,9 @@ function signOffName(body: string): string | null {
 
 export function understandMessage(message: string): Understanding {
   const { headers, body } = splitHeaders(message);
-  const from = /^(.*?)\s*<([^>]+)>$/.exec(headers.from ?? '');
-  const senderName = (from?.[1] ?? headers.from ?? '').trim() || signOffName(body);
-  const senderEmail = from?.[2]?.trim() ?? (/[^\s<>]+@[^\s<>]+/.exec(headers.from ?? '')?.[0] ?? null);
+  const sender = senderOf(headers.from);
+  const senderName = sender.name || signOffName(body);
+  const senderEmail = sender.email;
   const lower = body.toLowerCase();
 
   const items: Understanding['items'] = [];

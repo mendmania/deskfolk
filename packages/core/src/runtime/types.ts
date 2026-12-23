@@ -135,6 +135,8 @@ export interface RuntimeResponse<P extends Purpose = Purpose> {
   /** Estimated from list prices; null when the runtime has no known prices. */
   costNanoUsd: number | null;
   requestBytes: number;
+  /** When it is not the time from request to answer, because the request had to wait for a person. */
+  durationMs?: number;
 }
 
 /** What a failed request still used. Providers bill answers that turn out to be unusable. */
@@ -148,6 +150,16 @@ export interface Billed {
 export interface ExecuteOptions {
   /** Which model level to use. Only runtimes that can choose a model read this. */
   level?: ModelLevel;
+  /** For a runtime that only offers work and waits until someone takes it. */
+  handover?: Handover;
+}
+
+export interface Handover {
+  onState: (state: 'waiting' | 'working' | 'answered') => void;
+  /** What Deskfolk's own checks find wrong with an answer, in words the model can act on. */
+  problems?: (output: unknown) => string[];
+  /** The request as it would be made now. */
+  latest?: () => RuntimeRequest;
 }
 
 export type RuntimeErrorCode =

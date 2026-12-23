@@ -7,7 +7,7 @@ export function sectionTitle(t: Translate, id: Briefing['sections'][number]['id'
 }
 
 /** Builds the briefing sentences from real counts, in the interface language. */
-export function headlineOf(t: Translate, briefing: Briefing): string[] {
+export function headlineOf(t: Translate, briefing: Briefing, waitingForClaude: number): string[] {
   const count = (id: Briefing['sections'][number]['id']) => briefing.sections.find((s) => s.id === id)?.items ?? [];
   const lines: string[] = [];
   const mail = count('inbox').length;
@@ -36,7 +36,7 @@ export function headlineOf(t: Translate, briefing: Briefing): string[] {
   else if (data > 1) lines.push(t('{n} lists need a newer copy.', { n: data }));
   if (waiting === 1) lines.push(t('One client has yet to reply.'));
   else if (waiting > 1) lines.push(t('{n} clients have yet to reply.', { n: waiting }));
-  if (lines.length === 0) lines.push(t('Nothing needs you right now.'));
+  if (lines.length === 0 && waitingForClaude === 0) lines.push(t('Nothing needs you right now.'));
   return lines;
 }
 

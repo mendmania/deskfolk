@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { type BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, powerMonitor } from 'electron';
 import { API, createOffice, parseProfileJson, seedDemoWorkspace, type CommandResult, type EmployeeProfile, type Office } from '@deskfolk/core';
 import { CHANNEL_CHANGED, CHANNEL_INVOKE } from '../shared/bridge';
+import { ClaudeAppConnection } from './claude-app';
 import { MailboxConnection } from './google';
 import { createHost } from './host';
 import { showNotification } from './notifications';
@@ -15,6 +16,7 @@ let startupMs: number | null = null;
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let office: Office | null = null;
+let claudeApp: ClaudeAppConnection | null = null;
 let quitting = false;
 
 registerAppScheme();
@@ -54,15 +56,20 @@ async function start(): Promise<void> {
     claudeBaseUrl: claudeAddressOverride(),
     getSourceKey: (id) => new SecretStore(paths.sourceKeyFile(id)).get(),
     mailbox: { getAccessToken: mailbox.getAccessToken, baseUrl: mailbox.endpoints?.gmail, chatBaseUrl: mailbox.endpoints?.chat },
-    onChange: (topics) => mainWindow?.webContents.send(CHANNEL_CHANGED, topics),
+    onChange: (topics) => {
+      if (topics.includes('workspace')) claudeApp?.sync();
+      mainWindow?.webContents.send(CHANNEL_CHANGED, topics);
+    },
     onNotify: (request) => {
       const state = current.state();
       showNotification(request, { settings: state.settings, timeZone: state.timeZone, now: current.clock.now(), window: () => mainWindow });
     },
   });
   office = current;
+  claudeApp = new ClaudeAppConnection(current, paths.base);
   if (mode === 'demo') seedDemoWorkspace(current);
   current.start();
+  claudeApp.sync();
 
   lockDownSession();
   serveInterface(join(import.meta.dirname, '../renderer'));
@@ -73,6 +80,7 @@ async function start(): Promise<void> {
     tokens,
     claudeKey,
     mailbox,
+    claudeApp,
     googleClientSecret,
     googleRefreshToken,
     window: () => mainWindow,
@@ -99,7 +107,10 @@ async function start(): Promise<void> {
     quitting = true;
     clearInterval(timer);
   });
-  app.on('will-quit', () => void current.close());
+  app.on('will-quit', () => {
+    claudeApp?.close();
+    current.close();
+  });
 
   buildMenu();
   openWindow();

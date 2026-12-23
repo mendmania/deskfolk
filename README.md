@@ -72,6 +72,8 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - **Claude with a company API key**, called only from the trusted process. Deskfolk picks the cheapest model that suits each
   task, tries a stronger one once when an answer fails its checks, and stops at a monthly budget. A dedicated OpenClaw
   gateway is the alternative, for example for local models. An offline demo runtime powers the demo and the tests.
+- **Or your own Claude app, on the subscription you already have.** An add-on lets the Claude desktop app fetch waiting work and save
+  drafts. No key and no extra bill; Deskfolk never sees the Claude sign-in ([how](docs/CLAUDE-APP-SETUP.md)).
 
 ## Prerequisites
 
@@ -184,7 +186,7 @@ packages/core/           everything that is not presentation or host
   src/contracts/         types and schemas shared with the interface
   src/domain/            business rules: money, matching, time, state machines, policy, claim checking
   src/services/          use cases: cases, documents, research, drafts, approvals, reminders, memory, …
-  src/runtime/           AgentRuntime: ClaudeRuntime, OpenClawRuntime, DemoRuntime
+  src/runtime/           AgentRuntime: ClaudeRuntime, ClaudeAppRuntime, OpenClawRuntime, DemoRuntime
   src/documents/         CSV, XLSX, JSON, PDF and text readers
   src/integrations/      Gmail drafts and client inbox, Google Chat, read-only company systems
   src/infra/             SQLite wrapper, migrations, clock, ids
@@ -203,14 +205,15 @@ docs/                    product, architecture, deployment, security and employe
 - **Blank window after a build change**: run `pnpm build` again; `pnpm test:e2e` always rebuilds first.
 - **Reset the demo**: quit the app and delete the `demo-workspace` folder inside the app data folder
   (Settings → Diagnostics → Open data folder shows it).
-- **"Claude is not connected yet"** in live mode: see [docs/CLAUDE-SETUP.md](docs/CLAUDE-SETUP.md).
+- **"Claude is not connected yet"** in live mode: see [docs/CLAUDE-SETUP.md](docs/CLAUDE-SETUP.md), or
+  [docs/CLAUDE-APP-SETUP.md](docs/CLAUDE-APP-SETUP.md) to use your own Claude app.
 - **"The AI gateway is not running"** in live mode: see [docs/OPENCLAW-SETUP.md](docs/OPENCLAW-SETUP.md).
 
 ## Documents
 
 [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) ·
 [Decisions](docs/DECISIONS.md) · [Status](STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
-[Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail and Google Chat setup](docs/GMAIL-SETUP.md) · [Connecting a company system](docs/API-SOURCES.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
+[Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [Your own Claude app](docs/CLAUDE-APP-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail and Google Chat setup](docs/GMAIL-SETUP.md) · [Connecting a company system](docs/API-SOURCES.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
 [Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
 [Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
 [VPS migration](docs/VPS-MIGRATION.md)

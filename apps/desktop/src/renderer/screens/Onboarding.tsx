@@ -10,6 +10,7 @@ import { Button, Segmented, TextInput, Toggle } from '../ui/controls';
 import { Notice } from '../ui/feedback';
 import { PermissionsOverview } from './shared/Permissions';
 import { ProfileForm } from './shared/ProfileForm';
+import { OwnClaudeApp } from './shared/ClaudeApp';
 import { RuntimeStatusPanel } from './shared/RuntimePanel';
 import { useAddFiles } from './shared/useAddFiles';
 
@@ -188,7 +189,10 @@ export function Onboarding() {
       body = (
         <Frame title={t('Your AI connection')} lead={t('Deskfolk works without AI for reminders, briefings and looking things up. Writing and reading messages uses the connection below.')} wide>
           <RuntimeStatusPanel />
-          {app.runtime !== 'demo' ? <p className="mt-3 text-sm text-muted">{t('If something here is red, send a screenshot of this page to IT. You can continue and connect later in Settings.')}</p> : null}
+          <div className="mt-4">
+            <OwnClaudeApp />
+          </div>
+          {app.runtime !== 'demo' && app.runtime !== 'claude-app' ? <p className="mt-3 text-sm text-muted">{t('If something here is red, send a screenshot of this page to IT. You can continue and connect later in Settings.')}</p> : null}
         </Frame>
       );
       break;

@@ -35,6 +35,7 @@ export class AssistantService {
       const paused = this.isPaused(id);
       const running = active.find((r) => r.assistantId === id && r.status === 'running') ?? null;
       const queued = active.find((r) => r.assistantId === id && r.status === 'queued') ?? null;
+      const forClaude = active.find((r) => r.assistantId === id && r.status === 'waiting_for_input') ?? null;
       const recent = this.ctx.db
         .all<Run & { input: string }>(
           `SELECT id, caseId, kind, assistantId, status, step, attempt, maxAttempts, queuedAt, startedAt, finishedAt, error, runtimeName
@@ -43,14 +44,14 @@ export class AssistantService {
         );
       const last = recent[0];
       const failedRecently = last?.status === 'failed' && last.finishedAt !== null && this.ageMs(last.finishedAt) < 10 * 60_000;
-      const activity: AssistantView['activity'] = paused ? 'paused' : running ? 'working' : failedRecently ? 'error' : queued ? 'waiting' : 'idle';
-      const current = running ?? queued;
+      const activity: AssistantView['activity'] = paused ? 'paused' : running ? 'working' : failedRecently ? 'error' : queued || forClaude ? 'waiting' : 'idle';
+      const current = running ?? queued ?? forClaude;
       return {
         id,
         room: ASSISTANTS[id].room,
         paused,
         activity,
-        step: running?.step ?? (queued ? this.ctx.tr('Queued') : failedRecently ? (last?.error ?? null) : null),
+        step: running?.step ?? (queued ? this.ctx.tr('Waiting to start') : forClaude ? this.ctx.tr('Waiting for your Claude app') : failedRecently ? (last?.error ?? null) : null),
         activeRun: current,
         activeCaseTitle: current?.caseId ? (this.ctx.db.get<{ title: string }>('SELECT title FROM cases WHERE id = ?', [current.caseId])?.title ?? null) : null,
         recentRuns: recent,
@@ -99,7 +100,7 @@ export class AssistantService {
       ) ?? { requests: 0, inputTokens: 0, outputTokens: 0 };
     const t = sum(today, 10);
     const m = sum(month, 7);
-    const labels = new Map(Object.values(CLAUDE_MODELS).map((model) => [model.id, model.label]));
+    const labels = new Map<string, string>([...Object.values(CLAUDE_MODELS).map((model) => [model.id, model.label] as const), ['claude-app', this.ctx.tr('Your Claude app')]]);
     const byModel = this.ctx.db
       .all<{ model: string | null; requests: number; costNanoUsd: number | null }>(
         "SELECT model, COUNT(*) AS requests, SUM(costNanoUsd) AS costNanoUsd FROM model_usage WHERE runtime != 'demo' AND substr(at, 1, 7) = ? GROUP BY model ORDER BY requests DESC",

@@ -5,9 +5,9 @@ import { useT } from '../../lib/i18n';
 import { useUi } from '../../lib/store';
 
 /** Where a client's request stands, in the order the work happens. */
-export type Stage = 'preparing' | 'read-message' | 'missing' | 'decide' | 'check' | 'send' | 'wait' | 'remind';
+export type Stage = 'preparing' | 'ask-claude' | 'read-message' | 'missing' | 'decide' | 'check' | 'send' | 'wait' | 'remind';
 
-const STEP_OF: Record<Stage, number> = { preparing: 0, 'read-message': 0, missing: 0, decide: 1, check: 1, send: 2, wait: 3, remind: 3 };
+const STEP_OF: Record<Stage, number> = { preparing: 0, 'ask-claude': 0, 'read-message': 0, missing: 0, decide: 1, check: 1, send: 2, wait: 3, remind: 3 };
 const REPLY_WORKFLOWS = ['quote-reply', 'order-status-reply', 'general-reply'];
 
 /** Null when the case is closed, or is not about answering a client. */
@@ -17,11 +17,17 @@ export function stageOf(detail: CaseDetail): Stage | null {
   if (detail.runs.some((run) => run.status === 'running' || run.status === 'queued')) return 'preparing';
   if (detail.unreadReply) return 'read-message';
   if (detail.conflicts.some((conflict) => conflict.status === 'open')) return 'decide';
+  if (waitsForClaude(detail)) return 'ask-claude';
   if (status === 'awaiting_review') return 'check';
   if (status === 'approved_for_copy') return 'send';
   if (status === 'waiting_for_customer') return 'wait';
   if (status === 'follow_up_due') return 'remind';
   return status === 'waiting_for_information' ? 'missing' : 'preparing';
+}
+
+/** Work of this case is ready for the employee's Claude app, which nobody has asked yet. */
+export function waitsForClaude(detail: CaseDetail): boolean {
+  return detail.runs.some((run) => run.status === 'waiting_for_input');
 }
 
 /** What colleagues said that the employee has not decided on. */
@@ -41,6 +47,8 @@ function explain(t: Translate, stage: Stage, detail: CaseDetail, { gmail, readsC
       return detail.runs.some((run) => run.status === 'running' || run.status === 'queued')
         ? t('You do not have to do anything yet. The reply appears here when it is ready.')
         : t('No reply is being prepared right now. Use the buttons at the bottom to continue.');
+    case 'ask-claude':
+      return t('Click “Open Claude” at the bottom, then press Enter in the Claude app. Claude does everything that is waiting, and the reply appears here.');
     case 'read-message':
       return t('The client wrote again. Read the message below, then choose at the bottom what to do.');
     case 'missing':
@@ -73,9 +81,11 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
   const connected = mailbox?.provider === 'gmail' && Boolean(mailbox.account);
   const gmail = !connected ? 'none' : mailbox?.readInbox && mailbox.canRead ? 'inbox' : 'drafts';
   const readsChat = Boolean(connected && mailbox?.readChat && mailbox.canReadChat);
-  const notes = stage === 'preparing' ? 0 : waitingNotes(detail);
+  const notes = stage === 'preparing' || stage === 'ask-claude' ? 0 : waitingNotes(detail);
   const steps = [t('Assistants write'), t('You check'), t('You send'), t('Client answers')];
   const current = STEP_OF[stage];
+  // Without anyone at work, "your assistants are preparing" would be wrong.
+  const action = stage === 'ask-claude' ? t('Ask Claude to prepare this') : stage === 'preparing' || !showAction ? null : detail.summary.nextAction;
   return (
     <div className="mt-3">
       <ol className="flex items-center gap-1.5" aria-label={t('Progress')}>
@@ -92,13 +102,13 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
           </li>
         ))}
       </ol>
-      {showAction && detail.summary.nextAction ? (
+      {action ? (
         <p className="mt-3 flex items-start gap-2 text-[0.9375rem] font-semibold">
           <ArrowRight className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
-          <span>{detail.summary.nextAction}</span>
+          <span>{action}</span>
         </p>
       ) : null}
-      <p className={`max-w-[72ch] text-muted ${showAction && detail.summary.nextAction ? 'mt-0.5 pl-6' : 'mt-2'}`}>{explain(t, stage, detail, { gmail, readsChat })}</p>
+      <p className={`max-w-[72ch] text-muted ${action ? 'mt-0.5 pl-6' : 'mt-2'}`}>{explain(t, stage, detail, { gmail, readsChat })}</p>
       {notes > 0 ? <p className="mt-1.5 pl-6 font-medium text-attention">{t('A colleague’s answer waits for you below. It is not in the reply until you say so.')}</p> : null}
     </div>
   );

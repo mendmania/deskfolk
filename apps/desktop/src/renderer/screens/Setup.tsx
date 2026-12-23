@@ -37,7 +37,7 @@ function describe(t: Translate, step: Step, setup: SetupState, demo: boolean): s
       return done ? t('Your replies are signed with your name.') : t('They go under every reply your assistants write.');
     case 'ai':
       if (demo) return t('This is the demo office, so a demo assistant answers. Your own office needs a real AI connection.');
-      return done ? t('Connected and working.') : t('Without it, Deskfolk keeps your work in order but cannot write replies. You need a key from IT.');
+      return done ? t('Connected and working.') : t('Without it, Deskfolk keeps your work in order but cannot write replies. Use your own Claude app, or a key from IT.');
     case 'clients':
       if (!done) return t('Deskfolk recognises who is writing by their e-mail address. Add everyone at once from an Excel or CSV list.');
       return t('{n} clients, {m} of them with an e-mail address.', { n: setup.clients.total, m: setup.clients.withEmail });

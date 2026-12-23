@@ -104,7 +104,8 @@ export const API = {
   'capture.analyze': z.strictObject({ text: text(20_000).min(1), clientId: id.nullable().optional(), asMessage: z.boolean().optional() }),
   'capture.start': z.strictObject({
     text: text(20_000),
-    workflow: z.enum(WORKFLOW_KINDS),
+    /** Null: decided when the message is read. */
+    workflow: z.enum(WORKFLOW_KINDS).nullable(),
     title: text(200).optional(),
     clientId: id.nullable().optional(),
     newClient: z.strictObject({ name: text(160).min(1), contactName: text(120).nullable().optional(), contactEmail: text(200).nullable().optional() }).nullable().optional(),
@@ -284,7 +285,7 @@ export interface ApiOutputs {
   'setup.status': SetupState;
   'usage.summary': UsageSummary;
   'briefing.daily': Briefing;
-  'office.snapshot': { assistants: AssistantView[]; rooms: RoomSignal[]; activeRuns: Run[] };
+  'office.snapshot': { assistants: AssistantView[]; rooms: RoomSignal[]; activeRuns: Run[]; /** Cases whose next step the employee has to ask their own Claude app for. */ waitingForClaude: number };
   'capture.analyze': CaptureAnalysis;
   'capture.start': CaseSummary;
   'cases.list': CaseSummary[];
@@ -400,6 +401,9 @@ export const HOST_API = {
   'host.setClaudeKey': z.strictObject({ key: z.string().min(1).max(512) }),
   'host.clearClaudeKey': none,
   'host.claudeKeyStatus': none,
+  'host.addToClaudeApp': none,
+  'host.showClaudeAddon': none,
+  'host.openClaudeApp': none,
   'host.previewSource': z.strictObject({ id: id.nullable(), source: apiSourceSchema, key: z.string().max(4000).nullable() }),
   'host.saveSource': z.strictObject({ id: id.nullable(), source: apiSourceSchema, key: z.string().max(4000).nullable() }),
   'host.removeSource': z.strictObject({ id }),
@@ -451,6 +455,11 @@ export interface HostOutputs {
   'host.setClaudeKey': { stored: boolean };
   'host.clearClaudeKey': { stored: boolean };
   'host.claudeKeyStatus': { stored: boolean; secureStorageAvailable: boolean };
+  /** False when no program opened the add-on; the file is then shown in its folder instead. */
+  'host.addToClaudeApp': { opened: boolean };
+  'host.showClaudeAddon': null;
+  /** Opens a new chat with the sentence already written. False when that was not possible; the sentence is then copied instead. */
+  'host.openClaudeApp': { opened: boolean };
   'host.previewSource': ApiSourcePreview;
   'host.saveSource': ApiSource;
   'host.removeSource': null;

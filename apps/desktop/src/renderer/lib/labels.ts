@@ -108,7 +108,7 @@ export function activityLabel(t: Translate, view: AssistantView): string {
     case 'working':
       return view.step ?? t('Working');
     case 'waiting':
-      return t('Waiting to start');
+      return view.step ?? t('Waiting to start');
     case 'error':
       return view.step ?? t('Could not finish');
     case 'paused':

@@ -22,7 +22,7 @@ export const appSettingsSchema = z.strictObject({
   }),
   holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60),
   runtime: z.strictObject({
-    kind: z.enum(['demo', 'claude', 'openclaw']),
+    kind: z.enum(['demo', 'claude', 'claude-app', 'openclaw']),
     baseUrl: z.string().max(200),
     agentId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/),
     declaredModel: z.string().max(120).nullable(),

@@ -14,6 +14,7 @@ import {
   type Office,
 } from '@deskfolk/core';
 import type { z } from 'zod';
+import type { ClaudeAppConnection } from './claude-app';
 import type { MailboxConnection } from './google';
 import { HostError } from './host-error';
 import { rememberMode, type WorkspacePaths } from './paths';
@@ -25,6 +26,7 @@ export interface HostContext {
   tokens: SecretStore;
   claudeKey: SecretStore;
   mailbox: MailboxConnection;
+  claudeApp: ClaudeAppConnection;
   googleClientSecret: SecretStore;
   googleRefreshToken: SecretStore;
   window: () => BrowserWindow | null;
@@ -139,6 +141,17 @@ export function createHost(context: HostContext) {
       return { stored: false };
     },
     'host.claudeKeyStatus': async () => ({ stored: context.claudeKey.has(), secureStorageAvailable: await context.claudeKey.isProtectionAvailable() }),
+
+    'host.addToClaudeApp': async () => ({ opened: await context.claudeApp.addToClaude() }),
+    'host.showClaudeAddon': async () => {
+      context.claudeApp.showAddon();
+      return null;
+    },
+    'host.openClaudeApp': async () => {
+      const opened = await context.claudeApp.openChat();
+      if (!opened) clipboard.writeText(office.claudeApp.request());
+      return { opened };
+    },
 
     'host.previewSource': async ({ id, source, key }) => office.apiSources.preview(source, await office.apiSources.keyFor(id, source, key)),
     'host.saveSource': async ({ id, source, key }) => {

@@ -8,8 +8,7 @@ import type { CaseService } from './cases.ts';
 import type { ClientService } from './clients.ts';
 import { NotFoundError, RuleError, type OfficeContext } from './context.ts';
 import type { DraftService } from './drafts.ts';
-import type { ReceivedMail, StartRequest } from './intake.ts';
-import type { Understanding } from '../runtime/types.ts';
+import type { MailReading, ReceivedMail, StartRequest } from './intake.ts';
 import type { MailboxService } from './mailbox.ts';
 import { toInboxMail, type MailRow, type MailStore } from './mail-store.ts';
 import type { WorkflowService } from './workflows.ts';
@@ -37,7 +36,7 @@ interface Services {
   mailbox: MailboxService;
   store: MailStore;
   /** Reads a client's e-mail with an assistant. */
-  readMail: (text: string, clientName: string | null) => Promise<{ understanding: Understanding; workflow: WorkflowKind; title: string }>;
+  readMail: (text: string, clientName: string | null) => Promise<MailReading>;
   startCase: (request: StartRequest, mail: ReceivedMail) => CaseSummary;
 }
 

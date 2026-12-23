@@ -11,6 +11,7 @@ import { Page } from '../ui/page';
 import { MailboxSettings } from './shared/MailboxSettings';
 import { PermissionsOverview } from './shared/Permissions';
 import { ProfileForm } from './shared/ProfileForm';
+import { OwnClaudeApp } from './shared/ClaudeApp';
 import { RuntimeSetup, RuntimeStatusPanel } from './shared/RuntimePanel';
 
 function ProfileSection() {
@@ -209,7 +210,8 @@ export function Settings() {
         <Section title={t('AI connection')} id="settings-ai">
           <div className="flex flex-col gap-5">
             <RuntimeStatusPanel />
-            <details open={section === 'ai'}>
+            <OwnClaudeApp />
+            <details open={section === 'ai' && settings.runtime.kind !== 'claude-app'}>
               <summary className="cursor-default font-medium text-accent">{t('Connection settings (normally set by IT)')}</summary>
               <div className="mt-3">
                 <RuntimeSetup />

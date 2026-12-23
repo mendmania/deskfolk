@@ -20,7 +20,7 @@ export function DemoBar() {
   const readsChat = useUi((state) => Boolean(state.app?.settings.mailbox.readChat && state.app.settings.mailbox.canReadChat));
   const hosts = [...new Set([...(sources.data ?? []).map((source) => source.host), ...(gmail && readsInbox ? ['Gmail'] : []), ...(gmail && readsChat ? ['Google Chat'] : [])])].join(', ');
   const data = hosts ? t('With live data from {hosts}.', { hosts }) : t('Fictional data.');
-  const sent = runtime === 'claude' ? t('Text for tasks goes to Claude.') : runtime === 'openclaw' ? t('Text for tasks goes to your AI gateway.') : hosts || gmail ? '' : t('Nothing is sent anywhere.');
+  const sent = runtime === 'claude' ? t('Text for tasks goes to Claude.') : runtime === 'claude-app' ? t('Text for tasks goes to your own Claude app when you ask it.') : runtime === 'openclaw' ? t('Text for tasks goes to your AI gateway.') : hosts || gmail ? '' : t('Nothing is sent anywhere.');
   const drafts = gmail ? t('Approved replies go to your Gmail as drafts.') : '';
   const advance = (hours: number) => run('demo.advanceClock', { hours });
   return (
