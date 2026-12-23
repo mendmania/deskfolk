@@ -85,6 +85,7 @@ old one still prepares waiting replies, but a message pasted into Claude does no
     corrected.
   - Fifteen made-up messages are not a measurement; repeat the first twelve with
     `DESKFOLK_LIVE_CLAUDE_APP=1 node_modules/.bin/vitest run packages/core/test/claude-app-live.test.ts --silent=false --disable-console-intercept`.
-- In the real Claude desktop app on one Mac (23 December 2026): the add-on installs with *Add to Claude* and connects.
-- **Not yet:** a whole reply through the Claude desktop app, Windows, and other AI apps. The add-on uses an open standard (MCP), so others may
+- In the real Claude desktop app on one Mac (23 December 2026): the add-on installs with *Add to Claude*, connects, and wrote the reply to the built-in
+  example in 29 seconds: EUR 920.00, 32 in stock, no promise for Friday, every claim supported by the two lists.
+- **Not yet:** a message pasted into the Claude desktop app, a reply in Albanian there, Windows, and other AI apps. The add-on uses an open standard (MCP), so others may
   work.

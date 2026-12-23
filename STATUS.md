@@ -123,8 +123,9 @@ OpenClaw gateway and model resources are not included and have not been measured
   instruction followed. The built-in example in three new offices, through add-on 0.1.0, in about 8 seconds each: right as well. That is not a
   measurement of quality. The API key connection has never called
   a real model; its requests, errors, model choice, budget and cost are tested against a local fake.
-- **The Claude desktop app itself**: the first add-on (0.1.0) was installed in the real app on one Mac and connected (23 December 2026). Not confirmed
-  there yet: a whole reply, a pasted message, the update to 0.2.0, the *Open Claude* link, and Windows.
+- **The Claude desktop app itself**: one whole reply so far. On 23 December 2026, on one Mac, with add-on 0.1.0 and the installed Deskfolk, its first user
+  took the built-in example from the waiting request to *I sent it* in under a minute, with the right amounts. Not confirmed there yet: a pasted message, a
+  reply in Albanian, the update to 0.2.0, the *Open Claude* link (it is not recorded how that reply was started), and Windows.
 - **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
   The generated gateway configuration has not been validated against a real `openclaw config schema`.
 - **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
@@ -189,7 +190,6 @@ OpenClaw gateway and model resources are not included and have not been measured
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
-Put Deskfolk on the first seller's Mac, let them answer ten real messages with it, and watch where they stop (`docs/FIRST-WEEK.md`). Before that, use *Try an example* once
-through the connected Claude desktop app (`docs/CLAUDE-APP-SETUP.md`, step 5). Then connect the internal dashboard once its address, key and an example response are available, and run the first check in
+Put Deskfolk on the first seller's Mac, let them answer ten real messages with it, and watch where they stop (`docs/FIRST-WEEK.md`). Then connect the internal dashboard once its address, key and an example response are available, and run the first check in
 `docs/API-SOURCES.md`. Meanwhile, try real (anonymised) exports in the Library and run the real Claude check
 (`docs/CLAUDE-SETUP.md`). See `docs/ROADMAP.md`.
