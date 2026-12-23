@@ -829,4 +829,5 @@ export const sq: Record<string, string> = {
   "Send the approved reply from your own e-mail, then confirm you sent it": "Dërgojeni përgjigjen e miratuar nga e-maili juaj, pastaj konfirmoni se e dërguat",
   "Send the approved reply to {name} in Google Chat, then confirm you sent it": "Dërgojeni përgjigjen e miratuar te {name} në Google Chat, pastaj konfirmoni se e dërguat",
   "Send the approved reply in Google Chat, then confirm you sent it": "Dërgojeni përgjigjen e miratuar në Google Chat, pastaj konfirmoni se e dërguat",
+  "This is how Deskfolk reminds you.": "Kështu ju kujton Deskfolk-u.",
 };

@@ -438,6 +438,8 @@ export const HOST_API = {
   'host.diagnostics': none,
   'host.exportSupportBundle': none,
   'host.setBackground': appSettingsSchema.shape.background.partial(),
+  /** Shows one notification now. */
+  'host.tryNotification': none,
   /** Whether the keyboard shortcut for a copied message works right now. */
   'host.shortcut': none,
   /** The text that was copied when the employee pressed the shortcut. Handed over once; null when none waits. */
@@ -498,6 +500,8 @@ export interface HostOutputs {
   'host.diagnostics': Diagnostics;
   'host.exportSupportBundle': { cancelled: boolean; path: string | null };
   'host.setBackground': AppState;
+  /** `not-installed`: macOS shows no notifications for a copy that runs from the source code. */
+  'host.tryNotification': { result: 'shown' | 'refused' | 'not-installed' };
   'host.shortcut': { state: 'on' | 'off' | 'taken' };
   'host.takeCopied': string | null;
   'host.restart': null;

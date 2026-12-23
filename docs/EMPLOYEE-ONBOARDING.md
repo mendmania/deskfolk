@@ -1,7 +1,7 @@
 # Preparing a new employee's office
 
 For the administrator or IT. One installer serves everyone; each person differs only by a profile file, their own data
-sources, and their own AI gateway.
+sources, and their own AI gateway. For a first seller and a one-week trial, `docs/FIRST-WEEK.md` is shorter.
 
 ## 1. Choose the role
 | Role id | Use for | Starts with |
@@ -49,8 +49,8 @@ The welcome has three pages. None of them has to be complete to go on.
 
 Then go through these together, because the welcome does not ask about them:
 - *Settings → Permissions*: who decides what.
-- *Settings → Notifications and background*: recommend *Keep running in the background*, so reminders still appear. Try the keys for a copied
-  message there too. On a Mac, macOS may ask once whether Deskfolk may paste from another app; allow it.
+- *Settings → Notifications and background*: click *Show me one now* and allow notifications if the computer asks. Recommend *Keep running in the
+  background*, so reminders still appear. Try the keys for a copied message there too. On a Mac, macOS may ask once whether Deskfolk may paste from another app; allow it.
 - **Client inbox and Google Chat**, if they will be used (`docs/GMAIL-SETUP.md`): say clearly that Google's permission covers the whole mailbox,
   while Deskfolk looks only for clients' addresses and the label "Deskfolk". It is the employee's choice to switch it on. The same goes for
   Google Chat: the permission covers every chat they are in, private ones too, while Deskfolk reads only the chats they choose. Choose the
@@ -84,7 +84,7 @@ If they will use Google Chat, `pnpm practice` (from a clone of the repository, n
 page with ten steps in English, using a pretend Google Chat.
 
 ## Handover checklist
-- [ ] App installed from a signed installer; opens without security warnings.
+- [ ] App installed from a signed installer, or built on this Mac with `pnpm install:mac`; opens without security warnings.
 - [ ] Profile imported; name, language, signature, accent correct.
 - [ ] Gateway: status `--deep --require-rpc` OK; security audit reviewed; diagnostic in the app green where verified.
 - [ ] Model and processing location declared in the app match what IT configured.
@@ -94,7 +94,7 @@ page with ten steps in English, using a pretend Google Chat.
 - [ ] Clients added from a list, with e-mail addresses.
 - [ ] The employee knows where new copies of the price, stock or order lists come from, and how often.
 - [ ] Company systems connected with a read-only key, if used, and their columns checked (`docs/API-SOURCES.md`).
-- [ ] Notifications allowed by the OS; background mode decided.
+- [ ] *Show me one now* showed a notification; background mode decided.
 - [ ] Employee answered one message alone, from pasting it to *I sent it*, and knows: approved or copied ≠ sent; "Record client reply".
 - [ ] The keys for a copied message work in the program where they read their mail, or are switched off.
 - [ ] Employee knows that *Assistants* (to pause one) and *Memory* are in the menu under *More*.

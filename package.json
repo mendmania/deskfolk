@@ -22,7 +22,8 @@
     "db:migrate": "node tools/db.mjs migrate",
     "db:seed": "node tools/db.mjs seed",
     "profile": "node tools/create-profile.mjs",
-    "package:mac": "pnpm build && pnpm --filter @deskfolk/desktop package:mac",
+    "install:mac": "node tools/mac.mjs install",
+    "package:mac": "node tools/mac.mjs package",
     "package:win": "pnpm build && pnpm --filter @deskfolk/desktop package:win"
   },
   "devDependencies": {

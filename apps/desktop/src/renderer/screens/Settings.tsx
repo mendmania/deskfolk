@@ -1,4 +1,4 @@
-import type { Diagnostics, EmployeeProfile } from '@deskfolk/core/contracts';
+import type { Diagnostics, EmployeeProfile, HostOutputs } from '@deskfolk/core/contracts';
 import { DatabaseBackup, FolderOpen, LifeBuoy, RotateCcw, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { bytes } from '../lib/format';
@@ -61,6 +61,28 @@ function CopiedMessageKeys() {
           ? t('Another program uses these keys. Close it, then switch this off and on again.')
           : t('Copy a client’s message in any program, press {keys}, and it opens here. What you copied is read only when you press them.', { keys: COPIED_KEYS })}
         {state === 'on' && isMac ? ` ${t('If macOS asks whether Deskfolk may paste from another app, allow it.')}` : null}
+      </p>
+    </div>
+  );
+}
+
+/** Whether reminders appear is the computer’s decision, so the employee can find out before one matters. */
+function NotificationCheck() {
+  const t = useT();
+  const { run, busy } = useAction();
+  const [result, setResult] = useState<HostOutputs['host.tryNotification']['result'] | null>(null);
+  const say = {
+    shown: t('Sent. If nothing appeared in the corner of your screen, your computer may be asking first: allow Deskfolk there, then try again.'),
+    refused: t('Your computer did not allow it. Switch on Deskfolk in its notification settings. Until then, the Deskfolk icon moves when something needs you.'),
+    'not-installed': t('This copy runs from the source code, and your computer shows no notifications from it. The installed app does.'),
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3 pl-12">
+      <Button size="sm" busy={busy === 'host.tryNotification'} onClick={async () => setResult((await run('host.tryNotification', {}))?.result ?? null)}>
+        {t('Show me one now')}
+      </Button>
+      <p role="status" className={`max-w-[60ch] flex-1 text-sm ${result === 'refused' ? 'text-attention' : 'text-muted'}`}>
+        {result ? say[result] : null}
       </p>
     </div>
   );
@@ -214,6 +236,7 @@ export function Settings() {
               <Toggle checked={settings.notifications.enabled} label={t('Show desktop notifications')} onChange={(enabled) => run('settings.update', { patch: { notifications: { enabled } } })} />
               <span>{t('Show desktop notifications for reminders and drafts ready for review')}</span>
             </label>
+            {settings.notifications.enabled ? <NotificationCheck /> : null}
             <div className="flex items-center gap-2">
               <span>{t('Quiet between')}</span>
               <TextInput type="time" value={settings.notifications.quietStart} onChange={(event) => event.target.value && run('settings.update', { patch: { notifications: { quietStart: event.target.value } } })} aria-label={t('Quiet hours start')} className="h-8 w-28" />

@@ -8,6 +8,10 @@ import { sq as SQ } from '../apps/desktop/src/renderer/locales/sq';
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const FIXTURES = join(ROOT, 'fixtures');
 const SHOTS = join(ROOT, 'test-results', 'screens');
+/** The app as employees get it, when the tests should run against that instead of the build. */
+const PACKAGED = process.env.DESKFOLK_APP?.trim();
+/** Playwright keeps the build away from the real Keychain, but not a packaged app: macOS would ask whoever sits here for their password. */
+const NO_KEYCHAIN = '--use-mock-keychain';
 
 export function freshDataDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'deskfolk-e2e-'));
@@ -25,7 +29,7 @@ export interface Launched {
 /** Starts the built app against an isolated data folder. No network, no real workspace. */
 export async function launch(dataDir: string, options: { demo?: boolean; width?: number; height?: number; env?: Record<string, string> } = {}): Promise<Launched> {
   const app = await electron.launch({
-    args: [join(ROOT, 'apps/desktop')],
+    ...(PACKAGED ? { executablePath: PACKAGED, args: [NO_KEYCHAIN] } : { args: [join(ROOT, 'apps/desktop')] }),
     env: { ...process.env, DESKFOLK_DATA_DIR: dataDir, DESKFOLK_DEMO: options.demo === false ? '0' : '1', ...options.env },
   });
   // Copying in a test must not replace what whoever uses this computer has copied.

@@ -96,3 +96,30 @@ test('the keys wait until the welcome is finished', async () => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await app.close();
 });
+
+test('an employee can find out whether reminders appear on this computer', async () => {
+  const { app, page, errors } = await launch(freshDataDir());
+  await finishOnboarding(page);
+  // Stands in for the operating system, so that no test puts a notification on anyone's screen.
+  const systemSays = (answer: 'show' | 'failed') =>
+    app.evaluate(({ Notification }, event) => {
+      Notification.prototype.show = function () {
+        this.emit(event);
+      };
+    }, answer);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const check = page.getByRole('button', { name: 'Show me one now' });
+
+  await systemSays('show');
+  await check.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Sent. If nothing appeared' })).toBeVisible();
+  await systemSays('failed');
+  await check.click();
+  await expect(page.getByRole('status').filter({ hasText: /Your computer did not allow it|This copy runs from the source code/ })).toBeVisible();
+  await shot(page, 'reminder-check');
+
+  await page.getByRole('switch', { name: 'Show desktop notifications', exact: true }).click();
+  await expect(check).toBeHidden();
+  expect(errors).toEqual([]);
+  await app.close();
+});

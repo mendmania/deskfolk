@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { url as inspectorUrl } from 'node:inspector';
 import { join } from 'node:path';
 import { type BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, powerMonitor } from 'electron';
 import { API, createOffice, parseProfileJson, seedDemoWorkspace, type CommandResult, type EmployeeProfile, type Office } from '@deskfolk/core';
@@ -19,7 +20,7 @@ let tray: Tray | null = null;
 let office: Office | null = null;
 let claudeApp: ClaudeAppConnection | null = null;
 let quitting = false;
-/** Automated checks run without a window on the screen. */
+/** Automated checks run without a window or a notification on the screen. */
 const headless = process.env.DESKFOLK_HEADLESS === '1';
 
 registerAppScheme();
@@ -29,8 +30,14 @@ registerAppScheme();
 const dataDirOverride = process.env.DESKFOLK_DATA_DIR?.trim();
 if (dataDirOverride) app.setPath('userData', dataDirOverride);
 
+// Chromium's debugging port would let another program click in Deskfolk, and no fuse closes it. Only the packaged copy
+// for the end-to-end tests may be driven through it; that is the one in which Node's inspector opens as well.
+const debugged = ['remote-debugging-port', 'remote-debugging-pipe'].some((name) => app.commandLine.hasSwitch(name));
+
 // A second launch focuses the running office instead of opening a second database connection.
-if (!app.requestSingleInstanceLock()) {
+if (app.isPackaged && debugged && !inspectorUrl()) {
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => showWindow());
@@ -64,8 +71,9 @@ async function start(): Promise<void> {
       mainWindow?.webContents.send(CHANNEL_CHANGED, topics);
     },
     onNotify: (request) => {
+      if (headless) return;
       const state = current.state();
-      showNotification(request, { settings: state.settings, timeZone: state.timeZone, now: current.clock.now(), window: () => mainWindow });
+      showNotification(request, { settings: state.settings, timeZone: state.timeZone, now: current.clock.now(), window: () => mainWindow, attention: askForAttention });
     },
   });
   office = current;
@@ -179,6 +187,12 @@ function showWindow(): void {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+/** Moves the app’s icon until the employee looks: what is left when the system shows no notification. */
+function askForAttention(): void {
+  if (process.platform === 'darwin') app.dock?.bounce('critical');
+  else mainWindow?.flashFrame(true);
 }
 
 function applyBackground(current: Office): void {

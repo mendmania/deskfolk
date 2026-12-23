@@ -167,26 +167,27 @@ follow. It uses a pretend Google Chat and needs no account.
    adds chats to the Inbox. Again only if IT has allowed it, and only after telling them that Google's permission covers every chat
    they are in, private ones too, while Deskfolk reads only the chats they choose.
 
-5. **On a Mac, offer an app icon** (optional) so they do not need the terminal each day. It takes a few minutes:
+5. **On a Mac, install it as an app.** Ask first: it puts `Deskfolk.app` into their *Applications* folder. Then:
 
    ```bash
-   pnpm build
-   pnpm --filter @deskfolk/desktop package:dir
+   pnpm install:mac
    ```
 
-   This makes `Deskfolk.app` in `apps/desktop/release/mac-arm64/` (Apple Silicon) or `apps/desktop/release/mac/`
-   (Intel). Ask before copying it to their `Applications` folder. It is unsigned and built on this Mac, so it is only for
-   this Mac: do not send it to anyone else. After an update (`git pull`, `pnpm install`), build and copy it again. On
+   It takes less than a minute, never needs an administrator's password, and stops without changing anything if Deskfolk is open. The app
+   works on this Mac only, so do not send it to anyone else. After an update (`git pull`, `pnpm install`), quit Deskfolk and run it again. On
    Windows, keep using `pnpm dev` until signed installers exist.
 
-6. **Start the app** (see the note at the end of Step 4): the app icon if you made one, otherwise `pnpm dev`. On the
+6. **Start the app** (see the note at the end of Step 4): on a Mac, Command+Space, type *Deskfolk*, Return; otherwise `pnpm dev`. On the
    first screen they click **Import my profile** and choose the file you created. Show them where it is: on a Mac
    `open -R "<full path of the file>"`, on Windows `explorer /select,"<full path of the file>"`; in the Mac file window,
    Cmd+Shift+G lets them paste the path. The app then switches to their language. The two pages that follow ask who writes their
    replies and in which files they look things up; both can wait. Afterwards show them the box on the first screen: a client's message
    goes in there, and *Prepare the reply* (*Përgatit përgjigjen*) does the rest.
 
-7. **Try it.** Once the AI is connected, the first screen has the button *Try an example* (*Provo një shembull*): a made-up client message with
+7. **Switch on reminders (Mac app).** *Settings → Notifications and background → Show me one now* (*Cilësimet → Njoftimet dhe puna në sfond → Ma
+   trego një tani*). macOS may ask whether Deskfolk may show notifications: they decide, and the button can be clicked again.
+
+8. **Try it.** Once the AI is connected, the first screen has the button *Try an example* (*Provo një shembull*): a made-up client message with
    made-up lists. With their own Claude app they then click *Open Claude* (*Hap Claude*) in the case and press Enter there. Ask what the reply in
    Deskfolk says: it should be EUR 920.00 with 32 in stock. *Remove the example* (*Hiq shembullin*) deletes it again.
 
@@ -212,7 +213,7 @@ rules) and `STATUS.md` (what works and what is not verified).
 
 Tell the person, briefly:
 - what you did, and the full path of the Deskfolk folder;
-- how to start it next time: the app icon if you made one; otherwise open a terminal (how: see the top of this file),
+- how to start it next time: the app, if you installed it; otherwise open a terminal (how: see the top of this file),
   type `cd "<full path of the folder>"`, press Return, then `pnpm dev` (or `pnpm demo` for the demo);
-- how to update later: the same `cd`, then `git pull`, then `pnpm install`;
+- how to update later: the same `cd`, then `git pull`, then `pnpm install`, and on a Mac `pnpm install:mac`;
 - where to read more: `docs/EMPLOYEE-GUIDE.md` (English and Albanian).

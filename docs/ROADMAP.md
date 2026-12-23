@@ -5,14 +5,16 @@ Ordered by business value and dependency. Each step must keep every existing tes
 ## Next: pilot readiness (weeks)
 0. **One seller, real messages, one week.** Before anything else is built: watch somebody answer ten real messages with it, note where they stop,
    and compare the time per reply with how they work today. Starting now takes three clicks (D38); whether that is enough, only they can show.
+   The first seller has a Mac: `docs/FIRST-WEEK.md` is the plan for that week, `pnpm install:mac` or `pnpm package:mac` puts it there (D39).
 1. **Ten realistic replies through the real Claude desktop app**, started in Deskfolk and by pasting into Claude, on Mac and Windows
    (`docs/CLAUDE-APP-SETUP.md`). So far it is installed and connected on one Mac. Then **real key check**: `docs/CLAUDE-SETUP.md`, last section, in English and Albanian; adjust the model choice from what
    it shows. If a gateway is wanted too, **validate it** on one Mac and one Windows laptop: run `docs/OPENCLAW-SETUP.md`, record the unverified
    points, adjust `tools/prepare-gateway.mjs` to the schema, run the opt-in smoke test.
 2. **Windows build and test run**: installer, DPAPI token storage, notifications, startup item, the e2e suite.
-3. **Signing**: Developer ID + notarisation; Authenticode. Clean-account install tests on both.
+3. **Signing**: on a Mac everything is prepared, `pnpm package:mac` says what is missing (a Developer ID certificate and a notarisation password).
+   Then one install on another Mac. Authenticode for Windows.
 4. **Albanian review** by a native speaker; then make Albanian the default for operations profiles.
-5. **App icon and installer artwork** (original pixel monogram).
+5. **Installer artwork.** The app icon is done, drawn from the office's own people (`tools/icon.mts`).
 6. **Gmail acceptance test** with a real Workspace test user, for drafts, the client inbox and Google Chat
    (`docs/GMAIL-SETUP.md`).
 - **Connect the internal dashboard** (`docs/API-SOURCES.md`): needs its address, a read-only key and one example response; then run

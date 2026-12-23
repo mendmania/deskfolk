@@ -1270,4 +1270,8 @@ export const sq: Record<string, string> = {
   "No more work is done on it, and its reminders are cancelled. You find it again in Cases, under Closed.": "Nuk punohet më për të dhe kujtesat e tij anulohen. E gjeni përsëri te Rastet, nën “Të mbyllura”.",
   "1 file added": "U shtua 1 skedar",
   "{n} files added": "U shtuan {n} skedarë",
+  "Show me one now": "Ma trego një tani",
+  "Sent. If nothing appeared in the corner of your screen, your computer may be asking first: allow Deskfolk there, then try again.": "U dërgua. Nëse nuk doli asgjë në cep të ekranit, kompjuteri juaj mund të kërkojë leje më parë: lejojeni Deskfolk-un aty, pastaj provoni përsëri.",
+  "Your computer did not allow it. Switch on Deskfolk in its notification settings. Until then, the Deskfolk icon moves when something needs you.": "Kompjuteri juaj nuk e lejoi. Aktivizojeni Deskfolk-un te cilësimet e njoftimeve të kompjuterit. Deri atëherë, ikona e Deskfolk-ut lëviz kur diçka ju pret.",
+  "This copy runs from the source code, and your computer shows no notifications from it. The installed app does.": "Kjo kopje punon nga kodi burimor dhe kompjuteri juaj nuk shfaq njoftime prej saj. Aplikacioni i instaluar i shfaq.",
 };

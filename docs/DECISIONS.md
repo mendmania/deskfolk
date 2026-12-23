@@ -306,3 +306,21 @@ easy to start itself.
   *I sent it*, so a case could wait for an answer to something that was never sent.
 - **Alternatives:** an add-on in the browser or in Gmail would be even closer to the messages, but it needs its own approval by IT, reads the pages
   it runs in, and helps nobody whose clients write elsewhere.
+
+### D39 — How Deskfolk gets onto a seller's Mac
+The first seller uses a Mac. A file made by this project would have been refused there. A copy built there would have opened, but would never have
+shown a reminder: macOS shows no notification for an app without a signature (tried on macOS 27), and Deskfolk did not notice.
+- **Two ways, and neither asks anyone to get around a protection:** one signed file that Apple has checked, or a copy built on that Mac with one
+  command. An unsigned file with instructions for clicking past the warning was rejected. It teaches people to do that with any file.
+- **Signed even without a certificate.** A signature that counts only on the own Mac costs nothing, and with it macOS accepts notifications. The price: to
+  the Keychain every build is a new app, so macOS asks for the password once after an update, if a key is stored.
+- **A refused notification is noticed.** The app's icon moves instead, and *Show me one now* shows at a quiet moment whether reminders will arrive. A
+  follow-up that is due and says nothing is the worst failure of a tool that promises to remember.
+- **The hand-out command checks before and after.** It names what is missing from Apple before it builds anything, and calls a file ready only after
+  asking what another Mac would ask.
+- **The app got its final identity before the first copy went out.** It carried the name of the made-up company from the sample data. Changing it later
+  would cost everybody their notification permission and a password question.
+- **A packaged app cannot be used as somebody else's tool.** It refuses to run foreign code or to be driven through a debugging port. Tests drive a
+  copy made for them, which is never signed for other people.
+- **Alternatives:** the Mac App Store wants a sandbox and a review for an internal tool. Updates from inside the app need a signed app and a server
+  that hands out files; both can come later.

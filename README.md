@@ -8,7 +8,7 @@ The office can be used as an animated pixel-art building or as a plain, keyboard
 same work.
 
 > **Status:** working pilot build. The B2B sales scenario runs end to end in the real app and is covered by automated
-> tests. Not production-ready: no signed installer, only small trials with a real AI model, no Windows test run yet. See
+> tests. Not production-ready: no signed installer yet, only small trials with a real AI model, no Windows test run yet. See
 > [STATUS.md](STATUS.md).
 
 ## Set it up with an AI assistant
@@ -132,6 +132,10 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 
 To update an existing clone later, run `git pull`, then `pnpm install` again in case dependencies changed.
 
+**Use it every day on a Mac:** `pnpm install:mac` builds Deskfolk and puts it into *Applications*, so nobody needs a terminal afterwards.
+Run it again after an update. It works on that Mac only; for a file that every Mac opens, see
+[docs/DEPLOYMENT-MACOS.md](docs/DEPLOYMENT-MACOS.md).
+
 `pnpm demo` opens the **demo office**: fictional clients, a simulated clock fixed at Monday 21 December 2026 09:15
 Europe/Belgrade, and the built-in demo assistant. The amber bar at the top marks it; "Next day" moves the demo clock
 (the computer's clock is never changed). Demo data lives in its own folder, separate from real work.
@@ -171,7 +175,8 @@ It shows how the feature works, not that your company's Google setup does; for t
 | `pnpm test` | Unit and integration tests (Vitest) |
 | `pnpm test:e2e` | Builds, then drives the real Electron app with Playwright |
 | `pnpm db:migrate` / `pnpm db:seed` | Migrate / seed a development database at `.dev/deskfolk.sqlite` |
-| `pnpm package:mac` / `pnpm package:win` | Build installers (see the deployment guides for signing) |
+| `pnpm install:mac` | Build Deskfolk and put it into this Mac's *Applications* folder |
+| `pnpm package:mac` / `pnpm package:win` | Build an installer for other computers (see the deployment guides for signing) |
 | `node tools/create-profile.mjs --help` | Create or check an employee profile |
 | `node tools/prepare-gateway.mjs --help` | Generate a reviewable OpenClaw gateway configuration |
 | `node tools/measure/measure.mjs [exe]` | Measure startup, memory, CPU and workflow latency |
@@ -199,7 +204,7 @@ packages/core/           everything that is not presentation or host
   test/                  unit and integration tests; fake Claude, OpenClaw, Google and dashboard servers
 e2e/                     end-to-end tests against the built app
 fixtures/                fictional sample data and example profiles
-tools/                   CLI launchers, the Google Chat practice office, measurement, i18n extraction
+tools/                   CLI launchers, installing on a Mac, the app icon, the Google Chat practice office, measurement, i18n extraction
 docs/                    product, architecture, deployment, security and employee documents
 ```
 
@@ -219,7 +224,7 @@ docs/                    product, architecture, deployment, security and employe
 [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) ·
 [Decisions](docs/DECISIONS.md) · [Status](STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
 [Setup with an AI assistant](docs/AI-SETUP.md) · [Claude setup](docs/CLAUDE-SETUP.md) · [Your own Claude app](docs/CLAUDE-APP-SETUP.md) · [OpenClaw setup](docs/OPENCLAW-SETUP.md) · [Gmail and Google Chat setup](docs/GMAIL-SETUP.md) · [Connecting a company system](docs/API-SOURCES.md) · [Employee onboarding](docs/EMPLOYEE-ONBOARDING.md) ·
-[Employee guide](docs/EMPLOYEE-GUIDE.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
+[Employee guide](docs/EMPLOYEE-GUIDE.md) · [The first week](docs/FIRST-WEEK.md) · [macOS deployment](docs/DEPLOYMENT-MACOS.md) ·
 [Windows deployment](docs/DEPLOYMENT-WINDOWS.md) · [Backup and restore](docs/BACKUP-RESTORE.md) ·
 [VPS migration](docs/VPS-MIGRATION.md)
 

@@ -12,6 +12,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   client without AI, *Prepare the reply* opens the case, *Approve and copy* approves exactly what is copied, *I sent it* sets the reminder. The
   same in the office and the queue, in English and Albanian.
 - Control+Option+R (Ctrl+Alt+R on Windows) brings a copied message to Deskfolk from any program. The clipboard is read only then.
+- On a Mac: `pnpm install:mac` builds the app and puts it into *Applications*, or updates it there; `pnpm package:mac` makes the installer for other
+  Macs and says what is missing from Apple. An icon of its own.
+- *Show me one now* in the settings shows whether the computer lets Deskfolk remind the employee. If it does not, the app's icon moves instead.
 - The same message is not opened twice; with an open case, one question decides whether a message belongs to it. A case names the lists it
   misses and takes them on the spot. *Close case* asks first. A double click counts once.
 - Every client case shows its four steps, one next action in plain words, and the reply to check or send first.
@@ -62,9 +65,9 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 - Queue view with Today briefing; both views share selection, filters and unsaved draft text.
 - Welcome in three pages (who you are, who writes, where you look things up), profile import, administrator profile editor with live preview,
   four example profiles. A short menu, with the rest under *More*.
-- Interface in English and Albanian (1261 entries); Albanian dates formatted explicitly.
+- Interface in English and Albanian (1265 entries); Albanian dates formatted explicitly.
 - Text the core writes (next steps, fact labels, suggested tasks, history, draft warnings, errors, briefing, AI
-  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 829 phrases, Albanian
+  diagnostic, permission reasons, meeting-note summaries) is produced in the employee's language: 830 phrases, Albanian
   complete, enforced by `packages/core/test/i18n.test.ts`. Draft warnings are ticked by a language-independent key.
 - Gmail drafts (step 1 of e-mail): Google sign-in (loopback + PKCE, OS-protected refresh token), approved reply placed
   as a Gmail draft, replaced after re-approval, presence check, "sent or deleted?" asked of the employee, uncertain
@@ -80,7 +83,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   not in the installed app). Started and stopped for real on macOS; not tried on Windows.
 - Encrypted backup and staged, verified restore with rollback copy.
 - CLI: `create-profile`, `prepare-gateway` (with schema check), `db`, `measure`, `i18n-extract`.
-- Packaging configuration for macOS (DMG/ZIP, hardened runtime, notarisation hook) and Windows (NSIS per user).
+- Packaging for macOS (DMG for Apple silicon and Intel, signing and notarisation prepared, closed to foreign code and debuggers) and a
+  configuration for Windows (NSIS per user).
 - Documentation set listed in README.
 
 ## Test results (this machine: macOS, Apple Silicon)
@@ -88,9 +92,10 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **540 passed**, 14 skipped (opt-in live gateway and live Claude) across 31 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **37 passed**: three real mouse clicks from a pasted message to *I sent it*, in the office in English and in the queue in Albanian; a double click that counts once; a changed reply approved in one step and an invented price stopped; missing lists added in the case; a second message beside unfinished text; the shortcut, with pretend keys and clipboard; the three welcome pages and the short menu; the made-up example in an employee's own office, from its button to its removal; the same in Albanian from the welcome screens and across a restart, both with a simulated Claude; a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
-| Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
+| `pnpm test` (Vitest) | **554 passed**, 14 skipped (opt-in live gateway and live Claude) across 33 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **38 passed**, 2 more run only against a packed app: three real mouse clicks from a pasted message to *I sent it*, in the office in English and in the queue in Albanian; a double click that counts once; a changed reply approved in one step and an invented price stopped; missing lists added in the case; a second message beside unfinished text; the shortcut, with pretend keys and clipboard; whether reminders appear, with a pretend answer from the system; the three welcome pages and the short menu; the made-up example in an employee's own office, from its button to its removal; the same in Albanian from the welcome screens and across a restart, both with a simulated Claude; a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| The packed macOS app, driven by the same tests | **33 passed**, among them two that try to misuse it; the files that need a pretend Claude or Google are left out |
+| Installed from a fresh clone, with nothing downloaded before | `pnpm install` 80 s, `pnpm install:mac` 11 s on this Mac and a fast connection; refused to update while Deskfolk was open, then updated it |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
 external links, decompression bomb, another client's document, similar client names, invented price, invented date and
@@ -123,8 +128,14 @@ OpenClaw gateway and model resources are not included and have not been measured
 - **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
   The generated gateway configuration has not been validated against a real `openclaw config schema`.
 - **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
-- **Signing and notarisation**: configured, not exercised (no credentials).
-- **Intel Mac, Windows ARM**: not tested; not claimed.
+- **Signing and notarisation**: prepared, not done. This Mac has no Developer ID certificate. The command was tested with stand-ins for Apple's
+  programs; what those really answer has not been seen, except that both credentials are missing.
+- **Another Mac**: Deskfolk has been installed only on the Mac it was built on.
+- **A notification, seen by a person**: macOS accepts it from the signed copy and refuses it from an unsigned one (checked on macOS 27). Nobody has
+  confirmed one on the screen yet, or the icon moving when it is refused.
+- **A real Intel Mac**: not tried. The Intel version is built, and three end-to-end tests passed with it on an Apple silicon Mac, through Apple's
+  translation. That is far too slow to say anything about its speed.
+- **Windows ARM**: not tested; not claimed.
 - **Low-end hardware and 8 GB machines**: not measured.
 - **Whether three clicks are enough**: nobody has used the new start for real work yet. It is counted in tests, not watched with a person.
 - **The shortcut, pressed by a person**: in the tests both the keys and the clipboard are stand-ins, so that no test takes them from whoever uses the
@@ -132,7 +143,8 @@ OpenClaw gateway and model resources are not included and have not been measured
   been seen. Nothing of this has been tried on Windows.
 - **IPC sender-frame check**: implemented, not covered by an automated test.
 - **Albanian wording**: machine-produced; needs a native speaker's review (see list below).
-- **Clean-account install, upgrade from a previous version**: not performed.
+- **Clean-account install, upgrade from a previous version**: not performed. An installed copy was replaced by a newer build of the same version, with
+  its data unchanged.
 - **Gmail with a real Google Workspace account**: not performed. Sign-in and the Gmail API were tested only against a
   local fake following Google's documentation; the acceptance test in `docs/GMAIL-SETUP.md` is still to be run. This
   includes the client inbox: no real e-mail has been read, so unusual formatting (newsletters, Outlook replies, forwarded
@@ -158,7 +170,8 @@ OpenClaw gateway and model resources are not included and have not been measured
 - Shipping cost lookup is not implemented: the reply scenario correctly reports it as missing.
 - Claim checking is heuristic for free text (see SECURITY.md).
 - OpenClaw keeps a transcript of every request on disk; retention is limited by configuration, not avoided.
-- No automatic backups; no in-app updates; default Electron icon.
+- No automatic backups; no in-app updates.
+- A copy built on the spot is a new app to the Mac's Keychain after every update: with a stored key, macOS asks for the password once.
 - Albanian terms to review (machine-produced). Interface: "Koordinatori" (chief of staff), "Për mua", "Koha për
   përcjellje", "Afati {when}", "I ri", "Subjekti" (e-mail subject), "Menaxhim i klientëve", "Punë e përgjithshme".
   Core: "U harrua një fakt nga memoria (fusha: {scope}, …)", "Përcjellje – {name}: {title}", "Në pritje të përgjigjes
@@ -168,7 +181,7 @@ OpenClaw gateway and model resources are not included and have not been measured
 ## Blockers needing a decision or access
 - The internal dashboard's API address, a read-only key or service account, one example response with made-up values, and
   whether each seller may see all of its data — owner: dashboard team / IT.
-- Signing credentials (Apple Developer ID, Authenticode) — owner: company.
+- An Apple Developer ID certificate and a notarisation password, and the decision whose name the app carries — owner: company. Authenticode for Windows.
 - For employees without their own Claude plan: a Claude API key with a small spending limit for the first real check — owner: IT.
 - Whether employees may use their own Claude accounts for client messages — owner: management / IT.
 - An approved model and a test machine for the first real gateway, if one is wanted — owner: IT.
@@ -176,7 +189,7 @@ OpenClaw gateway and model resources are not included and have not been measured
 - A Windows 11 machine for the first Windows run.
 
 ## Next implementation step
-Let one seller answer ten real messages with it and watch where they stop (`docs/ROADMAP.md`, step 0). Before that, use *Try an example* once
+Put Deskfolk on the first seller's Mac, let them answer ten real messages with it, and watch where they stop (`docs/FIRST-WEEK.md`). Before that, use *Try an example* once
 through the connected Claude desktop app (`docs/CLAUDE-APP-SETUP.md`, step 5). Then connect the internal dashboard once its address, key and an example response are available, and run the first check in
 `docs/API-SOURCES.md`. Meanwhile, try real (anonymised) exports in the Library and run the real Claude check
 (`docs/CLAUDE-SETUP.md`). See `docs/ROADMAP.md`.

@@ -18,6 +18,7 @@ import type { ClaudeAppConnection } from './claude-app';
 import type { CopiedMessage } from './copied-message';
 import type { MailboxConnection } from './google';
 import { HostError } from './host-error';
+import { tryNotification } from './notifications';
 import { rememberMode, type WorkspacePaths } from './paths';
 import { SecretStore } from './secrets';
 
@@ -218,6 +219,11 @@ export function createHost(context: HostContext) {
       context.applyBackgroundSettings();
       if (background.shortcut !== undefined) context.copied.listen(background.shortcut);
       return office.state();
+    },
+
+    'host.tryNotification': async () => {
+      if (await tryNotification(office.tr('This is how Deskfolk reminds you.'))) return { result: 'shown' };
+      return { result: app.isPackaged ? 'refused' : 'not-installed' };
     },
 
     'host.shortcut': async () => ({ state: context.copied.state() }),

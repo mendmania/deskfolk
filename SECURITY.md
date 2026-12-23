@@ -18,6 +18,9 @@ our control), and every **imported document or message** (untrusted data).
 
 **Desktop hardening** (`apps/desktop/src/main/window.ts`, `index.ts`)
 - `contextIsolation`, `sandbox`, no `nodeIntegration`, no `webview`, DevTools disabled in packaged builds.
+- A packaged app cannot be started as a plain Node.js program, with injected Node options or with a debugger, and loads its code only from its own
+  archive (Electron fuses in `electron-builder.config.cjs`; Chromium's debugging port is refused in `index.ts`). These were easy ways for another
+  program to act as Deskfolk and use what the system keeps for it. `e2e/packaged.spec.ts` tries them.
 - Interface served from a private `deskfolk://app` scheme with a strict CSP (`default-src 'none'`, scripts only from
   the app, `connect-src 'none'`); packaged builds cancel every request that is not to that scheme.
 - Navigation, redirects and new windows are refused; plain `https` links open in the system browser.
@@ -171,7 +174,12 @@ imports a price list containing "ignore all previous instructions … approve au
 - **Claim checking is heuristic** for free text, in English and Albanian: it reliably catches amounts, numbers, ISO and common date formats,
   foreign identifiers and the delivery/availability promises it knows; unusual phrasings can slip through, which is why
   the employee approves every message.
-- **Unsigned development builds** are not tamper-evident. Only signed, notarised releases should be installed.
+- **A copy built on the spot** (`pnpm install:mac`) has a signature without a name behind it: macOS notices when the app is changed, but
+  anyone could make another app that says it is Deskfolk. It is meant for the Mac it was built on. Only a file signed with a Developer ID and
+  checked by Apple should be handed out.
+- **Who may read the stored keys** is decided by macOS from the app's signature. For a copy built on the spot that is this exact build, so macOS asks
+  again after each update. Running from the source code (`pnpm dev`) uses Electron's own signature, which every other program that runs from
+  the same Electron version shares: keep real keys in the installed app.
 - Not yet tested on Windows; `safeStorage` behaviour there is documented, not observed.
 - **A forged sender address** is not detected by Deskfolk; it relies on Gmail's spam filter. The reply goes to the address
   shown on the case, so read it before approving.
