@@ -138,6 +138,7 @@ export const API = {
   'chat.refresh': none,
   'chat.available': none,
   'chat.choose': z.strictObject({ id: chatId, clientId: id.nullable() }),
+  'chat.keepColleagues': z.strictObject({ id: chatId }),
   'chat.remove': z.strictObject({ id: chatId }),
   'chat.start': z.strictObject({ id: chatId, messageIds: chatMessages, workflow: z.enum(['quote-reply', 'order-status-reply', 'general-reply']).optional() }),
   'chat.addToCase': z.strictObject({ id: chatId, messageIds: chatMessages, caseId: id }),
@@ -293,6 +294,7 @@ export interface ApiOutputs {
   'chat.refresh': ChatView;
   'chat.available': { chats: AvailableChat[]; complete: boolean };
   'chat.choose': ChatView;
+  'chat.keepColleagues': ChatView;
   'chat.remove': ChatView;
   'chat.start': CaseSummary;
   'chat.addToCase': CaseSummary;

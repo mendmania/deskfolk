@@ -1,4 +1,5 @@
-import type { AvailableChat, CaseSummary, ChatItem, ChatKind, ChatLine, ChatView, ChosenChat, WorkflowKind } from '../contracts/domain.ts';
+import type { AvailableChat, CaseSummary, ChatItem, ChatKind, ChatLine, ChatView, ChosenChat, Client, WorkflowKind } from '../contracts/domain.ts';
+import { clientNamedIn } from '../domain/matching.ts';
 import { ChatGoneError, precise, type ChatMessage, type ChatReader } from '../integrations/google-chat.ts';
 import { LocalizedError, phrase } from '../i18n/index.ts';
 import { parseJson } from '../infra/db.ts';
@@ -40,6 +41,8 @@ interface SpaceRow {
   kind: ChatKind;
   external: number;
   who: 'client' | 'colleagues';
+  /** The employee said that these really are colleagues. */
+  sure: number;
   clientId: string | null;
   clientName: string | null;
   url: string | null;
@@ -101,7 +104,7 @@ export class ChatService {
       checkedAt: check.lastOkAt,
       checking: this.running !== null,
       error: check.lastError,
-      chosen: spaces.map(toChosen),
+      chosen: spaces.map((space) => this.toChosen(space)),
       items: state === 'ready' ? this.items() : [],
     };
   }
@@ -162,7 +165,7 @@ export class ChatService {
     const client = clientId ? this.s.clients.get(clientId) : null;
     const who = client ? 'client' : 'colleagues';
     if (this.space(id)) {
-      this.ctx.db.run('UPDATE chat_spaces SET who = ?, clientId = ? WHERE id = ?', [who, clientId, id]);
+      this.ctx.db.run('UPDATE chat_spaces SET who = ?, clientId = ?, sure = 0 WHERE id = ?', [who, clientId, id]);
       this.ctx.emit('inbox');
       return this.view();
     }
@@ -183,6 +186,15 @@ export class ChatService {
     ]);
     this.log('chat.chosen', this.ctx.tr('You let Deskfolk show the chat “{name}”', { name: this.nameOf(chat) }), clientId);
     this.nextCheckAt = 0;
+    return this.view();
+  }
+
+  /** The employee was asked whether this is a client's chat, and says it is not. */
+  keepColleagues(id: string): ChatView {
+    const space = this.require(id);
+    if (space.who !== 'colleagues') throw new RuleError('This chat was assigned to someone else in the meantime.');
+    this.ctx.db.run('UPDATE chat_spaces SET sure = 1 WHERE id = ?', [id]);
+    this.log('chat.confirmed', this.ctx.tr('You said that the chat “{name}” is with colleagues', { name: this.nameOf(space) }), null);
     return this.view();
   }
 
@@ -396,7 +408,7 @@ export class ChatService {
         sentAt: row.sentAt,
       }));
     return {
-      chat: toChosen(space),
+      chat: this.toChosen(space),
       canOpen: space.url !== null,
       lines,
       newestAt: newest.sentAt,
@@ -404,6 +416,39 @@ export class ChatService {
       more: space.more === 1,
       cases: this.casesFor(space, waiting.map((row) => row.text).join('\n')),
     };
+  }
+
+  private toChosen(space: SpaceRow): ChosenChat {
+    return {
+      id: space.id,
+      name: space.name,
+      kind: space.kind,
+      external: space.external === 1,
+      who: space.who,
+      client: space.clientId ? { id: space.clientId, name: space.clientName ?? '' } : null,
+      looksLike: this.clientInDisguise(space),
+      error: space.lastError,
+    };
+  }
+
+  /**
+   * A client's chat set to colleagues by mistake offers no way to answer the
+   * client, and their words could pass for a colleague's. A client's address
+   * is a sure sign. A client's name is one only where people from outside can
+   * be: teams often name an internal chat after a client.
+   */
+  private clientInDisguise(space: SpaceRow): { id: string; name: string } | null {
+    if (space.who !== 'colleagues' || space.sure === 1) return null;
+    const emails = [...new Set(this.messages(space.id).flatMap((row) => (row.own === 0 && row.senderEmail ? [row.senderEmail] : [])))];
+    const known = emails.map((email) => this.s.clients.identify({ email }).client).find((client) => client !== null);
+    const outsiders = space.external === 1 || emails.some((email) => !sameCompany(email, this.account()));
+    const client = known ?? (outsiders && space.name ? this.clientCalled(space.name, space.kind) : null);
+    return client ? { id: client.id, name: client.name } : null;
+  }
+
+  /** The client a chat is named after, or whose contact it is with: chats without a name show the people in them. */
+  private clientCalled(name: string, kind: ChatKind): Client | null {
+    return clientNamedIn(this.s.clients.list(), name) ?? (kind === 'space' ? null : this.s.clients.withContactNamed(name.split(', ')));
   }
 
   /** For a client their own open cases; for colleagues every open case, those the messages name first. */
@@ -521,7 +566,7 @@ export class ChatService {
 
 const CHANGED = phrase('A message was changed, deleted or handled in the meantime. Look again, then choose.');
 
-const SELECT_SPACE = `SELECT s.id, s.name, s.kind, s.external, s.who, s.clientId, c.name AS clientName, s.url, s.handledUntil, s.more, s.lastError
+const SELECT_SPACE = `SELECT s.id, s.name, s.kind, s.external, s.who, s.sure, s.clientId, c.name AS clientName, s.url, s.handledUntil, s.more, s.lastError
   FROM chat_spaces s LEFT JOIN clients c ON c.id = s.clientId`;
 
 /** Whether a message still needs the employee. In a chat with a client, colleagues' words are not the client's. */
@@ -533,18 +578,6 @@ function waits(space: SpaceRow, row: MessageRow, account: string): boolean {
 function sameCompany(email: string | null, account: string): boolean {
   const domain = account.split('@')[1]?.toLowerCase();
   return domain !== undefined && email?.split('@')[1]?.toLowerCase() === domain;
-}
-
-function toChosen(space: SpaceRow): ChosenChat {
-  return {
-    id: space.id,
-    name: space.name,
-    kind: space.kind,
-    external: space.external === 1,
-    who: space.who,
-    client: space.clientId ? { id: space.clientId, name: space.clientName ?? '' } : null,
-    error: space.lastError,
-  };
 }
 
 function chatOf(space: SpaceRow): { id: string; name: string | null; url: string | null } {

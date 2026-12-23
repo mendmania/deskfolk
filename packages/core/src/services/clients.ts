@@ -1,5 +1,5 @@
 import type { Client, Contact, Language } from '../contracts/domain.ts';
-import { matchClientName } from '../domain/matching.ts';
+import { matchClientName, samePerson } from '../domain/matching.ts';
 import { newId } from '../infra/ids.ts';
 import { NotFoundError, RuleError, type OfficeContext } from './context.ts';
 import type { SearchService } from './search.ts';
@@ -122,6 +122,13 @@ export class ClientService {
       return { client: null, contact: null, similar, matchedBy: null };
     }
     return { client: null, contact: null, similar: [], matchedBy: null };
+  }
+
+  /** The one client with a contact of one of these names, or none when several clients have one. */
+  withContactNamed(people: string[]): Client | null {
+    const contacts = this.ctx.db.all<{ clientId: string; name: string }>('SELECT clientId, name FROM contacts');
+    const owners = new Set(contacts.filter((contact) => people.some((person) => samePerson(person, contact.name))).map((contact) => contact.clientId));
+    return owners.size === 1 ? this.get([...owners][0] as string) : null;
   }
 
   private reindex(clientId: string): void {

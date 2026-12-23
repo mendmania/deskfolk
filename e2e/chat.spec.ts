@@ -160,13 +160,21 @@ test('Google Chat in Albanian, beside e-mails, and stopped again', async () => {
   const main = page.getByRole('main');
   await main.getByRole('button', { name: 'Zgjidhni bisedat' }).click();
   const picker = page.getByRole('dialog', { name: 'Zgjidhni bisedat' });
-  await picker.getByLabel('Shfaq Lisi Studio').selectOption({ label: 'Shfaqe: klienti Lisi Studio' });
+  // Set to colleagues by mistake: Deskfolk asks here, and again at the message.
+  const question = 'A është kjo bisedë me klientin tuaj Lisi Studio?';
+  await picker.getByLabel('Shfaq Lisi Studio').selectOption({ label: 'Shfaqe: kolegët' });
   await picker.getByLabel('Shfaq Logjistika').selectOption({ label: 'Shfaqe: kolegët' });
+  await expect(picker.getByText(question)).toHaveCount(1);
   await shot(page, 'chat-choose-sq');
   await picker.getByRole('button', { name: 'Kryer' }).click();
   await expect(rail(page, /^Posta.*3/)).toBeVisible();
   await main.getByRole('button', { name: /^Lisi Studio/ }).click();
   await expect(main.getByText('plani.pdf')).toBeVisible();
+  await expect(main.getByText(question)).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Nis', exact: true })).toHaveCount(0);
+  await shot(page, 'chat-looks-like-client-sq');
+  await main.getByRole('button', { name: 'Po, është klienti' }).click();
+  await expect(main.getByText(question)).toHaveCount(0);
   await shot(page, 'chat-inbox-sq');
   await main.getByRole('button', { name: 'Nis', exact: true }).click();
   const workspace = page.getByRole('dialog');

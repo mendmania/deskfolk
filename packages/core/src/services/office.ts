@@ -621,6 +621,7 @@ export class Office {
       'chat.refresh': () => this.chats.refresh(),
       'chat.available': () => this.chats.available(),
       'chat.choose': ({ id, clientId }) => this.chats.choose(id, clientId),
+      'chat.keepColleagues': ({ id }) => this.chats.keepColleagues(id),
       'chat.remove': ({ id }) => this.chats.remove(id),
       'chat.start': ({ id, messageIds, ...options }) => this.chats.start(id, messageIds, options),
       'chat.addToCase': ({ id, messageIds, caseId }) => this.chats.addToCase(id, messageIds, caseId),

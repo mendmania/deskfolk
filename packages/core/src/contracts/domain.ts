@@ -619,6 +619,8 @@ export interface ChosenChat {
   /** A chat with a client is answered in a case; what colleagues say can be added to one. */
   who: 'client' | 'colleagues';
   client: { id: string; name: string } | null;
+  /** Set to colleagues, but it looks like a chat with this client. Asked until the employee answers. */
+  looksLike: { id: string; name: string } | null;
   /** Why this one chat could not be read, in the employee's language. */
   error: string | null;
 }

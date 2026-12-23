@@ -759,6 +759,7 @@ export const sq: Record<string, string> = {
   "This is not a Google Chat conversation.": "Kjo nuk është bisedë e Google Chat.",
   "New chat message from {name}": "Mesazh i ri në bisedë nga {name}",
   "You let Deskfolk show the chat “{name}”": "E lejuat Deskfolk ta shfaqë bisedën “{name}”",
+  "You said that the chat “{name}” is with colleagues": "Thatë se biseda “{name}” është me kolegë",
   "Deskfolk no longer reads the chat “{name}”": "Deskfolk nuk e lexon më bisedën “{name}”",
   "A colleague": "Një koleg",
   "(This message has no text.)": "(Ky mesazh nuk ka tekst.)",

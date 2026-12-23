@@ -8,6 +8,7 @@ import { useAction } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button, Select } from '../../ui/controls';
 import { Pill } from '../../ui/feedback';
+import { LooksLikeClient } from './LooksLikeClient';
 
 export function chatName(t: Translate, chat: { name: string | null }): string {
   return chat.name ?? t('Chat without a name');
@@ -105,6 +106,11 @@ export function ChatDetail({ item }: { item: ChatItem }) {
         </p>
       </header>
       <div className="scroll-area min-h-0 flex-1 px-5 py-4">
+        {chat.looksLike ? (
+          <div className="mb-3 max-w-[78ch]">
+            <LooksLikeClient chatId={chat.id} client={chat.looksLike} />
+          </div>
+        ) : null}
         <ol className="flex max-w-[78ch] flex-col gap-2.5">
           {item.lines.map((line) => (
             <Line key={line.id} line={line} ticked={!unticked.includes(line.id)} onToggle={() => toggle(line.id)} />

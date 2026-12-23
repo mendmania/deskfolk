@@ -57,3 +57,31 @@ export function matchClientName<T extends { name: string }>(
   });
   return { exact, similar };
 }
+
+const LEGAL_FORM = / (?:sh ?p ?k|sh ?a|l ?l ?c|ltd|gmbh|d ?o ?o|inc)$/;
+
+/** Words only: no case, accents or punctuation, and no legal form at the end. */
+function plainWords(text: string): string {
+  const words = text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return words.replace(LEGAL_FORM, '');
+}
+
+/**
+ * The client whose name appears in a text as whole words, such as in the name
+ * of a chat ("Lisi Studio and Northline"). Good enough to ask the employee,
+ * never to decide for them. The longest name wins.
+ */
+export function clientNamedIn<T extends { name: string }>(clients: readonly T[], text: string): T | null {
+  const inside = ` ${plainWords(text)} `;
+  return (
+    clients
+      .map((client) => ({ client, name: plainWords(client.name) }))
+      .filter(({ name }) => name.length >= 3 && inside.includes(` ${name} `))
+      .sort((a, b) => b.name.length - a.name.length)[0]?.client ?? null
+  );
+}
+
+/** Whether two people's names are the same, whatever the accents and spacing. */
+export function samePerson(a: string, b: string): boolean {
+  return plainWords(a) !== '' && plainWords(a) === plainWords(b);
+}

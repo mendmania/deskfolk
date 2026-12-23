@@ -206,6 +206,9 @@ reply was below the fold, and approving changed almost nothing on screen. Now:
 Much of what a reply needs is said in chat, by clients and above all by colleagues ("the other 18 arrive on 4 January"). Google's
 permission covers every chat, so the employee picks them one by one, and says for each whether it is a client's or the team's.
 - **No guessing who a chat belongs to.** Names in chats are free text. The employee's choice decides which cases a message can join.
+  But a client's chat set to colleagues is an easy mistake (it happened in the first practice), so Deskfolk asks when a client's
+  address writes there, or when the chat carries a client's name and people from outside can take part. A chat only colleagues can
+  join is often named after a client, so the name alone is not enough. The answer is remembered.
 - **A colleague's message is not evidence by itself.** It may be a guess, about another order, or meant for the team only. The employee
   sees it word for word, corrects it, says what it answers, and only then it becomes a fact of that one case.
 - **It supports exactly what it says** (`domain/statements.ts`): same quantities, days and products. "The other 18 arrive on 4

@@ -6,6 +6,7 @@ import { Button, Select, TextInput } from '../../ui/controls';
 import { ErrorNote, Loading, Notice } from '../../ui/feedback';
 import { Dialog } from '../../ui/overlay';
 import { chatName } from './ChatDetail';
+import { LooksLikeClient } from './LooksLikeClient';
 
 const COLLEAGUES = 'colleagues';
 /** A long list is searched, not scrolled. */
@@ -18,20 +19,27 @@ function ChatChoice({ chat, chosen, clients }: { chat: AvailableChat; chosen: Ch
   const name = chatName(t, chat);
   const choose = (value: string) => (value ? run('chat.choose', { id: chat.id, clientId: value === COLLEAGUES ? null : value }) : run('chat.remove', { id: chat.id }));
   return (
-    <li className="flex items-center gap-3 border-b border-line py-2 last:border-0">
-      <div className="min-w-0 flex-1">
-        <p className={`truncate ${chosen ? 'font-semibold' : ''}`}>{name}</p>
-        <p className="truncate text-sm text-muted">{chat.external ? t('{kind}, people outside your company can take part', { kind: kinds[chat.kind] }) : kinds[chat.kind]}</p>
+    <li className="border-b border-line py-2 last:border-0">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className={`truncate ${chosen ? 'font-semibold' : ''}`}>{name}</p>
+          <p className="truncate text-sm text-muted">{chat.external ? t('{kind}, people outside your company can take part', { kind: kinds[chat.kind] }) : kinds[chat.kind]}</p>
+        </div>
+        <Select aria-label={t('Show {name}', { name })} value={chosen ? (chosen.client?.id ?? COLLEAGUES) : ''} disabled={busy !== null} onChange={(event) => choose(event.target.value)} className="h-9 w-56 shrink-0">
+          <option value="">{t('Do not show')}</option>
+          <option value={COLLEAGUES}>{t('Show: colleagues')}</option>
+          {clients.map((client) => (
+            <option key={client.id} value={client.id}>
+              {t('Show: client {name}', { name: client.name })}
+            </option>
+          ))}
+        </Select>
       </div>
-      <Select aria-label={t('Show {name}', { name })} value={chosen ? (chosen.client?.id ?? COLLEAGUES) : ''} disabled={busy !== null} onChange={(event) => choose(event.target.value)} className="h-9 w-56 shrink-0">
-        <option value="">{t('Do not show')}</option>
-        <option value={COLLEAGUES}>{t('Show: colleagues')}</option>
-        {clients.map((client) => (
-          <option key={client.id} value={client.id}>
-            {t('Show: client {name}', { name: client.name })}
-          </option>
-        ))}
-      </Select>
+      {chosen?.looksLike ? (
+        <div className="mt-2">
+          <LooksLikeClient chatId={chosen.id} client={chosen.looksLike} />
+        </div>
+      ) : null}
     </li>
   );
 }

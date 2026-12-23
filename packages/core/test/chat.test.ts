@@ -322,6 +322,44 @@ describe('what happens to a message', () => {
     expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining('Lisi Studio') as string } });
   });
 
+  it('asks when a chat set to colleagues looks like a client’s', async () => {
+    const ctx = await chatOffice();
+    const ask = async (chat: FakeChat) => (await run(ctx.office, 'chat.list')).chosen.find((chosen) => chosen.id === chat.name)?.looksLike?.name ?? null;
+    const outside = google.addChat({ displayName: 'Lisi Studio & Northline', external: true, members: [MIRA] });
+    const internal = google.addChat({ displayName: 'Lisi Studio', members: [BLEND] });
+    const similar = google.addChat({ displayName: 'Lisi Studios', external: true, members: [BLEND] });
+    const direct = google.addChat({ external: true, members: [{ id: 'users/777', name: 'Nora  Demo' }] });
+    const unnamed = google.addChat({ members: [MIRA] });
+    google.say(unnamed, ME, 'Hello Mira');
+    for (const chat of [outside, internal, similar, direct, unnamed]) await choose(ctx, chat, null);
+
+    expect(await ask(outside)).toBe('Lisi Studio');
+    expect(await ask(internal), 'only colleagues can be in it').toBeNull();
+    expect(await ask(similar)).toBeNull();
+    expect(await ask(direct), 'a contact’s name').toBe('Drini Office');
+    expect(await ask(unnamed), 'nothing says so yet').toBeNull();
+    google.say(unnamed, MIRA, 'Hi Arta');
+    await run(ctx.office, 'chat.refresh');
+    expect(await ask(unnamed), 'a client’s address').toBe('Lisi Studio');
+    expect((await itemOf(ctx, unnamed)).chat.looksLike?.id).toBe(ctx.lisi.id);
+
+    // Yes: it can be answered like any other client's chat, and nothing that waited is lost.
+    await run(ctx.office, 'chat.choose', { id: unnamed.name, clientId: ctx.lisi.id });
+    expect(await ask(unnamed)).toBeNull();
+    expect(await itemOf(ctx, unnamed)).toMatchObject({ chat: { client: { name: 'Lisi Studio' } }, lines: [{ own: true }, { text: 'Hi Arta', waiting: true }] });
+
+    // No: not asked again, unless the choice itself changes.
+    await run(ctx.office, 'chat.keepColleagues', { id: outside.name });
+    google.say(outside, MIRA, 'Hello');
+    await run(ctx.office, 'chat.refresh');
+    expect(await ask(outside)).toBeNull();
+    await run(ctx.office, 'chat.choose', { id: outside.name, clientId: ctx.lisi.id });
+    await expect(run(ctx.office, 'chat.keepColleagues', { id: outside.name })).rejects.toThrow(/assigned to someone else/);
+    await run(ctx.office, 'chat.choose', { id: outside.name, clientId: null });
+    expect(await ask(outside)).toBe('Lisi Studio');
+    expect(ctx.asked).toEqual([]);
+  });
+
   it('refuses a message that changed while it was being read', async () => {
     const ctx = await chatOffice();
     const chat = google.addChat({ external: true, members: [MIRA] });

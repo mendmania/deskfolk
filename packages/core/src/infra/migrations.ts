@@ -549,6 +549,13 @@ CREATE TABLE colleague_notes (
 CREATE INDEX colleague_notes_case ON colleague_notes (caseId, createdAt);
 `,
   },
+  {
+    version: 8,
+    name: 'chat-colleagues-confirmed',
+    sql: `
+ALTER TABLE chat_spaces ADD COLUMN sure INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];
 
 export function currentSchemaVersion(db: Db): number {

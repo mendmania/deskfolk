@@ -22,7 +22,8 @@ then choose who it is from. *Hide* removes an e-mail from Deskfolk, not from Gma
 needs one, save it and add it to the case.
 
 **Google Chat.** If IT set it up, open *Inbox → Choose chats* and pick the chats Deskfolk may show: for each, say which client it
-belongs to, or that it is with colleagues. The others are never read. A client's messages: *Start*, or *Add to this case*. A
+belongs to, or that it is with colleagues. The others are never read. If a chat set to colleagues looks like a client's, Deskfolk
+asks you; click *Yes, it is the client* or *No, only colleagues*. A client's messages: *Start*, or *Add to this case*. A
 colleague's answer: *Add to this case*, read it there, correct it if needed and click *Use in the reply*. Write real dates instead of
 "tomorrow". Until you click, it is not in the reply.
 
@@ -107,7 +108,8 @@ vendosini e-mailit etiketën *Deskfolk* në Gmail, pastaj zgjidhni nga kush ësh
 Gmail. Bashkëngjitjet mbeten në Gmail: nëse përgjigjja ka nevojë për ndonjërën, ruajeni dhe shtojeni te rasti.
 
 **Google Chat.** Nëse IT e ka konfiguruar, hapni *Posta → Zgjidhni bisedat* dhe zgjidhni bisedat që mund t'i shfaqë Deskfolk: për
-secilën tregoni cilit klient i përket, ose që është me kolegë. Të tjerat nuk lexohen kurrë. Mesazhet e një klienti: *Nis*, ose *Shto
+secilën tregoni cilit klient i përket, ose që është me kolegë. Të tjerat nuk lexohen kurrë. Nëse një bisedë me kolegë duket si bisedë
+me klient, Deskfolk ju pyet; klikoni *Po, është klienti* ose *Jo, vetëm kolegë*. Mesazhet e një klienti: *Nis*, ose *Shto
 te ky rast*. Përgjigjja e një kolegu: *Shto te ky rast*, lexojeni atje, korrigjojeni nëse duhet dhe klikoni *Përdore në përgjigje*.
 Shkruani data të sakta në vend të "nesër". Derisa të klikoni, ajo nuk është në përgjigje.
 

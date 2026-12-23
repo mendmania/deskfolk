@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assertCaseMove, assertRunMove, canMoveCase, InvalidTransitionError } from '../src/domain/case-state.ts';
 import { canonicalJson, fingerprint } from '../src/domain/fingerprint.ts';
-import { extractIdentifiers, findExact, lookalikes, matchClientName, sameKey } from '../src/domain/matching.ts';
+import { clientNamedIn, extractIdentifiers, findExact, lookalikes, matchClientName, sameKey } from '../src/domain/matching.ts';
 import { formatMoney, multiply, parseCount, parseMoney } from '../src/domain/money.ts';
 import { PolicyDeniedError, PolicyEngine } from '../src/domain/policy.ts';
 import { parseReminderIntent } from '../src/domain/reminder-intent.ts';
@@ -67,6 +67,14 @@ describe('exact identifier matching', () => {
 
   it('extracts identifier-shaped tokens', () => {
     expect(extractIdentifiers('We need 50 ST-14 and maybe st-140; order PO-88.')).toEqual(['ST-14', 'ST-140', 'PO-88']);
+  });
+
+  it('finds a client’s whole name in the name of a chat, whatever the accents and legal form', () => {
+    const clients = [{ name: 'Lisi Studio SH.P.K.' }, { name: 'Lisi Studio Prishtina' }, { name: 'Dëllinja' }, { name: 'A1' }];
+    expect(clientNamedIn(clients, 'lisi-studio / Northline')?.name).toBe('Lisi Studio SH.P.K.');
+    expect(clientNamedIn(clients, 'Lisi Studio Prishtina')?.name).toBe('Lisi Studio Prishtina');
+    expect(clientNamedIn(clients, 'Porositë e Dellinja')?.name).toBe('Dëllinja');
+    for (const other of ['Lisi Studios', 'Lisi', 'Room A1', '']) expect(clientNamedIn(clients, other), other).toBeNull();
   });
 
   it('only auto-selects an exactly named client', () => {
