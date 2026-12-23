@@ -74,6 +74,16 @@ describe('replies written by the employee\u2019s own Claude app', () => {
     if (approval) expect((await office.execute('approvals.approve', { id: approval.id, acknowledged: [] })).ok).toBe(false);
   });
 
+  it('accepts a reply signed with a street and a phone number', async () => {
+    const signature = 'Arta Demo\nB2B Sales\nRr. B 12/3, 10000 Prishtinë\n+383 44 123 456';
+    const { office } = officeWithClaudeApp({ profile: { ...ARTA, employee: { ...ARTA.employee, signature } } });
+    const { caseId, work } = await untilReply(office);
+    expect((await handIn(office, work.id, { ...GOOD_REPLY, body: GOOD_REPLY.body.replace('Arta', signature) })).ok).toBe(true);
+    const { drafts, summary } = await detail(office, caseId);
+    expect(summary.status).toBe('awaiting_review');
+    expect(drafts[0]?.warnings).toEqual([]);
+  });
+
   it('accepts a corrected reply, also when it is handed in as text', async () => {
     const { office } = officeWithClaudeApp();
     const { caseId, work } = await untilReply(office);

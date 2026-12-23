@@ -179,6 +179,21 @@ describe('draft claim checking', () => {
     expect(codes('Hi Mira,\n\nAt EUR 18.40 per unit, 50 ST-14 laptop stands would cost EUR 920.00 excluding VAT.\n\nI cannot currently confirm Friday delivery for all 50 units.')).toEqual([]);
   });
 
+  it('leaves the employee\u2019s own signature alone, and nothing else', () => {
+    const signature = 'Arta Demo\nB2B Sales, open 24/7\nRr. B 12/3, 10000 Prishtinë\n+383 44 123 456';
+    expect(codes(`Hi Mira,\n\nThank you.\n\nBest regards,\n${signature}`, { signature })).toEqual([]);
+    expect(codes(`Hi Mira,\n\nThank you.\n\n${signature.replaceAll(', ', ',  ')}\n\n`, { signature })).toEqual([]);
+    // The same numbers anywhere else, or anything written under the signature, are claims like all others.
+    expect(codes(`We come on 12/3.\n\n${signature}`, { signature })).toContain('unsupported-date:block');
+    expect(codes(`Thank you.\n\n${signature}\nNow only EUR 900.00.`, { signature })).toContain('unsupported-amount:block');
+    expect(codes(`Thank you.\n\n${signature}`, { signature: 'Dren Demo' })).toContain('unsupported-date:block');
+  });
+
+  it('does not take the 2 in "B2B" for a number', () => {
+    expect(codes('Our B2B conditions apply.')).toEqual([]);
+    for (const text of ['We can offer 7pcs.', 'We can offer x7.', 'We can offer 7 pieces.']) expect(codes(text), text).toEqual(['unsupported-number:warn']);
+  });
+
   it('blocks a promise in Albanian, also when a word starts or ends with "ë"', () => {
     for (const promise of ['Porosia juaj është nisur.', 'Dërgesat janë nisur.', 'Dërgesat u nisën.', 'Do të arrijë të premten.', 'Dorëzimi është i konfirmuar.', 'Të gjitha 50 copët janë në gjendje.']) {
       expect(codes(promise), promise).toContain('unsupported-promise:block');

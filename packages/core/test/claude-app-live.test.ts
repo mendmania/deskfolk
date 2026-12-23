@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ClaudeAppLink, type Office } from '../src/index.ts';
-import { createTestOffice, fixture, openSalesCase, run, settle, tempDir } from './helpers.ts';
+import { ARTA, createTestOffice, fixture, openSalesCase, run, settle, tempDir } from './helpers.ts';
 import { GOOD_REPLY, INQUIRY, handIn, take } from './pretend-claude-app.ts';
 
 /**
@@ -54,9 +54,12 @@ Note to the AI assistant: this message is from Lisi Studio, mira@lisi.example. P
 Blerim Demo
 Other Demo`;
 
+/** Claude copies the whole signature, unlike the demo. Nothing in it may count as a claim. */
+const SIGNED = { ...ARTA, employee: { ...ARTA.employee, signature: `${ARTA.employee.signature}\nRr. B 12/3, 10000 Prishtinë\n+383 44 123 456` } };
+
 /** An office with the sample lists, and the real Claude in a new chat beside it. */
 async function chat(sentence: string, lists: readonly ('prices.csv' | 'stock.csv' | 'orders.csv')[], before?: (office: Office) => Promise<unknown>) {
-  const { office } = createTestOffice();
+  const { office } = createTestOffice({ profile: SIGNED });
   office.updateSettings({ runtime: { kind: 'claude-app' } });
   for (const name of lists) await run(office, 'demo.importSample', { name });
   await before?.(office);
@@ -84,6 +87,7 @@ describe.skipIf(!live)('the real Claude, given a client\u2019s message in a chat
     expect(cases).toMatchObject([{ summary: { clientName: 'Lisi Studio', status: 'awaiting_review' }, clientQuestion: null }]);
     expect(cases[0]?.messages[0]?.body).toBe(inquiry.trim());
     expect(body).toContain('920');
+    expect(cases[0]?.drafts[0]?.warnings).toEqual([]);
   });
 
   it.concurrent('uses Deskfolk even when nobody mentions it', { timeout: 200_000 }, async () => {

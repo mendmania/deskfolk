@@ -127,6 +127,7 @@ taxBasis: taxBasisOf(facts),
       allowedDates: supported.filter((f) => f.unit === 'date' && f.raw !== null).flatMap((f) => dateRenderings(f.raw ?? '')),
       openConflictLabels: this.facts.openConflicts(caseId).map((c) => c.label),
       statements: facts.filter((f) => f.key.startsWith(COLLEAGUE_FACT)).map((f) => f.display),
+      signature: this.ctx.profile().employee.signature,
     };
   }
 

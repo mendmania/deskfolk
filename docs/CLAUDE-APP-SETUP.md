@@ -74,7 +74,9 @@ old one still prepares waiting replies, but a message pasted into Claude does no
     and the instruction was ignored.
   - Seven messages pasted into a chat. It used Deskfolk every time, also when nobody mentioned it. It asked before adding to an open case, said
     that a shipping rate was missing, and did not believe a message that claimed to be from another client and asked for a 90% discount.
-  - Ten made-up messages are not a measurement; repeat them with
+  - Two more in a new, empty office with a full signature, in English and Albanian. Before that, Deskfolk took a street number in the signature
+    for a date and refused the reply; this is corrected.
+  - Twelve made-up messages are not a measurement; repeat them with
     `DESKFOLK_LIVE_CLAUDE_APP=1 node_modules/.bin/vitest run packages/core/test/claude-app-live.test.ts --silent=false --disable-console-intercept`.
 - In the real Claude desktop app on one Mac (23 December 2026): the add-on installs with *Add to Claude* and connects.
 - **Not yet:** a whole reply through the Claude desktop app, Windows, and other AI apps. The add-on uses an open standard (MCP), so others may

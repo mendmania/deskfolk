@@ -36,6 +36,8 @@ export interface ClaimContext {
   products?: ProductClaims[];
   /** What colleagues said and the employee confirmed, word for word. */
   statements?: string[];
+  /** The employee's own signature. A phone or street number in it is no claim about the case. */
+  signature?: string;
 }
 
 export interface ProductClaims {
@@ -60,6 +62,9 @@ const MONTHS =
   'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|janar|shkurt|mars|prill|maj|qershor|korrik|gusht|shtator|tetor|nëntor|dhjetor';
 const WORD_DATE = new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b|\\b(?:${MONTHS})\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, 'gi');
 
+/** A number of its own, also in "50pcs" or "x50", but not the 2 in "B2B". */
+const BARE_NUMBER = /(?<![\d.,])(?!(?<=\p{L})\d+\p{L})\d{1,9}(?![\d.,]\d)/gu;
+
 const DATES = [ISO_DATE, NUMERIC_DATE, WORD_DATE];
 const PATTERNS = { money: MONEY, dates: DATES };
 
@@ -79,7 +84,8 @@ const GREETING = /^(?:hi|hello|dear|good (?:morning|afternoon)|përshëndetje|i 
  */
 export function checkDraft(draft: { subject: string; body: string }, context: ClaimContext, tr: Tr = english): DraftWarning[] {
   const warnings: DraftWarning[] = [];
-  const text = `${draft.subject}\n${draft.body}`;
+  const body = withoutSignature(draft.body, context.signature ?? '');
+  const text = `${draft.subject}\n${body}`;
   const add = (code: DraftWarning['code'], severity: DraftWarning['severity'], subject: string, phrase: string, vars: Vars | undefined, excerpt: string | null) =>
     warnings.push({ key: `${code}:${subject}`, code, severity, message: tr(phrase, vars), excerpt });
 
@@ -120,7 +126,7 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
     const saysExcluded = VAT_EXCLUDED.test(text);
     const saysIncluded = VAT_INCLUDED.test(text);
     if ((saysExcluded && context.taxBasis !== 'excl') || (saysIncluded && context.taxBasis !== 'incl')) {
-      const excerpt = sentences(draft.body).find((sentence) => VAT_EXCLUDED.test(sentence) || VAT_INCLUDED.test(sentence)) ?? null;
+      const excerpt = sentences(body).find((sentence) => VAT_EXCLUDED.test(sentence) || VAT_INCLUDED.test(sentence)) ?? null;
       if (context.taxBasis === 'unknown') add('unsupported-vat', 'block', 'unknown', phrase('This says whether VAT is included, but the price list does not.'), undefined, excerpt);
       else add('unsupported-vat', 'block', context.taxBasis, context.taxBasis === 'incl' ? phrase('The price list says these prices include VAT.') : phrase('The price list says these prices do not include VAT.'), undefined, excerpt);
     }
@@ -135,13 +141,13 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
   remaining = remaining.replace(ISO_DATE, ' ').replace(NUMERIC_DATE, ' ').replace(WORD_DATE, ' ');
 
   const allowedNumbers = new Set([...context.allowedNumbers, ...(said.match(/\d+/g) ?? []).map(Number)]);
-  for (const match of remaining.matchAll(/(?<![\d.,])\d{1,9}(?![\d.,]\d)/g)) {
+  for (const match of remaining.matchAll(BARE_NUMBER)) {
     const value = Number(match[0]);
     if (allowedNumbers.has(value)) continue;
     add('unsupported-number', 'warn', String(value), phrase('The number {n} does not appear in the evidence.'), { n: value }, sentenceAround(text, match[0]));
   }
 
-  const attributed = attribute(draft.body, context.products ?? []);
+  const attributed = attribute(body, context.products ?? []);
   for (const line of attributed) checkProductLine(line, context, add);
 
   for (const { sentence, product } of attributed) {
@@ -164,7 +170,7 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
     }
   }
 
-  const greeting = GREETING.exec(draft.body.trim());
+  const greeting = GREETING.exec(body.trim());
   if (greeting && context.recipientFirstName) {
     const greeted = greeting[1] ?? '';
     if (greeted.toLowerCase() !== context.recipientFirstName.toLowerCase()) {
@@ -173,6 +179,14 @@ export function checkDraft(draft: { subject: string; body: string }, context: Cl
   }
 
   return dedupe(warnings);
+}
+
+/** The text without the closing lines that are, word for word, lines of the employee's own signature. */
+function withoutSignature(body: string, signature: string): string {
+  const plain = (line: string) => line.replace(/\s+/g, ' ').trim();
+  const own = new Set(['', ...signature.split('\n').map(plain)]);
+  const lines = body.split('\n');
+  return lines.slice(0, lines.findLastIndex((line) => !own.has(plain(line))) + 1).join('\n');
 }
 
 interface AttributedSentence {
@@ -227,7 +241,7 @@ function checkProductLine({ sentence, product, named, mixed }: AttributedSentenc
     if (date) add('wrong-product', 'block', `${product.identifier}:${date}`, phrase('"{value}" belongs to {other}, not to {product}.'), { value: date.toLowerCase(), other: other.identifier, product: product.identifier }, sentence);
   }
   rest = rest.replace(ISO_DATE, ' ').replace(NUMERIC_DATE, ' ').replace(WORD_DATE, ' ');
-  for (const match of rest.matchAll(/(?<![\d.,])\d{1,9}(?![\d.,]\d)/g)) {
+  for (const match of rest.matchAll(BARE_NUMBER)) {
     const other = elsewhere(Number(match[0]), (claims) => claims.numbers);
     if (other) add('wrong-product', 'warn', `${product.identifier}:n${match[0]}`, phrase('"{value}" belongs to {other}, not to {product}.'), { value: match[0], other: other.identifier, product: product.identifier }, sentence);
   }
