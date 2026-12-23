@@ -1,4 +1,4 @@
-import type { CaseDetail } from '@deskfolk/core/contracts';
+import { isReplyWorkflow, type CaseDetail } from '@deskfolk/core/contracts';
 import { ArrowRight, Check } from 'lucide-react';
 import type { Translate } from '../../lib/i18n';
 import { useT } from '../../lib/i18n';
@@ -8,12 +8,11 @@ import { useUi } from '../../lib/store';
 export type Stage = 'preparing' | 'ask-claude' | 'read-message' | 'missing' | 'decide' | 'check' | 'send' | 'wait' | 'remind';
 
 const STEP_OF: Record<Stage, number> = { preparing: 0, 'ask-claude': 0, 'read-message': 0, missing: 0, decide: 1, check: 1, send: 2, wait: 3, remind: 3 };
-const REPLY_WORKFLOWS = ['quote-reply', 'order-status-reply', 'general-reply'];
 
 /** Null when the case is closed, or is not about answering a client. */
 export function stageOf(detail: CaseDetail): Stage | null {
   const { status, workflow } = detail.summary;
-  if (!REPLY_WORKFLOWS.includes(workflow) || status === 'completed' || status === 'cancelled') return null;
+  if (!isReplyWorkflow(workflow) || status === 'completed' || status === 'cancelled') return null;
   if (detail.runs.some((run) => run.status === 'running' || run.status === 'queued')) return 'preparing';
   if (detail.unreadReply) return 'read-message';
   if (detail.conflicts.some((conflict) => conflict.status === 'open')) return 'decide';
@@ -56,6 +55,7 @@ function explain(t: Translate, stage: Stage, detail: CaseDetail, { gmail, readsC
     case 'decide':
       return t('Your files disagree. Choose the right value below, and the reply will use it.');
     case 'check':
+      if (detail.clientQuestion?.guess) return t('Answer the question below first. Then read the reply and click “Approve this version”.');
       return detail.drafts.some((draft) => draft.isCurrent && draft.warnings.some((warning) => warning.severity === 'block'))
         ? t('The reply below has points marked “Check”. Look them up yourself, tick them, then click “Approve this version”.')
         : t('Your assistants wrote the reply below. Read it and change what you like, then click “Approve this version”. That does not send it.');
@@ -85,7 +85,7 @@ export function CaseGuide({ detail, stage, showAction }: { detail: CaseDetail; s
   const steps = [t('Assistants write'), t('You check'), t('You send'), t('Client answers')];
   const current = STEP_OF[stage];
   // Without anyone at work, "your assistants are preparing" would be wrong.
-  const action = stage === 'ask-claude' ? t('Ask Claude to prepare this') : stage === 'preparing' || !showAction ? null : detail.summary.nextAction;
+  const action = stage === 'ask-claude' ? t('Ask Claude to prepare this') : stage === 'check' && detail.clientQuestion?.guess ? t('Say who this message is from') : stage === 'preparing' || !showAction ? null : detail.summary.nextAction;
   return (
     <div className="mt-3">
       <ol className="flex items-center gap-1.5" aria-label={t('Progress')}>

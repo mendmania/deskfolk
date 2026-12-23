@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, shell } from 'electron';
+import { shell } from 'electron';
 import { strToU8, zipSync } from 'fflate';
-import { ClaudeAppLink, type Office } from '@deskfolk/core';
+import { ADD_ON_VERSION, ClaudeAppLink, type Office } from '@deskfolk/core';
 import server from '../claude-addon/server.mjs?raw';
 
 /** Connects this office to the employee's own Claude app: the private line, and the add-on that uses it. */
@@ -56,20 +56,21 @@ export class ClaudeAppConnection {
   private writeAddon(): string {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const file = join(this.dir, 'Deskfolk.mcpb');
-    writeFileSync(file, addon(app.getVersion(), process.env.DESKFOLK_DATA_DIR?.trim() || null), { mode: 0o600 });
+    writeFileSync(file, addon(process.env.DESKFOLK_DATA_DIR?.trim() || null), { mode: 0o600 });
     return file;
   }
 }
 
 /** A Claude Desktop extension (MCPB, manifest 0.3): a zip with a manifest and one script that Claude's own Node.js runs. */
-export function addon(version: string, dataFolder: string | null): Uint8Array {
+export function addon(dataFolder: string | null): Uint8Array {
+  const version = ADD_ON_VERSION;
   const manifest = {
     manifest_version: '0.3',
     name: 'deskfolk',
     display_name: 'Deskfolk',
     version,
     description: 'Prepares your client replies from the facts in Deskfolk.',
-    long_description: 'Claude reads the client messages waiting in the Deskfolk on this computer and writes the replies. Deskfolk checks every reply. You approve and send it yourself.\n\nWrite in a chat: "Prepare my Deskfolk replies." Deskfolk has to be open.',
+    long_description: 'Claude reads the client messages waiting in the Deskfolk on this computer and writes the replies. Deskfolk checks every reply. You approve and send it yourself.\n\nWrite in a chat: "Prepare my Deskfolk replies." Or paste a message from a client and write: "Answer this with Deskfolk." Deskfolk has to be open.',
     author: { name: 'mendmania', url: 'https://github.com/mendmania/deskfolk' },
     license: 'MIT',
     server: {
@@ -78,6 +79,7 @@ export function addon(version: string, dataFolder: string | null): Uint8Array {
       mcp_config: { command: 'node', args: ['${__dirname}/server/index.js'], env: dataFolder ? { DESKFOLK_DATA_DIR: dataFolder } : {} },
     },
     tools: [
+      { name: 'add_client_message', description: 'Opens a case in Deskfolk for a client’s message that you paste into the chat.' },
       { name: 'list_waiting_work', description: 'Shows what is waiting in Deskfolk.' },
       { name: 'get_work', description: 'Gets the next message or reply to work on.' },
       { name: 'save_work', description: 'Saves a finished piece of work in Deskfolk as a draft.' },

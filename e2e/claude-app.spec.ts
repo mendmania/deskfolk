@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -32,6 +32,108 @@ function install(file: string, dir: string): AddOn {
   expect(manifest.server.mcp_config).toMatchObject({ command: 'node', args: ['${__dirname}/server/index.js'] });
   return new AddOn(join(dir, manifest.server.entry_point), manifest.server.mcp_config.env);
 }
+
+const ADD_ON = join(ROOT, 'apps/desktop/src/claude-addon/server.mjs');
+/** What people copy out of an e-mail: the words, without the lines that say who sent them. */
+const WORDS_ONLY = readFileSync(join(FIXTURES, 'sales/inquiry.txt'), 'utf8').split('\n\n').slice(1).join('\n\n');
+
+/** An office whose replies the Claude app writes, in one of the two languages, with the sample lists. */
+async function useClaudeApp(page: Page, language: 'en' | 'sq'): Promise<void> {
+  await page.evaluate(async (uiLanguage) => {
+    const state = await window.deskfolk.invoke('app.state', {});
+    if (!state.ok) throw new Error('no state');
+    const profile = structuredClone(state.value.profile);
+    profile.preferences.uiLanguage = uiLanguage;
+    await window.deskfolk.invoke('profile.update', { profile });
+    await window.deskfolk.invoke('settings.update', { patch: { runtime: { kind: 'claude-app' } } });
+    for (const name of ['prices.csv', 'stock.csv'] as const) await window.deskfolk.invoke('demo.importSample', { name });
+  }, language);
+}
+
+test('a message pasted into the Claude app becomes a case, and the employee says who wrote it', async () => {
+  const dataDir = freshDataDir();
+  const { app, page, errors } = await launch(dataDir);
+  const opened = await catchOpening(app);
+  await finishOnboarding(page, 'office');
+  await useClaudeApp(page, 'en');
+
+  // An add-on from before this was possible still connects, and Deskfolk offers the newer one.
+  const old = new AddOn(ADD_ON, { DESKFOLK_DATA_DIR: dataDir });
+  await old.call('list_waiting_work');
+  old.close();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Settings/ }).click();
+  await expect(page.getByText('There is a newer add-on')).toBeVisible();
+  await page.getByText('Answer this with Deskfolk.').scrollIntoViewIfNeeded();
+  await shot(page, 'claude-app-sentences');
+  await page.getByText('There is a newer add-on').scrollIntoViewIfNeeded();
+  await shot(page, 'claude-app-outdated');
+  await page.getByRole('button', { name: 'Add it again' }).first().click();
+  await expect.poll(async () => (await opened()).at(-1)).toBe(join(dataDir, 'claude-app', 'Deskfolk.mcpb'));
+  const claude = install(join(dataDir, 'claude-app', 'Deskfolk.mcpb'), join(freshDataDir(), 'extension'));
+  await claude.request('initialize', { protocolVersion: '2025-06-18' });
+  await expect(page.getByText('There is a newer add-on')).toBeHidden();
+
+  // Pasted without its "From" line: Deskfolk has only the name the employee told Claude.
+  const reading = parseWork((await claude.call('add_client_message', { message: WORDS_ONLY, company: 'Lisi Studio' })).text);
+  const writing = parseWork((await claude.call('save_work', { id: reading?.id, answer: INQUIRY })).text);
+  expect((await claude.call('save_work', { id: writing?.id, answer: GOOD_REPLY })).text).toContain('The person confirms it in the case, with one click.');
+  await page.getByRole('radio', { name: 'Queue' }).or(page.getByRole('button', { name: 'Queue' })).first().click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Today/ }).click();
+  await page.getByText(/ST-14/).first().click();
+  await expect(page.getByText('Is this message from Lisi Studio?')).toBeVisible();
+  await expect(page.getByText('Say who this message is from', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve this version' })).toBeDisabled();
+  await shot(page, 'claude-app-who');
+  await page.getByText('You gave this message to Claude, which passed it on here.').scrollIntoViewIfNeeded();
+  await shot(page, 'claude-app-passed-on');
+  await page.getByRole('button', { name: 'Yes, Lisi Studio' }).click();
+  await expect(page.getByText('Is this message from Lisi Studio?')).toBeHidden();
+  await page.getByRole('button', { name: 'Approve this version' }).click();
+  await expect(page.getByRole('button', { name: 'Copy approved reply' })).toBeVisible();
+
+  // Somebody new: Deskfolk opens the case, and never adds a client by itself.
+  const stranger = 'From: Besa Demo <besa@riva.example>\nCompany: Riva Atelier\nSubject: Opening hours\n\nHello,\n\nwhen are you open on Friday?\n\nBesa';
+  await claude.call('add_client_message', { message: stranger });
+  await page.getByText('Opening hours').first().click();
+  await expect(page.getByText('Who is this message from?')).toBeVisible();
+  await expect(page.getByLabel('Name of the new client')).toHaveValue('Riva Atelier');
+  await shot(page, 'claude-app-new-client');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Riva Atelier' })).toBeVisible();
+  await expect(page.getByText('Who is this message from?')).toBeHidden();
+  expect(errors).toEqual([]);
+  await app.close();
+  claude.close();
+});
+
+test('the wrong client is corrected before a reply can go out, in Albanian', async () => {
+  const dataDir = freshDataDir();
+  const { app, page, errors } = await launch(dataDir);
+  await catchOpening(app);
+  await finishOnboarding(page, 'office');
+  await useClaudeApp(page, 'sq');
+  const claude = new AddOn(ADD_ON, { DESKFOLK_DATA_DIR: dataDir });
+  const reading = parseWork((await claude.call('add_client_message', { message: WORDS_ONLY, company: 'Lisi Studio' })).text);
+  const writing = parseWork((await claude.call('save_work', { id: reading?.id, answer: INQUIRY })).text);
+  await claude.call('save_work', { id: writing?.id, answer: GOOD_REPLY });
+  await page.getByText(/ST-14/).first().click();
+  await expect(page.getByText('A është ky mesazh nga Lisi Studio?')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mirato këtë version' })).toBeDisabled();
+  await shot(page, 'claude-app-who-sq');
+  await page.getByRole('button', { name: 'Jo, nga dikush tjetër' }).click();
+  await page.getByLabel('Emri i klientit të ri').fill('Riva Atelier');
+  await shot(page, 'claude-app-somebody-else-sq');
+  await page.getByRole('button', { name: 'Ruaj', exact: true }).click();
+  // The reply was written for somebody else, so Claude is asked for another one.
+  await expect(page.getByText('Kërkojini Claude-it ta përgatisë këtë')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Riva Atelier/ })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Gati për shqyrtim')).toBeHidden();
+  await shot(page, 'claude-app-again-sq');
+  expect((await claude.call('get_work')).text).not.toContain('Lisi');
+  expect(errors).toEqual([]);
+  await app.close();
+  claude.close();
+});
 
 test('replies are written by the employee\u2019s own Claude app, and only they approve', async () => {
   const dataDir = freshDataDir();

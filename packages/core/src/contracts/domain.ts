@@ -41,6 +41,13 @@ export const WORKFLOW_KINDS = [
 ] as const;
 export type WorkflowKind = (typeof WORKFLOW_KINDS)[number];
 
+/** The kinds of work that end in an answer to a client. */
+export const REPLY_WORKFLOWS = ['quote-reply', 'order-status-reply', 'general-reply'] as const satisfies readonly WorkflowKind[];
+
+export function isReplyWorkflow(kind: WorkflowKind): boolean {
+  return (REPLY_WORKFLOWS as readonly WorkflowKind[]).includes(kind);
+}
+
 export const ASSISTANT_IDS = [
   'chief-of-staff',
   'research',
@@ -517,6 +524,8 @@ export interface RuntimeStatus {
   inferenceLocation: 'this-computer' | 'remote-provider' | 'none' | 'unknown';
   summary: string;
   checks: RuntimeHealthCheck[];
+  /** The employee's Claude app has an older add-on, which still works but can do less. */
+  addOnOutdated?: boolean;
   checkedAt: string;
 }
 
@@ -714,13 +723,29 @@ export interface CaseMail {
   messageId: string | null;
 }
 
+/** Only the employee can say who a message is from when no known address does. */
+export interface ClientQuestion {
+  /** The client the case has for now, found by name alone. Nothing is approved until the employee confirms it. */
+  guess: { id: string; name: string } | null;
+  /** Who wrote it, as far as the message says. */
+  company: string | null;
+  name: string | null;
+  email: string | null;
+  /** Other clients it might be. Nothing is matched by similarity. */
+  similar: { id: string; name: string }[];
+}
+
 export interface CaseDetail {
   summary: CaseSummary;
   /** Lists this reply was built from that are older than the employee wants them to be. */
   outdatedSources: { id: string; title: string; ageDays: number }[];
   client: Client | null;
+  /** Who is this message from? Null when that is known. */
+  clientQuestion: ClientQuestion | null;
   contacts: Contact[];
   messages: Message[];
+  /** Ids of messages the employee gave to their Claude app, which passed them on. */
+  viaClaudeApp: string[];
   facts: Fact[];
   conflicts: Conflict[];
   drafts: DraftVersion[];

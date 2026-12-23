@@ -73,6 +73,7 @@ export class WorkflowService {
   /** Queues preparation of a reply. Double clicks collapse into one run. */
   requestReply(caseId: string, mode: 'full' | 'recompose' | 'nudge' = 'full', level: ModelLevel | null = null): void {
     if (level) this.requireLevel(level);
+    this.backToWriting(caseId);
     // A rewrite that has not started yet will already see every change made until it does.
     if (mode === 'recompose' && !level && this.s.runs.hasQueued(caseId, 'prepare-reply')) return;
     // The same goes for one the Claude app has not answered: it begins again.
@@ -360,21 +361,16 @@ export class WorkflowService {
    */
   receiveClientReply(caseId: string, mail: { via?: 'email' | 'chat'; subject: string | null; body: string; senderName: string | null; senderEmail: string | null; receivedAt: string; actor: 'employee' | 'system' }): Message {
     const summary = this.s.cases.get(caseId);
-    const before = replyContact(this.s.cases, this.s.clients, caseId);
     const chat = mail.via === 'chat';
     return this.ctx.db.tx(() => {
-      const message = this.s.cases.addMessage({
-        caseId,
-        direction: 'inbound',
+      const { message, name } = this.fileFromClient(caseId, {
         subject: mail.subject,
         body: mail.body || (chat ? this.ctx.tr('(This message has no text.)') : this.ctx.tr('(This e-mail has no text.)')),
-        senderName: mail.senderName ?? this.contactName(caseId),
+        senderName: mail.senderName,
         senderEmail: mail.senderEmail,
         at: this.realTime(caseId, mail.receivedAt),
       });
-      const writer = replyContact(this.s.cases, this.s.clients, caseId);
-      const name = writer?.id === before?.id ? this.contactName(caseId) : (firstName(mail.senderName) ?? firstName(writer?.name));
-      this.s.cases.patchContext(caseId, { unreadReply: [...this.unread(caseId), message.id], recipientFirstName: name, ...(chat ? {} : { chat: null }) });
+      this.s.cases.patchContext(caseId, { unreadReply: [...this.unread(caseId), message.id], ...(chat ? {} : { chat: null }) });
       this.ctx.log({
         caseId,
         clientId: summary.clientId,
@@ -390,6 +386,16 @@ export class WorkflowService {
       this.s.cases.move(caseId, 'in_progress', this.readReply(name), mail.actor);
       return message;
     });
+  }
+
+  /** Adds the client's message to the case. Who wrote it decides whom the next reply greets. */
+  private fileFromClient(caseId: string, input: { subject?: string | null; body: string; senderName: string | null; senderEmail: string | null; at?: string }): { message: Message; name: string | null } {
+    const before = replyContact(this.s.cases, this.s.clients, caseId);
+    const message = this.s.cases.addMessage({ ...input, caseId, direction: 'inbound', senderName: input.senderName ?? this.contactName(caseId) });
+    const writer = replyContact(this.s.cases, this.s.clients, caseId);
+    const name = writer?.id === before?.id ? this.contactName(caseId) : (firstName(input.senderName) ?? firstName(writer?.name));
+    this.s.cases.patchContext(caseId, { recipientFirstName: name });
+    return { message, name };
   }
 
   /** What the employee decides after reading the client's answer. */
@@ -433,13 +439,15 @@ export class WorkflowService {
     return name ? this.ctx.tr('Read the reply from {name}, then decide how to answer', { name }) : this.ctx.tr('Read the client\u2019s reply, then decide how to answer');
   }
 
-  /** The employee pastes a reply that did not arrive through the Inbox. */
-  recordClientReply(caseId: string, text: string): void {
+  /** The employee passes on a message that did not arrive through the Inbox, and wants it answered. */
+  recordClientReply(caseId: string, text: string, sender: { name: string | null; email: string | null } = { name: null, email: null }): Message {
     const body = text.trim();
     if (!body) throw new RuleError('Paste the reply you received.');
     const summary = this.s.cases.get(caseId);
-    this.ctx.db.tx(() => {
-      const message = this.s.cases.addMessage({ caseId, direction: 'inbound', body, senderName: this.contactName(caseId) });
+    return this.ctx.db.tx(() => {
+      // Prepared before this message was known, so it must not go out as it is.
+      if (this.hasUnsentDraft(caseId)) this.s.approvals.withdraw(caseId, this.ctx.tr('The client wrote again.'));
+      const { message } = this.fileFromClient(caseId, { body, senderName: sender.name, senderEmail: sender.email });
       this.ctx.log({ caseId, clientId: summary.clientId, actor: 'employee', kind: 'reply.recorded', summary: this.ctx.tr('Recorded a reply from the client') });
       this.s.reminders.cancelFollowUps(caseId, this.ctx.tr('The client replied.'));
       this.s.cases.move(caseId, 'in_progress', this.underway(this.ctx.tr('Your assistants are reading the reply')), 'employee');
@@ -449,9 +457,10 @@ export class WorkflowService {
         caseId,
         kind: 'process-reply',
         assistantId: 'chief-of-staff',
-        input: { messageIds: [...unanswered, message.id] },
+        input: { messageIds: [...new Set([...unanswered, ...this.unread(caseId), message.id])] },
         idempotencyKey: `process-reply:${message.id}`,
       });
+      return message;
     });
   }
 
@@ -745,25 +754,49 @@ export class WorkflowService {
     if (!summary.clientId) {
       const match = this.s.clients.identify({ email: understanding.senderEmail, company: understanding.company });
       if (match.client) {
-        this.s.cases.update(caseId, { clientId: match.client.id });
+        this.linkClient(caseId, match.client.id);
         this.ctx.log({ caseId, clientId: match.client.id, actor: 'chief-of-staff', kind: 'client.identified', summary: match.matchedBy === 'email'
             ? this.ctx.tr('Identified the client as {client} (matched by e-mail address)', { client: match.client.name })
             : this.ctx.tr('Identified the client as {client} (matched by company name)', { client: match.client.name }) });
       }
     }
-    const client = this.s.cases.get(caseId).clientId ? this.s.clients.get(this.s.cases.get(caseId).clientId as string) : null;
-    const preference = this.ctx.profile().preferences.replyLanguage;
-    const replyLanguage: Language = preference === 'match-client' ? (client?.preferredLanguage ?? understanding.language) : preference;
-    this.s.cases.patchContext(caseId, {
-      understanding,
-      understoodMessageId: request.id,
-      replyLanguage,
-    });
+    this.s.cases.patchContext(caseId, { understanding, understoodMessageId: request.id });
     this.decideKind(caseId, understanding);
-    // Set after the understanding is stored: who wrote decides which contact this is.
-    const name = firstName(understanding.senderName) ?? firstName(request.senderName) ?? firstName(replyContact(this.s.cases, this.s.clients, caseId)?.name);
-    this.s.cases.patchContext(caseId, { recipientFirstName: name });
+    // After the understanding is stored: who wrote decides which contact this is.
+    this.addressReply(caseId, understanding);
     return understanding;
+  }
+
+  /** The language of the reply follows the client, the name in its greeting whoever wrote. */
+  private addressReply(caseId: string, understanding: Understanding): void {
+    const { clientId } = this.s.cases.get(caseId);
+    const preference = this.ctx.profile().preferences.replyLanguage;
+    const theirs = (clientId ? this.s.clients.get(clientId).preferredLanguage : null) ?? understanding.language;
+    const writer = this.s.cases.messages(caseId).find((message) => message.direction === 'inbound')?.senderName;
+    this.s.cases.patchContext(caseId, {
+      replyLanguage: preference === 'match-client' ? theirs : preference,
+      recipientFirstName: firstName(understanding.senderName) ?? firstName(writer) ?? firstName(replyContact(this.s.cases, this.s.clients, caseId)?.name),
+    });
+  }
+
+  /** Once its approval is gone and a reply is written again, a case is no longer ready to check or to send. */
+  private backToWriting(caseId: string): void {
+    const { status } = this.s.cases.get(caseId);
+    if (status !== 'awaiting_review' && status !== 'approved_for_copy') return;
+    if (this.s.approvals.list({ caseId }).some((approval) => approval.status === 'pending' || approval.status === 'approved')) return;
+    this.s.cases.move(caseId, 'in_progress', this.underway(this.ctx.tr('Your assistants are preparing a reply')));
+  }
+
+  /** Everything so far was prepared for the wrong client. Nothing of it may reach the right one. */
+  startAgain(caseId: string, reason: string): void {
+    const { understanding } = this.s.cases.context(caseId);
+    if (understanding) this.addressReply(caseId, understanding);
+    this.s.approvals.withdraw(caseId, reason);
+    this.s.runs.dropWaiting({ caseId, kind: 'revise-draft' });
+    const restarted = this.s.runs.startOver({ caseId }) > 0;
+    if (this.s.drafts.current(caseId)?.author === 'employee') this.refresh(caseId, reason);
+    else if (restarted) this.backToWriting(caseId);
+    else this.requestReply(caseId, 'recompose');
   }
 
   /** With the Claude app nothing happens until the employee asks the app, so the case must not say otherwise. */
@@ -826,13 +859,19 @@ export class WorkflowService {
     });
   }
 
+  /** The employee saw the client of a case they started here. One that began in the Claude app is confirmed first. */
+  private linkClient(caseId: string, clientId: string): void {
+    this.s.cases.update(caseId, { clientId });
+    if (this.s.cases.context(caseId).viaClaudeApp) this.s.cases.patchContext(caseId, { clientByName: true });
+  }
+
   /** When the matched source row names the customer and the case has none, link an exactly matching client. */
   private linkClientFromSource(caseId: string, outcome: ResearchOutcome): void {
     const summary = this.s.cases.get(caseId);
     if (summary.clientId || !outcome.companyFromSource) return;
     const match = this.s.clients.identify({ company: outcome.companyFromSource });
     if (!match.client) return;
-    this.s.cases.update(caseId, { clientId: match.client.id });
+    this.linkClient(caseId, match.client.id);
     this.ctx.log({ caseId, clientId: match.client.id, actor: 'research', kind: 'client.identified', summary: this.ctx.tr('Identified the client as {client} from the order record', { client: match.client.name }) });
     if (!this.s.cases.context(caseId).recipientFirstName) {
       const contact = replyContact(this.s.cases, this.s.clients, caseId);

@@ -39,6 +39,12 @@ export interface CaseContext {
   notes?: { text: string; meetingDate: string | null; result?: NotesUnderstanding };
   summary?: { title: string; summary: string; keyPoints: string[]; versionId: string | null };
   replyLanguage?: Language;
+  /** Ids of messages the employee gave to their Claude app, which passed them on. */
+  viaClaudeApp?: string[];
+  /** The company the employee named in that chat. */
+  statedCompany?: string | null;
+  /** The client was found by its name alone, and the employee has not confirmed it here. */
+  clientByName?: boolean;
   /** The Google Chat conversation the client wrote in last. An answer then belongs there. */
   chat?: { id: string; name: string | null; url: string | null } | null;
 }

@@ -72,8 +72,8 @@ follows are in [docs/AI-SETUP.md](docs/AI-SETUP.md); to do it by hand, see [Clon
 - **Claude with a company API key**, called only from the trusted process. Deskfolk picks the cheapest model that suits each
   task, tries a stronger one once when an answer fails its checks, and stops at a monthly budget. A dedicated OpenClaw
   gateway is the alternative, for example for local models. An offline demo runtime powers the demo and the tests.
-- **Or your own Claude app, on the subscription you already have.** An add-on lets the Claude desktop app fetch waiting work and save
-  drafts. No key and no extra bill; Deskfolk never sees the Claude sign-in ([how](docs/CLAUDE-APP-SETUP.md)).
+- **Or your own Claude app, on the subscription you already have.** An add-on lets the Claude desktop app fetch waiting work, start a
+  case from a message you paste there, and save drafts. No key and no extra bill; Deskfolk never sees the Claude sign-in ([how](docs/CLAUDE-APP-SETUP.md)).
 
 ## Prerequisites
 

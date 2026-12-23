@@ -93,8 +93,10 @@ Each step updates `runs.step` and `runs.assistantId`; the office view animates e
   tools, answers held to a JSON schema and validated again. Uses the model level it is given.
 - `ClaudeAppRuntime` — the employee's own Claude app. `execute` parks the request until the app fetches it; the run is
   `waiting_for_input` meanwhile, and `queued` work of other cases continues. The add-on (`apps/desktop/src/claude-addon`, an MCP server
-  packed as a desktop extension) talks to `ClaudeAppDesk` over `ClaudeAppLink`, a local socket with a secret per start. Four requests
-  exist: hello, list, take, hand in. Reading a message waits too, so a case can be open before anything has been understood.
+  packed as a desktop extension) talks to `ClaudeAppDesk` over `ClaudeAppLink`, a local socket with a secret per start. Five requests
+  exist: hello, list, take, hand in, add message. Reading a message waits too, so a case can be open before anything has been understood.
+  A message from a chat goes through `ClaudeAppCases`, which decides whose it is and which case it joins; `CaseClients` lets the employee confirm
+  or correct a client that was only a guess.
 - `OpenClawRuntime` — `POST /v1/responses` on a loopback gateway: model `openclaw/<agent>`, no tools, no session
   reuse, no model override header, redirects refused, request size limited, timeout and bounded retries, `function_call`
   output rejected, empty/incomplete answers rejected. Usage tokens recorded when the gateway reports them.

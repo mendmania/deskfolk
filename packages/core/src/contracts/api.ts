@@ -117,6 +117,7 @@ export const API = {
   'cases.list': z.strictObject({ status: z.array(z.enum(CASE_STATUSES)).optional(), clientId: id.optional(), openOnly: z.boolean().optional(), limit: z.number().int().min(1).max(500).optional(), offset: z.number().int().min(0).optional() }),
   'cases.get': z.strictObject({ id }),
   'cases.update': z.strictObject({ id, patch: z.strictObject({ title: text(200).optional(), objective: text(2000).optional(), priority: z.enum(['low', 'normal', 'high']).optional(), dueAt: z.string().max(40).nullable().optional(), clientId: id.nullable().optional() }) }),
+  'cases.setClient': z.strictObject({ id, clientId: id.nullish(), newClientName: text(160).min(1).nullish() }).refine((choice) => Boolean(choice.clientId) !== Boolean(choice.newClientName)),
   'cases.setStatus': z.strictObject({ id, status: z.enum(['completed', 'cancelled', 'in_progress']) }),
   'cases.prepareReply': z.strictObject({ id, mode: z.enum(['full', 'recompose', 'nudge']).optional(), level: z.enum(['strong', 'top']).optional() }),
   'cases.revise': z.strictObject({ id, instruction: reviseInstruction }),
@@ -291,6 +292,7 @@ export interface ApiOutputs {
   'cases.list': CaseSummary[];
   'cases.get': CaseDetail;
   'cases.update': CaseSummary;
+  'cases.setClient': null;
   'cases.setStatus': CaseSummary;
   'cases.prepareReply': null;
   'cases.revise': null;

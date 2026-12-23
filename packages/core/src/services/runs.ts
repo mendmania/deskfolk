@@ -426,6 +426,11 @@ export class RunQueue {
     }
   }
 
+  /** Queued, but its assistant is paused, so it does not start by itself. */
+  isHeld(run: Run): boolean {
+    return run.status === 'queued' && this.isPaused(run.assistantId);
+  }
+
   hasQueued(caseId: string, kind: string): boolean {
     return this.ctx.db.get("SELECT 1 AS found FROM runs WHERE caseId = ? AND kind = ? AND status = 'queued'", [caseId, kind]) !== undefined;
   }

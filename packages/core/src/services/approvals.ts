@@ -174,6 +174,7 @@ export class ApprovalService {
     if (this.facts.openConflicts(approval.caseId).length > 0) {
       throw new RuleError('Sources disagree on a value in this draft. Decide which one applies first.');
     }
+    if (this.cases.context(approval.caseId).clientByName) throw new RuleError('First say who this message is from.');
     const blocking = this.drafts.check(approval.caseId, draft).filter((w) => w.severity === 'block');
     const unacknowledged = blocking.filter((w) => !input.acknowledged.includes(w.key));
     if (unacknowledged.length > 0) {

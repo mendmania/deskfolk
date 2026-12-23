@@ -7,7 +7,7 @@
  * baseline already permits.
  */
 
-export const POLICY_VERSION = '2026.12-5';
+export const POLICY_VERSION = '2026.12-6';
 
 export const CAPABILITIES = [
   'read-selected-document',
@@ -33,6 +33,7 @@ export const CAPABILITIES = [
   'read-client-email',
   'read-chosen-chats',
   'use-colleague-answer',
+  'open-case-from-claude-app',
   'create-external-draft',
   'send-external-message',
   'update-external-record',
@@ -101,6 +102,7 @@ const BASELINE: Record<Capability, Rule> = {
   'read-client-email': { effect: 'allow', reason: 'Only when switched on in Settings, and only e-mails from your clients or ones you labelled.' },
   'read-chosen-chats': { effect: 'allow', reason: 'Only when switched on in Settings, and only the Google Chat conversations you chose.' },
   'use-colleague-answer': { effect: 'require-approval', reason: 'What a colleague says goes into a reply only after you confirm it.' },
+  'open-case-from-claude-app': { effect: 'allow', reason: 'Only while your own Claude app writes the replies, and only with a message you give it. It cannot add a client, approve or send.' },
   'create-external-draft': { effect: 'require-approval', reason: 'Only you can place an approved reply in your mailbox as a draft. You send it yourself.' },
   'send-external-message': { effect: 'deny', reason: 'Deskfolk never sends messages in this release.' },
   'update-external-record': { effect: 'deny', reason: 'External systems are not modified in this release.' },

@@ -24,6 +24,20 @@ export async function take(office: Office, id?: string): Promise<Work> {
   return work;
 }
 
+export interface Given {
+  message: string;
+  senderName?: string;
+  senderEmail?: string;
+  company?: string;
+  caseId?: string;
+  isNew?: boolean;
+}
+
+/** The employee pasted a client's message into a chat, and Claude passes it on. */
+export function give(office: Office, given: Given) {
+  return office.claudeApp.handle({ method: 'add-message', ...given });
+}
+
 export function handIn(office: Office, id: string, answer: unknown) {
   return office.claudeApp.handle({ method: 'hand-in', id, answer });
 }

@@ -819,4 +819,10 @@ export const sq: Record<string, string> = {
   "The Claude app can only be given work that belongs to a case.": "Aplikacionit Claude mund t’i jepet vetëm punë që i përket një rasti.",
   "Prepare my Deskfolk replies.": "Përgatit përgjigjet e mia në Deskfolk.",
   "Waiting to start": "Në pritje të fillojë",
+  "Only while your own Claude app writes the replies, and only with a message you give it. It cannot add a client, approve or send.": "Vetëm kur përgjigjet i shkruan aplikacioni juaj Claude dhe vetëm me një mesazh që ia jepni ju. Ai nuk mund të shtojë klient, të miratojë apo të dërgojë.",
+  "The add-on in your Claude app works, but there is a newer one.": "Shtesa në aplikacionin tuaj Claude funksionon, por ka një më të re.",
+  "First say who this message is from.": "Së pari tregoni nga kush është ky mesazh.",
+  "You said that this message is from {client}": "Ju thatë se ky mesazh është nga {client}",
+  "This case already has a client.": "Ky rast ka tashmë një klient.",
+  "You gave this message to your Claude app, which passed it on": "Këtë mesazh ia dhatë aplikacionit tuaj Claude, i cili e përcolli këtu",
 };

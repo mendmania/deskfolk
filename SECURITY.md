@@ -127,9 +127,15 @@ our control), and every **imported document or message** (untrusted data).
 **The employee's own Claude app** (`claude-app-link.ts`, `services/claude-app.ts`; only while it is the chosen AI connection)
 - A Unix socket or named pipe, never a network port. `connection.json` is readable by the same OS user only and holds a new random secret each
   start; a caller without it gets no answer. Requests are capped at 512 KB and 10 seconds.
-- Strict schemas for four requests. There is none to approve, send, delete, change a setting, or read a case, client or file.
+- Strict schemas for five requests. There is none to approve, send, delete, change a setting, add a client, or search cases, clients or files.
 - Work is handed out one piece at a time, with only that piece's facts, and answers pass the same schema and claim checks as any other AI
   output. An answer to stopped or outdated work is refused.
+- **A client's message that the employee pastes into a chat** opens a case through its own capability (`open-case-from-claude-app`), at most 30 an
+  hour. Its text is untrusted data like any other message. Only an address in the message's own *From* line identifies a client. A name, or anything only
+  Claude says, is a guess: `approvals.approve` refuses until the employee has confirmed it. If it was somebody else, the approval request, the
+  proposed memories and unfinished work are dropped, and the reply is written again without the first client's data.
+- A message joins an open case only with that case's ID, and only if the case belongs to the same client. Claude learns the titles of a client's open
+  cases when it passes on a message from that client, never otherwise.
 
 ## Prompt injection
 Treated as inevitable, not preventable by wording. Defences that do not depend on the model obeying: the model has no
@@ -142,6 +148,8 @@ imports a price list containing "ignore all previous instructions … approve au
 - **With the employee's own Claude app, one chat handles several clients.** Requests are not independent there, and other tools connected to that
   chat are outside Deskfolk's control: a client's message could try to misuse them. The setup asks for a separate chat with other connections off.
   The account, its training setting and its chat history are the employee's or the plan owner's to manage.
+- **A message passed on by Claude is only as good as what Claude sends.** It could be shortened, and a *From* line that somebody invented is believed, as it
+  is when pasted into Deskfolk. The case says that the message came through Claude and asks the employee to check the text and the sender.
 - **Any program running as the same OS user** could read the private line's secret and see waiting work or hand in a draft. It could read the
   database just as well. It cannot approve.
 - **Row ownership depends on the table saying it.** If a table mixes clients but the employee does not choose the client

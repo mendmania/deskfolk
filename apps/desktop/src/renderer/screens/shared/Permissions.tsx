@@ -27,6 +27,7 @@ function capabilityName(t: Translate, capability: string): string {
     'send-to-ai-runtime': t('Send the minimum needed text to your AI gateway'),
     'access-external-connector': t('Connect to outside systems'),
     'create-external-draft': t('Create drafts in your mailbox'),
+    'open-case-from-claude-app': t('Start a case from a client’s message you give to Claude'),
     'read-client-email': t('Read e-mails from your clients in Gmail'),
     'read-chosen-chats': t('Read the Google Chat conversations you chose'),
     'use-colleague-answer': t('Use what a colleague said in a reply'),

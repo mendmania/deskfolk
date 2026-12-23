@@ -9,6 +9,12 @@ export interface LinkReply {
   text: string;
 }
 
+/**
+ * Raised with every change to the add-on. The Claude app then offers it as an
+ * update, and Deskfolk can tell who still has an older one.
+ */
+export const ADD_ON_VERSION = '0.2.0';
+
 /** What the add-on reads to find the running office. */
 export interface LinkFile {
   version: 1;

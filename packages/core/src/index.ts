@@ -9,7 +9,7 @@ export { DEMO_CLOCK_START, ManualClock, systemClock, type Clock } from './infra/
 export { DemoRuntime } from './runtime/demo.ts';
 export { OpenClawRuntime, OPENCLAW_TESTED_VERSION, DEFAULT_OPENCLAW_CONFIG, assertLoopback, type OpenClawConfig, type FetchLike } from './runtime/openclaw.ts';
 export { ClaudeRuntime, CLAUDE_API_URL, type ClaudeConfig } from './runtime/claude.ts';
-export { ClaudeAppLink, type LinkFile } from './integrations/claude-app-link.ts';
+export { ADD_ON_VERSION, ClaudeAppLink, type LinkFile } from './integrations/claude-app-link.ts';
 export { chooseLevel, nextLevel, costNanoUsd } from './domain/model-routing.ts';
 export { checkApiAddress } from './integrations/api-source.ts';
 export { newId } from './infra/ids.ts';

@@ -1,4 +1,4 @@
-import type { AvailableChat, CaseSummary, ChatItem, ChatKind, ChatLine, ChatView, ChosenChat, Client, WorkflowKind } from '../contracts/domain.ts';
+import { isReplyWorkflow, type AvailableChat, type CaseSummary, type ChatItem, type ChatKind, type ChatLine, type ChatView, type ChosenChat, type Client, type WorkflowKind } from '../contracts/domain.ts';
 import { clientNamedIn } from '../domain/matching.ts';
 import { ChatGoneError, precise, type ChatMessage, type ChatReader } from '../integrations/google-chat.ts';
 import { LocalizedError, phrase } from '../i18n/index.ts';
@@ -22,7 +22,6 @@ const MAX_REQUEST = 18_000;
 /** The employee's own last messages stay visible, so an answer can be read with its question. */
 const OWN_KEPT = 5;
 const MAX_CASES = 30;
-export const REPLY_WORKFLOWS: readonly WorkflowKind[] = ['quote-reply', 'order-status-reply', 'general-reply'];
 
 interface Services {
   clients: ClientService;
@@ -269,7 +268,7 @@ export class ChatService {
     const summary = this.s.cases.get(caseId);
     if (summary.status === 'completed' || summary.status === 'cancelled') throw new RuleError('This case is closed. Reopen it first.');
     if (space.clientId && summary.clientId !== space.clientId) throw new RuleError('This case belongs to a different client.');
-    if (!REPLY_WORKFLOWS.includes(summary.workflow)) throw new RuleError('This case does not prepare a reply, so a message cannot be added to it.');
+    if (!isReplyWorkflow(summary.workflow)) throw new RuleError('This case does not prepare a reply, so a message cannot be added to it.');
     const rows = this.pick(space, messageIds);
     this.ctx.db.tx(() => {
       if (space.clientId) {
@@ -452,7 +451,7 @@ export class ChatService {
 
   /** For a client their own open cases; for colleagues every open case, those the messages name first. */
   private casesFor(space: SpaceRow, text: string): ChatItem['cases'] {
-    const open = this.s.cases.list({ openOnly: true, ...(space.clientId ? { clientId: space.clientId } : {}), limit: 100 }).filter((summary) => REPLY_WORKFLOWS.includes(summary.workflow));
+    const open = this.s.cases.list({ openOnly: true, ...(space.clientId ? { clientId: space.clientId } : {}), limit: 100 }).filter((summary) => isReplyWorkflow(summary.workflow));
     const lowered = text.toLowerCase();
     const named = (word: string | null) => word !== null && word.trim().length >= 3 && lowered.includes(word.trim().toLowerCase());
     const likely = (summary: CaseSummary) => {

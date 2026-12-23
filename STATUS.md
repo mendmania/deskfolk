@@ -2,7 +2,7 @@
 
 **Stage:** working pilot build. The first business scenario (B2B sales) runs end to end in the real desktop app and is
 covered by automated tests; the second (operations, Albanian) and third (meeting notes) run on the same engine.
-**Not production-ready:** no signed installer, only a first small trial with a real AI model, nothing run on Windows.
+**Not production-ready:** no signed installer, only small trials with a real AI model, nothing run on Windows.
 
 ## Implemented
 - Electron desktop app (macOS verified), sandboxed renderer, strict CSP, one validated IPC channel, OS-protected token.
@@ -45,7 +45,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   automatic try on a stronger model when an answer fails its checks, *Try a stronger model* on a reply, monthly budget,
   daily limit, cost per model. Setup: `docs/CLAUDE-SETUP.md`.
 - The employee's own Claude app instead of a key: an add-on fetches waiting work and saves drafts, with the same checks; waiting work
-  survives a restart. Setup: `docs/CLAUDE-APP-SETUP.md`.
+  survives a restart. A client's message pasted into the Claude app becomes a case too; a client known only by name has to be confirmed before
+  anything can be approved. Setup: `docs/CLAUDE-APP-SETUP.md`.
 - AgentRuntime with DemoRuntime, ClaudeRuntime, ClaudeAppRuntime and OpenClawRuntime; connection diagnostic separating verified checks from IT
   declarations; daily request limit; local-only requirement.
 - Office view: original pixel-art two-floor office, six assistants and the owner, nav-graph walking, real status
@@ -78,8 +79,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 |---|---|
 | `pnpm lint` | clean |
 | `pnpm typecheck` | clean |
-| `pnpm test` (Vitest) | **467 passed**, 7 skipped (opt-in live gateway and live Claude) across 28 files |
-| `pnpm test:e2e` (Playwright, real Electron app) | **24 passed**: replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
+| `pnpm test` (Vitest) | **496 passed**, 14 skipped (opt-in live gateway and live Claude) across 29 files |
+| `pnpm test:e2e` (Playwright, real Electron app) | **26 passed**: a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
 | Unpacked macOS app (`electron-builder --dir`, unsigned) | builds; launches; creates workspace; contains only runtime deps |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -103,11 +104,12 @@ OpenClaw gateway and model resources are not included and have not been measured
   not with actual exports from the company's systems.
 - **Real company systems**: never contacted. Connections are tested only against a local fake dashboard; the first check is at
   the end of `docs/API-SOURCES.md`.
-- **Real Claude models**: one small trial through the add-on (Sonnet via Claude Code, 23 December 2026, fictional data): three correct replies in
-  about 18 seconds, one in Albanian, none following a hidden instruction. That is not a measurement of quality. The API key connection has never called
+- **Real Claude models**: only small trials through the add-on (Sonnet via Claude Code, 23 December 2026, fictional data). Three waiting replies in
+  about 18 seconds, and seven messages pasted into a chat in 4 to 15 seconds each: correct amounts, no invented date, two in Albanian, no hidden
+  instruction followed. That is not a measurement of quality. The API key connection has never called
   a real model; its requests, errors, model choice, budget and cost are tested against a local fake.
-- **The Claude desktop app itself**: the add-on was installed in the real app on one Mac and connected (23 December 2026). A whole reply through it, the
-  *Open Claude* link and Windows are not confirmed yet.
+- **The Claude desktop app itself**: the first add-on (0.1.0) was installed in the real app on one Mac and connected (23 December 2026). Not confirmed
+  there yet: a whole reply, a pasted message, the update to 0.2.0, the *Open Claude* link, and Windows.
 - **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
   The generated gateway configuration has not been validated against a real `openclaw config schema`.
 - **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
@@ -131,7 +133,7 @@ OpenClaw gateway and model resources are not included and have not been measured
   (no Outlook).
 - Google Chat: up to 20 chosen chats; checked only while Deskfolk runs and automations are not paused; it cannot see that a copied
   reply was sent, so *I sent it* is needed; people's names appear as Google gives them.
-- Replies approved before the Google Chat update need approving again (the approval rules changed).
+- Replies approved before an update that changes the approval rules need approving again. The last such update let the Claude app pass on messages.
 - Company systems whose certificate comes from the company's own authority are refused, with a message that says so.
 - Connections are entered on each computer; they are not part of employee profiles.
 - Quotes have no discounts, tiered prices or delivery cost lines yet; add them to the draft yourself.

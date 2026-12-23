@@ -36,6 +36,8 @@ import { ApiSourceService } from './api-sources.ts';
 import { ApprovalService } from './approvals.ts';
 import { AssistantService } from './assistants.ts';
 import { ClaudeAppDesk } from './claude-app.ts';
+import { ClaudeAppCases } from './claude-app-cases.ts';
+import { CaseClients } from './case-clients.ts';
 import { AutomationService } from './automations.ts';
 import { BackupService } from './backup.ts';
 import { BriefingService } from './briefing.ts';
@@ -133,6 +135,7 @@ export class Office {
   readonly automations: AutomationService;
   readonly assistants: AssistantService;
   readonly intake: IntakeService;
+  readonly caseClients: CaseClients;
   readonly backup: BackupService;
   readonly mail: MailStore;
   readonly mailbox: MailboxService;
@@ -148,7 +151,7 @@ export class Office {
   private settingsCache!: AppSettings;
   private runtimeCache: AgentRuntime | null = null;
   /** One for the whole session: work that waits in it must survive a change of settings. */
-  private readonly claudeAppRuntime = new ClaudeAppRuntime({ tr: (phrase, vars) => this.tr(phrase, vars), lastSeen: () => this.claudeApp.lastSeen() });
+  private readonly claudeAppRuntime = new ClaudeAppRuntime({ tr: (phrase, vars) => this.tr(phrase, vars), lastSeen: () => this.claudeApp.lastSeen(), outdated: () => this.claudeApp.isOutdated() });
   private pendingTopics = new Set<Topic>();
   private flushScheduled = false;
   private readonly handlers: Handlers;
@@ -256,10 +259,6 @@ export class Office {
       chats: this.chats,
       documents: this.documents,
     });
-    this.claudeApp = new ClaudeAppDesk(ctx, this.runs, this.claudeAppRuntime, () => {
-      this.setup.remember(this.claudeAppRuntime, true);
-      this.emit(['workspace']);
-    });
     this.setup = new SetupService(ctx, { documents: this.documents, inbox: this.inbox, chats: this.chats });
     this.automations = new AutomationService(ctx, {
       briefing: this.briefing,
@@ -277,6 +276,21 @@ export class Office {
       briefing: this.briefing,
       runs: this.runs,
       workflows: this.workflows,
+    });
+    this.caseClients = new CaseClients(ctx, { cases: this.cases, clients: this.clients, memory: this.memory, workflows: this.workflows });
+    const claudeAppCases = new ClaudeAppCases(ctx, {
+      cases: this.cases,
+      clients: this.clients,
+      caseClients: this.caseClients,
+      intake: this.intake,
+      workflows: this.workflows,
+      facts: this.facts,
+      drafts: this.drafts,
+      runs: this.runs,
+    });
+    this.claudeApp = new ClaudeAppDesk(ctx, { runs: this.runs, runtime: this.claudeAppRuntime, cases: claudeAppCases }, () => {
+      this.setup.remember(this.claudeAppRuntime, true);
+      this.emit(['workspace']);
     });
     this.backup = new BackupService(ctx);
     this.automations.seed();
@@ -490,8 +504,10 @@ export class Office {
       summary,
       outdatedSources: this.documents.outdatedFor(id).map((document) => ({ id: document.id, title: document.title, ageDays: document.ageDays })),
       client,
+      clientQuestion: this.caseClients.question(id),
       contacts: client ? this.clients.contacts(client.id) : [],
       messages: this.cases.messages(id),
+      viaClaudeApp: context.viaClaudeApp ?? [],
       facts: this.facts.list(id),
       conflicts: this.facts.conflicts(id),
       drafts: this.drafts.versions(id),
@@ -580,9 +596,14 @@ export class Office {
       'cases.update': ({ id, patch }) => {
         const before = this.cases.get(id).clientId;
         const updated = this.cases.update(id, patch);
+        if (patch.clientId !== undefined) this.cases.patchContext(id, { clientByName: false });
         // Which records may be used depends on who is asking.
         if (updated.clientId !== before) this.workflows.refresh(id, this.tr('The client of this case was changed.'));
         return this.cases.get(id);
+      },
+      'cases.setClient': ({ id, ...choice }) => {
+        this.caseClients.choose(id, choice);
+        return done;
       },
       'cases.setStatus': ({ id, status }) => {
         if (status !== 'in_progress') {

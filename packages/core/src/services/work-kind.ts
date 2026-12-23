@@ -12,9 +12,17 @@ export function workflowFor(understanding: Understanding, role: RoleId): Workflo
   return allowed.includes(wanted) || wanted !== 'general-reply' ? wanted : 'general-reply';
 }
 
+const forClient = (client: string | null) => (client ? ` \u2014 ${client}` : '');
+
+/** The same title once somebody else turns out to be the client. One the employee wrote stays as it is. */
+export function renamedFor(title: string, before: string | null, client: string): string {
+  const ending = forClient(before);
+  return ending && title.endsWith(ending) ? title.slice(0, -ending.length) + forClient(client) : title;
+}
+
 /** Case titles are the employee's own records, so they follow the interface language. */
 export function titleFor(understanding: Understanding, client: string | null, language: Language): string {
-  const who = client ? ` \u2014 ${client}` : '';
+  const who = forClient(client);
   const item = understanding.items[0];
   if (understanding.intent === 'quote' && item) {
     const more = new Set(understanding.items.map((entry) => entry.identifier)).size - 1;

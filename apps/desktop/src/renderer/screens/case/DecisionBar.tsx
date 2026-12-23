@@ -78,6 +78,7 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
   const current = detail.drafts.find((d) => d.isCurrent);
   const working = detail.runs.some((r) => r.status === 'running' || r.status === 'queued');
   const openConflicts = detail.conflicts.some((c) => c.status === 'open');
+  const whoWrote = Boolean(detail.clientQuestion?.guess);
   const unchecked = (current?.warnings ?? []).filter((w) => w.severity === 'block' && w.code !== 'unresolved-conflict' && !acknowledged.includes(w.key));
   const followUpReminder = detail.reminders.find((r) => r.kind === 'follow-up' && (r.status === 'scheduled' || r.status === 'due'));
 
@@ -123,7 +124,7 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
       </>
     );
   } else if (pending && current) {
-    hint = dirty ? t('Save or discard your changes before approving.') : unchecked.length > 0 ? t('Tick the points you have checked yourself to approve.') : null;
+    hint = whoWrote ? t('Say above who this message is from. Until then nothing can be approved.') : dirty ? t('Save or discard your changes before approving.') : unchecked.length > 0 ? t('Tick the points you have checked yourself to approve.') : null;
     content = rejecting ? (
       <>
         <TextInput data-autofocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t('What should change? (optional)')} aria-label={t('Reason')} className="h-9 w-72" />
@@ -139,7 +140,7 @@ export function DecisionBar({ detail, dirty, acknowledged }: { detail: CaseDetai
         <Button
           variant="primary"
           icon={<Check />}
-          disabled={dirty || unchecked.length > 0}
+          disabled={whoWrote || dirty || unchecked.length > 0}
           busy={busy === 'approvals.approve'}
           onClick={() => run('approvals.approve', { id: pending.id, acknowledged }, t('Approved. Nothing has been sent.'))}
         >

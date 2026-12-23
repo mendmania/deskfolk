@@ -83,12 +83,12 @@ describe('replies written by the employee\u2019s own Claude app', () => {
     expect(await handIn(office, work.id, GOOD_REPLY)).toMatchObject({ ok: false, text: expect.stringContaining('no longer waiting') });
   });
 
-  it('can do nothing but read waiting work and hand in answers', async () => {
+  it('can do nothing but read waiting work, hand in answers and pass a message on', async () => {
     const { office } = officeWithClaudeApp();
     const { caseId, work } = await untilReply(office);
     await handIn(office, work.id, GOOD_REPLY);
     const before = await detail(office, caseId);
-    for (const method of ['approve', 'approvals.approve', 'cases.confirmSent', 'send', 'settings.update', 'delete']) {
+    for (const method of ['approve', 'approvals.approve', 'cases.confirmSent', 'cases.setClient', 'clients.create', 'send', 'settings.update', 'delete']) {
       expect((await office.claudeApp.handle({ method, id: caseId })).ok).toBe(false);
     }
     expect((await office.claudeApp.handle({ method: 'list', caseId })).ok).toBe(false);

@@ -212,6 +212,15 @@ export class IntakeService {
     return { understanding, workflow: workflowFor(understanding, this.ctx.profile().employee.role), title: titleFor(understanding, clientName ?? understanding.company, this.ctx.profile().preferences.uiLanguage) };
   }
 
+  /** A client's message that the employee gave to their Claude app. The app reads it next; who sent it is known only as far as given. */
+  startUnread(text: string, from: { clientId: string | null; company: string | null; name: string | null; email: string | null }): CaseSummary {
+    const { headers, body } = splitHeaders(text);
+    return this.start(
+      { text, workflow: null, title: provisionalTitle(headers.subject || body, from.company), clientId: from.clientId },
+      { understanding: null, senderName: from.name, senderEmail: from.email, subject: null, receivedAt: this.ctx.now() },
+    );
+  }
+
   private async read(text: string): Promise<Understanding> {
     const understanding = this.alreadyRead(text) ?? (await this.s.runs.ask({ purpose: 'understand-message', runId: newId('ask'), message: text }));
     this.lastRead = { text, understanding };

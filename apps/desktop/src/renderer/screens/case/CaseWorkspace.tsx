@@ -13,6 +13,7 @@ import { ColleagueNotes } from './ColleagueNotes';
 import { DecisionBar } from './DecisionBar';
 import { DraftPanel } from './DraftPanel';
 import { useDraftEdit } from './useDraftEdit';
+import { WhoWrote } from './WhoWrote';
 import { MailNotes } from '../shared/MailNotes';
 import { EvidencePanel } from './EvidencePanel';
 import { MemoryProposals, RemindersPanel, SourcesPanel, TasksPanel, TimelinePanel } from './SidePanels';
@@ -109,6 +110,7 @@ function MessageItem({ message, detail, unread }: { message: Message; detail: Ca
       {mails.map((mail) => (
         <MailNotes key={mail.messageId ?? mail.receivedAt} mail={mail} />
       ))}
+      {detail.viaClaudeApp.includes(message.id) ? <p className="mt-2 text-sm text-muted">{t('You gave this message to Claude, which passed it on here. Check that the text and the sender are right.')}</p> : null}
     </li>
   );
 }
@@ -227,6 +229,7 @@ function Loaded({ detail, compact }: { detail: CaseDetail; compact: boolean }) {
   const noteWaits = waitingNotes(detail) > 0;
   const main = (
     <>
+      <WhoWrote detail={detail} />
       <NotesOrSummary detail={detail} />
       {noteWaits ? notes : null}
       <OutdatedSources detail={detail} stage={stage} />

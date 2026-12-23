@@ -29,6 +29,10 @@ notes, or type something like "Remind me to call Lisi Studio on Thursday at 10".
 the Claude app. After that, when a case says *Ask Claude to prepare this*, click *Open Claude* and press Enter there. Claude prepares everything
 that is waiting. Keep Deskfolk open, and use a chat of its own for this. You still read, approve and send every reply in Deskfolk.
 
+You can also paste the client's message into Claude and write *Answer this with Deskfolk.* under it. Copy the lines with the sender too, then
+Deskfolk knows the client at once. Otherwise the case asks *Is this message from …?*: answer that first. Then read, approve and send the reply in
+Deskfolk. If no case appears there, Claude has answered alone and nobody has checked the prices and dates.
+
 **Your clients' e-mails.** If IT set it up, *Inbox* shows new e-mails from your clients, so you do not paste them. Read one and
 click *Start*. Until then no AI reads it. For someone who is not a client yet, give the e-mail the label *Deskfolk* in Gmail,
 then choose who it is from. *Hide* removes an e-mail from Deskfolk, not from Gmail. Attachments stay in Gmail: if the reply
@@ -134,6 +138,10 @@ takimit, ose shkruani p.sh. "Më kujto ta telefonoj Lisi Studio të enjten në 1
 Claude*, pastaj klikoni *Install* në aplikacionin Claude. Më pas, kur rasti thotë *Kërkojini Claude-it ta përgatisë këtë*, klikoni *Hap Claude* dhe
 shtypni Enter atje. Claude përgatit gjithçka që është në pritje. Mbajeni Deskfolk-un të hapur dhe përdorni një bisedë të veçantë për këtë. Çdo
 përgjigje e lexoni, e miratoni dhe e dërgoni ende ju, në Deskfolk.
+
+Mesazhin e klientit mund ta ngjitni edhe te Claude dhe të shkruani poshtë tij *Përgjigju kësaj me Deskfolk.* Kopjoni edhe rreshtat me dërguesin, që
+Deskfolk ta njohë klientin menjëherë. Përndryshe rasti pyet *A është ky mesazh nga …?*: përgjigjuni së pari kësaj. Pastaj lexojeni, miratojeni dhe
+dërgojeni përgjigjen në Deskfolk. Nëse atje nuk shfaqet asnjë rast, Claude është përgjigjur vetë dhe çmimet e datat nuk i ka kontrolluar askush.
 
 **E-mailet e klientëve tuaj.** Nëse IT e ka konfiguruar, *Posta* tregon e-mailet e reja nga klientët tuaj, kështu që nuk keni
 nevojë t'i ngjitni. Lexojeni një dhe klikoni *Nis*. Deri atëherë nuk e lexon asnjë IA. Për dikë që ende nuk është klient,

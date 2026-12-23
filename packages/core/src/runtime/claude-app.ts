@@ -40,6 +40,8 @@ export interface ClaudeAppDeps {
   tr?: Tr;
   /** When the Claude app last talked to this office; null when it never did. */
   lastSeen: () => string | null;
+  /** The Claude app still has an add-on from before the last change to it. */
+  outdated?: () => boolean;
   workingForMs?: number;
 }
 
@@ -146,12 +148,17 @@ export class ClaudeAppRuntime implements AgentRuntime {
   async checkHealth(): Promise<RuntimeStatus> {
     const { tr } = this;
     const seen = this.deps.lastSeen() !== null;
+    const addOnOutdated = seen && (this.deps.outdated?.() ?? false);
     const checks: RuntimeHealthCheck[] = [
       {
         id: 'add-on',
         label: tr('Your Claude app knows Deskfolk'),
-        status: seen ? 'pass' : 'fail',
-        detail: seen ? tr('The add-on in your Claude app has connected to this office.') : tr('The add-on in your Claude app has not connected to this office yet.'),
+        status: seen ? (addOnOutdated ? 'info' : 'pass') : 'fail',
+        detail: seen
+          ? addOnOutdated
+            ? tr('The add-on in your Claude app works, but there is a newer one.')
+            : tr('The add-on in your Claude app has connected to this office.')
+          : tr('The add-on in your Claude app has not connected to this office yet.'),
         basis: 'verified',
         action: seen ? null : tr('Follow the steps below. If you have added it already, quit the Claude app and open it again.'),
       },
@@ -179,6 +186,7 @@ export class ClaudeAppRuntime implements AgentRuntime {
       inferenceLocation: 'remote-provider',
       summary: seen ? tr('Connected to your Claude app.') : tr('Your Claude app is not connected yet.'),
       checks,
+      addOnOutdated,
       checkedAt: new Date().toISOString(),
     };
   }

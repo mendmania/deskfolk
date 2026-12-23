@@ -253,3 +253,20 @@ Claude Code in the background with it would be the same thing in disguise. An ex
 - **A local socket with a secret, not a port.** No other computer or web page can reach it.
 - **Alternatives:** a remote connector needs a public server and would move client data there; copying prompts by hand works with any chat but is what
   Deskfolk is meant to end.
+
+### D36 — A client's message may start in the Claude app, too
+The first person to try the add-on pasted the message into Claude and got a good-looking reply that Deskfolk had never seen. Others will do the
+same, so the add-on catches it instead of a guide forbidding it.
+- **Claude passes the message on; Deskfolk does the rest.** It opens the case and hands back the first piece of work. Facts, checks and approval are the same
+  as for a case started in Deskfolk. The tool's description asks for its use even when nobody mentions Deskfolk.
+- **Who wrote it is decided here, not by Claude.** An address in the message identifies a client. A name is a guess, and nothing is approved before the
+  employee confirms it. Somebody unknown stays unknown until the employee names them.
+- **Which case it belongs to, only the employee knows.** With an open case Claude has to ask. Guessing would put one client's order into another
+  conversation, and asking costs one sentence.
+- **The wrong client means starting again.** Changing the name in a finished reply is not enough: agreements, prices and history of the first client
+  may be in it.
+- **Not twice.** The same unanswered message is found again by its words, because a chat may repeat a request and people try both ways.
+- **The add-on has a version of its own.** An older one keeps working, and Settings offers the newer one. A test ties the file to the version, so it
+  cannot change unnoticed.
+- **Alternatives:** a warning in the guide is not read at that moment; letting Claude search clients and cases would turn one chat into a view of all of
+  them (D35).

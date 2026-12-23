@@ -3,7 +3,7 @@ import { useT } from '../../lib/i18n';
 import { useAction, useQuery } from '../../lib/query';
 import { useUi } from '../../lib/store';
 import { Button } from '../../ui/controls';
-import { Pill } from '../../ui/feedback';
+import { Notice, Pill } from '../../ui/feedback';
 
 /** Whether the add-on in the Claude app has connected to this office. Undefined while that is not known yet. */
 function useConnected(): boolean | undefined {
@@ -75,12 +75,24 @@ export function OwnClaudeApp() {
   );
 }
 
+/** Words the employee can copy into a chat in the Claude app, and when to use them. */
+function Sentence({ text, children }: { text: string; children: string }) {
+  return (
+    <div>
+      <p className="max-w-[66ch] text-muted">{children}</p>
+      <p className="mt-1 inline-block rounded-sm border border-line bg-sunken px-2.5 py-1 font-medium select-all">{text}</p>
+    </div>
+  );
+}
+
 /** Adding Deskfolk to the employee's own Claude app. Deskfolk never sees their Claude sign-in. */
 function ClaudeAppSetup() {
   const t = useT();
   const toast = useUi((state) => state.toast);
   const { run, busy } = useAction();
+  const status = useQuery('runtime.status', {}, ['workspace']);
   const connected = useConnected();
+  const outdated = status.data?.addOnOutdated === true;
   const add = async () => {
     const result = await run('host.addToClaudeApp', {});
     if (result?.opened) toast('ok', t('The Claude app asks whether to install Deskfolk. Click Install there.'));
@@ -94,6 +106,21 @@ function ClaudeAppSetup() {
         {connected === undefined ? null : connected ? <Pill tone="ok">{t('Connected')}</Pill> : <Pill tone="attention">{t('Not connected yet')}</Pill>}
       </p>
       <p className="mt-1 max-w-[68ch] text-sm text-muted">{t('Claude writes your replies on the plan you already pay for. You stay signed in to the Claude app; Deskfolk never sees that sign-in.')}</p>
+      {outdated ? (
+        <div className="mt-3">
+          <Notice
+            tone="attention"
+            title={t('There is a newer add-on')}
+            action={
+              <Button size="sm" variant="primary" busy={busy === 'host.addToClaudeApp'} onClick={add}>
+                {t('Add it again')}
+              </Button>
+            }
+          >
+            {t('Some things only work with it, such as pasting a client’s message into Claude. Click “Add it again”, then Install in the Claude app.')}
+          </Notice>
+        </div>
+      ) : null}
       <ol className="mt-3 flex list-decimal flex-col gap-3.5 pl-5">
         <li>
           <p className="font-medium">{t('Add Deskfolk to the Claude app')}</p>
@@ -117,8 +144,10 @@ function ClaudeAppSetup() {
         </li>
         <li>
           <p className="font-medium">{t('Ask Claude for your replies')}</p>
-          <p className="max-w-[66ch] text-muted">{t('When something is waiting, Deskfolk shows the button “Open Claude”. You can also write this in a new chat there:')}</p>
-          <p className="mt-1.5 inline-block rounded-sm border border-line bg-sunken px-2.5 py-1 font-medium select-all">{t('Prepare my Deskfolk replies.')}</p>
+          <div className="flex flex-col gap-2">
+            <Sentence text={t('Prepare my Deskfolk replies.')}>{t('When something is waiting, Deskfolk shows the button “Open Claude”. You can also write this in a new chat there:')}</Sentence>
+            <Sentence text={t('Answer this with Deskfolk.')}>{t('You can also paste a client’s message there. Write this under it, so that Deskfolk finds the facts and checks the reply:')}</Sentence>
+          </div>
           <p className="mt-1.5 max-w-[66ch] text-sm text-muted">{t('Claude may ask whether it can use Deskfolk: allow it. You choose the model there; a standard one is enough for replies. Deskfolk has to stay open.')}</p>
         </li>
       </ol>
