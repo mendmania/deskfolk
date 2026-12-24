@@ -39,14 +39,26 @@ Apple lets Macs open an app without a warning when it is signed with a *Develope
 the app can see the name of the account that signed it. If that should be the company, use the company's developer account.
 
 **Once, on the Mac that builds:**
-1. Create the certificate. In Xcode: *Settings*, your Apple account, your team, *Manage Certificates*, *+*, *Developer ID Application*. Or on
-   [the developer website](https://developer.apple.com/account/resources/certificates). Only the *Account Holder* of the developer
-   account can do this ([Apple's description](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)).
-2. Create an app-specific password on [account.apple.com](https://account.apple.com), under *Sign-In and Security*.
-3. Store it in this Mac's Keychain. The command asks for the password; the team ID is on the developer website under *Membership details*.
-   ```bash
-   xcrun notarytool store-credentials deskfolk --apple-id "<your Apple account>" --team-id "<your team ID>"
-   ```
+1. **Use the right Apple account.** Sign in to [the developer website](https://developer.apple.com/account) and choose the team at the top right. Under
+   *Membership details*, *Your role* must be *Account Holder*: only that person can create this certificate. An account that is merely a member of
+   someone else's team is not offered *Developer ID*, on the website or in Xcode. Many people have a second Apple account for their own membership.
+2. **Create the certificate.** In Xcode: *Settings*, *Apple Accounts*, your account, your team, *Manage Certificates*, *+*, *Developer ID Application*. Or on
+   [the website](https://developer.apple.com/account/resources/certificates): *+*, *Developer ID Application*, and a request file from this Mac (*Keychain
+   Access*, *Certificate Assistant*, *Request a Certificate From a Certificate Authority*, *Saved to disk*). Open the file you download, and it is in the
+   Keychain. One is enough, and Apple allows five
+   ([Apple's description](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)).
+3. **Let this Mac use Apple's check.** One of these is enough:
+   - **A key.** On [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under *Team Keys*, click *+* and choose only the role
+     *Developer*. Apple hands out the file once. The key ID and the issuer ID stand on the same page. The key can also upload builds of your apps, so
+     delete the file once this has stored it:
+     ```bash
+     xcrun notarytool store-credentials deskfolk --key "<the downloaded file>" --key-id "<key ID>" --issuer "<issuer ID>"
+     ```
+   - **A password.** Create an app-specific password on [account.apple.com](https://account.apple.com), under *Sign-In and Security*, with the same Apple
+     account as in step 1. The command asks for it and shows nothing while you paste it. The team ID stands under *Membership details*.
+     ```bash
+     xcrun notarytool store-credentials deskfolk --apple-id "<your Apple account>" --team-id "<your team ID>"
+     ```
 
 **Every time:**
 ```bash
@@ -59,10 +71,13 @@ whether `codesign` may use the certificate: enter the Mac's password and choose 
 This file is for Macs with an Apple chip. The Apple menu, *About This Mac*, says *Chip* there, and *Processor* on an Intel Mac. For those, run
 `pnpm package:mac --x64`.
 
-The file is in `apps/desktop/release/`. The employee opens it and drags Deskfolk to *Applications*. A company's device management can
-install it, too.
+The file is in `apps/desktop/release/`. Hand it over with AirDrop, a USB stick or a folder that only the employee can open. They open it, drag
+Deskfolk to *Applications* and start it there. The first time, macOS may ask whether to open an app from the internet: *Open* is right here. A
+company's device management can install it, too.
 
-The certificate has an end date. Copies signed before that date keep opening; new versions need a new certificate.
+The certificate has an end date; the one made in December 2026 lasts 13 months. Copies signed before that date keep opening, new versions need a new
+certificate. With the same developer account they stay the same app to macOS. With another account, for example the company's later on, macOS treats
+Deskfolk as a new app: it may ask for the Mac's password once, and again whether notifications are allowed.
 
 **On a build server,** set these instead of the steps above, and never commit them: `CSC_LINK` and `CSC_KEY_PASSWORD` (the certificate as a `.p12` file),
 `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`.

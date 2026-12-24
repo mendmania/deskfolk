@@ -1,8 +1,8 @@
-# Status — 23 December 2026
+# Status — 24 December 2026
 
 **Stage:** working pilot build. The first business scenario (B2B sales) runs end to end in the real desktop app and is
 covered by automated tests; the second (operations, Albanian) and third (meeting notes) run on the same engine.
-**Not production-ready:** no signed installer, only small trials with a real AI model, nothing run on Windows.
+**Not production-ready:** not tried on a second Mac, only small trials with a real AI model, nothing run on Windows.
 
 ## Implemented
 - Electron desktop app (macOS verified), sandboxed renderer, strict CSP, one validated IPC channel, OS-protected token.
@@ -83,7 +83,7 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
   not in the installed app). Started and stopped for real on macOS; not tried on Windows.
 - Encrypted backup and staged, verified restore with rollback copy.
 - CLI: `create-profile`, `prepare-gateway` (with schema check), `db`, `measure`, `i18n-extract`.
-- Packaging for macOS (DMG for Apple silicon and Intel, signing and notarisation prepared, closed to foreign code and debuggers) and a
+- Packaging for macOS (DMG for Apple silicon and Intel, signed and approved by Apple, closed to foreign code and debuggers) and a
   configuration for Windows (NSIS per user).
 - Documentation set listed in README.
 
@@ -94,7 +94,8 @@ covered by automated tests; the second (operations, Albanian) and third (meeting
 | `pnpm typecheck` | clean |
 | `pnpm test` (Vitest) | **554 passed**, 14 skipped (opt-in live gateway and live Claude) across 33 files |
 | `pnpm test:e2e` (Playwright, real Electron app) | **38 passed**, 2 more run only against a packed app: three real mouse clicks from a pasted message to *I sent it*, in the office in English and in the queue in Albanian; a double click that counts once; a changed reply approved in one step and an invented price stopped; missing lists added in the case; a second message beside unfinished text; the shortcut, with pretend keys and clipboard; whether reminders appear, with a pretend answer from the system; the three welcome pages and the short menu; the made-up example in an employee's own office, from its button to its removal; the same in Albanian from the welcome screens and across a restart, both with a simulated Claude; a client's message pasted into the Claude app, from an outdated add-on to a confirmed client and an approved reply, with the real add-on file and a simulated Claude; the wrong client corrected in Albanian before the reply can go out; replies through the employee's own Claude app, with the real add-on file and a simulated Claude, across a restart; its setup in Albanian; a new employee's way from an empty office to clients from a list, company data and a newer stock list; the same start in Albanian for an operations employee; a reply that warns about an old list until it is confirmed; the practice office, following the steps on its page; a client's Google Chat message to a reply that uses a colleague's confirmed answer, copied, marked as sent and answered in the same chat; Google Chat beside e-mails in Albanian, and a chat taken away again (both against a local fake Google); a first-time employee's walk through one case, checking that each step says what to do next; a client e-mail from the Gmail inbox to a reply in its conversation, noticed as sent, and the client's answer back in the case, against a local fake Google; an e-mail from someone new, in Albanian; a dashboard connection from a wrong key to a quote on live prices and a changed price, against a local fake; a two-product quote with corrected quantities and a blocked wrong price; a support table from setup to a reply, a withheld row and a quick question; an Albanian price list with two prices, from *Check columns* to a checked quote; Claude connection from entering the key to a stronger-model reply and its cost, against a local fake; sales 21-step flow with two restarts; operations fully in Albanian (including core-written text); Gmail draft from sign-in to "I sent it" against a local fake Google; backup/restore with restart; every screen at 1366×768 and 1440×900; office keyboard navigation; dark theme |
-| The packed macOS app, driven by the same tests | **33 passed**, among them two that try to misuse it; the files that need a pretend Claude or Google are left out |
+| The packed macOS app, driven by the same tests | **33 passed**, among them two that try to misuse it; the files that need a pretend Claude or Google are left out. The same 33 with a copy signed and protected like the real one |
+| The signed installers for both kinds of Mac, treated on this Mac like a download | built, signed and approved by Apple in under 3 minutes each; the file opens, macOS accepts the app as *Notarized Developer ID*, and it starts with an empty office (the Intel one through Apple's translation). The Apple silicon one refuses foreign code and a debugging port |
 | Installed from a fresh clone, with nothing downloaded before | `pnpm install` 80 s, `pnpm install:mac` 11 s on this Mac and a fast connection; refused to update while Deskfolk was open, then updated it |
 
 Covered failure and security cases include: malicious instructions in a document, spreadsheet formulas, macros and
@@ -129,9 +130,8 @@ OpenClaw gateway and model resources are not included and have not been measured
 - **Real OpenClaw gateway**: adapter tested only against a local fake implementing the documented API of v2026.12.17.
   The generated gateway configuration has not been validated against a real `openclaw config schema`.
 - **Windows**: nothing built or run. DPAPI, notifications, NSIS installer, login item are configuration only.
-- **Signing and notarisation**: prepared, not done. This Mac has no Developer ID certificate. The command was tested with stand-ins for Apple's
-  programs; what those really answer has not been seen, except that both credentials are missing.
-- **Another Mac**: Deskfolk has been installed only on the Mac it was built on.
+- **Another Mac**: Deskfolk has run only on the Mac it was built on, with macOS 27. Nobody has opened a signed installer anywhere else, seen what
+  macOS asks the first time, or tried an older macOS.
 - **A notification, seen by a person**: macOS accepts it from the signed copy and refuses it from an unsigned one (checked on macOS 27). Nobody has
   confirmed one on the screen yet, or the icon moving when it is refused.
 - **A real Intel Mac**: not tried. The Intel version is built, and three end-to-end tests passed with it on an Apple silicon Mac, through Apple's
@@ -182,7 +182,8 @@ OpenClaw gateway and model resources are not included and have not been measured
 ## Blockers needing a decision or access
 - The internal dashboard's API address, a read-only key or service account, one example response with made-up values, and
   whether each seller may see all of its data — owner: dashboard team / IT.
-- An Apple Developer ID certificate and a notarisation password, and the decision whose name the app carries — owner: company. Authenticode for Windows.
+- Whether the app should carry the company's name. The pilot's installers carry a person's; for the other, the holder of the company's Apple developer
+  account has to create the certificate — owner: company. Authenticode for Windows.
 - For employees without their own Claude plan: a Claude API key with a small spending limit for the first real check — owner: IT.
 - Whether employees may use their own Claude accounts for client messages — owner: management / IT.
 - An approved model and a test machine for the first real gateway, if one is wanted — owner: IT.

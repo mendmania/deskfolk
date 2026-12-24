@@ -196,7 +196,7 @@ follow. It uses a pretend Google Chat and needs no account.
 1. Ask the same questions as Path B step 1, **about the other employee**.
 2. Create the file in `private/`, named after them, and run `--check`.
 3. Tell the person: hand this file to the employee. On the employee's computer, Deskfolk is installed (the same steps
-   2–4 or, later, a signed installer from IT), and on the first screen the employee clicks **Import my profile**.
+   2–4 or, on a Mac, a signed installer), and on the first screen the employee clicks **Import my profile**.
 4. Remind them: a profile holds only branding and preferences. It cannot carry passwords, AI connections or data, and
    the app rejects a file that tries. The full checklist is `docs/EMPLOYEE-ONBOARDING.md`.
 

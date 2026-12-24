@@ -10,8 +10,9 @@ One seller, one Mac, ten real messages. After that week you know whether Deskfol
 
 **Before you go to their desk**
 1. **Choose how Deskfolk gets onto their Mac** (`docs/DEPLOYMENT-MACOS.md`):
-   - *With an Apple developer account:* make an installer on your own Mac with `pnpm package:mac`. Other Macs open it like any app. Two minutes at
-     their desk. Ask whether their Mac has an Apple chip or an Intel processor.
+   - *With an Apple developer account:* make an installer on your own Mac with `pnpm package:mac`. Ask first whether their Mac has an Apple chip or
+     an Intel processor (Apple menu, *About This Mac*). Give it to them with AirDrop. They open it, drag Deskfolk to *Applications* and start it
+     there. If macOS asks whether to open an app from the internet, *Open* is right. Two minutes at their desk.
    - *Without one:* build it on their Mac. It needs Git and Node.js there, then `pnpm install` and `pnpm install:mac`. Plan 20 minutes.
 
    Do not send them a file whose name ends in `-UNSIGNED-DEV`. macOS refuses it, and nobody should learn to click past that.

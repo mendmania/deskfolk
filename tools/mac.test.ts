@@ -83,7 +83,7 @@ describe.skipIf(process.platform !== 'darwin')('an installer for other Macs', ()
     script(join(bin, 'xcrun'), `${log('xcrun')}\nif [ "$1" = notarytool ]; then ${has.permission ? 'exit 0' : 'echo "Error: No Keychain password item found" >&2; exit 69'}; fi\n${fails('stapler')}`);
     script(join(bin, 'codesign'), `if [ "$1" = -dvv ]; then echo "Authority=Developer ID Application: Demo Person (TEAM123456)" >&2; exit 0; fi\n${fails('codesign')}`);
     script(join(bin, 'spctl'), fails('spctl'));
-    script(join(bin, 'pnpm'), `${log('pnpm')}\n[ "$DESKFOLK_SIGNED" = 1 ] || suffix=-UNSIGNED-DEV\nfor a in "$@"; do case "$a" in -c.directories.output=*) mkdir -p "\${a#*=}"; touch "\${a#*=}/Deskfolk-0.1.0-mac-arm64$suffix.dmg";; esac; done`);
+    script(join(bin, 'pnpm'), `${log('pnpm')}\n[ "$DESKFOLK_SIGNED" = 1 ] || suffix=-UNSIGNED-DEV\nfor a in "$@"; do case "$a" in -c.directories.output=*) mkdir -p "\${a#*=}/mac-arm64/Deskfolk.app"; touch "\${a#*=}/Deskfolk-0.1.0-mac-arm64$suffix.dmg";; esac; done`);
     return { PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter) };
   }
   const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8') : '');
@@ -106,6 +106,7 @@ describe.skipIf(process.platform !== 'darwin')('an installer for other Macs', ()
     const result = make({ certificate: true, permission: true });
     expect(result).toMatchObject({ code: 0, said: expect.stringMatching(/Would another Mac open it\? Yes[^]*Ready to hand out: .*Deskfolk-0\.1\.0-mac-arm64\.dmg/) });
     expect(result.said).toContain('Developer ID Application: Demo Person');
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['Deskfolk-0.0.9-mac-arm64.dmg', 'Deskfolk-0.1.0-mac-arm64.dmg']);
     expect(calls()).toMatch(/pnpm --filter @deskfolk\/desktop package:mac --arm64 .* signed=1 profile=deskfolk/);
   });
 
@@ -113,11 +114,13 @@ describe.skipIf(process.platform !== 'darwin')('an installer for other Macs', ()
     const result = make({ certificate: true, permission: true, refusedBy });
     expect(result).toMatchObject({ code: 1, said: expect.stringContaining('Do not hand this file out: refused for a reason') });
     expect(result.said).not.toContain('Ready to hand out');
+    expect(existsSync(join(dir, 'out/mac-arm64/Deskfolk.app'))).toBe(true);
   });
 
   it('makes an unsigned one only when asked, and says what it is for', () => {
     const result = make({}, '--unsigned');
     expect(result).toMatchObject({ code: 0, said: expect.stringContaining('Other Macs refuse it') });
+    expect(readdirSync(join(dir, 'out'))).toEqual(['Deskfolk-0.1.0-mac-arm64-UNSIGNED-DEV.dmg']);
     expect(calls()).toMatch(/package:mac --arm64 .* signed= profile=/);
   });
 });

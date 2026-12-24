@@ -15,12 +15,13 @@ const APP = 'Deskfolk.app';
 const USAGE = 'Usage: node tools/mac.mjs install [--from <Deskfolk.app>] [--to <folder>]\n       node tools/mac.mjs package [--x64] [--unsigned] [--out <folder>]';
 
 const CERTIFICATE = `A "Developer ID Application" certificate.
-     In Xcode: Settings, your Apple account, your team, Manage Certificates, +, Developer ID Application.
-     Or on the web: https://developer.apple.com/account/resources/certificates (choose "G2 Sub-CA" if asked).
-     Apple lets only the Account Holder of a paid developer membership create it.`;
+     In Xcode: Settings, Apple Accounts, your account, your team, Manage Certificates, +, Developer ID Application.
+     Or on the web: https://developer.apple.com/account/resources/certificates
+     Not offered there? Only the Account Holder of a paid membership can create it. Sign in with that Apple account.`;
 const NOTARY = (profile) => `Your permission to have Apple check the app (notarisation).
-     Create an app-specific password on https://account.apple.com, then run this and paste the password there:
-       xcrun notarytool store-credentials ${profile} --apple-id <your Apple account> --team-id <your team ID>`;
+     Create a key with the role Developer on https://appstoreconnect.apple.com/access/integrations/api, then run this:
+       xcrun notarytool store-credentials ${profile} --key <the downloaded file> --key-id <key ID> --issuer <issuer ID>
+     Afterwards, delete the file. docs/DEPLOYMENT-MACOS.md describes every step, and a way with a password instead.`;
 
 /** A reason to stop that is meant for the person at the keyboard. */
 class Stop extends Error {}
@@ -136,12 +137,18 @@ function makeInstaller({ x64, unsigned, out }) {
   const file = join(folder, `Deskfolk-${version}-mac-${arch}${unsigned ? '-UNSIGNED-DEV' : ''}.dmg`);
   if (!existsSync(file)) throw new Stop(`The installer is missing: ${file}`);
   const where = `${relative(process.cwd(), file)} (${Math.round(statSync(file).size / 1e6)} MB)`;
+  const app = appIn(folder, arch);
+  // The app is inside the installer now. A loose copy beside it would turn up in Spotlight as a second Deskfolk.
+  const leaveOnlyTheInstaller = () => {
+    rmSync(app, { recursive: true, force: true });
+    run('rmdir', [dirname(app)]);
+  };
   if (unsigned) {
+    leaveOnlyTheInstaller();
     console.log(`\n${where}\nOnly for trying the installer on this Mac. Other Macs refuse it; do not hand it out.`);
     return;
   }
 
-  const app = appIn(folder, arch);
   for (const [question, command, args] of [
     ['Is the signature complete', 'codesign', ['--verify', '--deep', '--strict', app]],
     ['Is Apple’s approval attached', 'xcrun', ['stapler', 'validate', app]],
@@ -152,6 +159,7 @@ function makeInstaller({ x64, unsigned, out }) {
     if (answer.status !== 0) throw new Stop(`Do not hand this file out: ${(answer.stderr || answer.stdout).trim()}`);
   }
   const name = run('codesign', ['-dvv', app]).stderr.match(/^Authority=(Developer ID Application: .*)$/m)?.[1];
+  leaveOnlyTheInstaller();
   console.log(`\nReady to hand out: ${where}`);
   console.log(x64 ? 'For Macs with an Intel processor.' : 'For Macs with an Apple chip (Apple menu, About This Mac). For Intel: pnpm package:mac --x64');
   if (name) console.log(`Anyone who looks sees who signed it: ${name}`);

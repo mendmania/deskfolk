@@ -11,8 +11,8 @@ Ordered by business value and dependency. Each step must keep every existing tes
    it shows. If a gateway is wanted too, **validate it** on one Mac and one Windows laptop: run `docs/OPENCLAW-SETUP.md`, record the unverified
    points, adjust `tools/prepare-gateway.mjs` to the schema, run the opt-in smoke test.
 2. **Windows build and test run**: installer, DPAPI token storage, notifications, startup item, the e2e suite.
-3. **Signing**: on a Mac everything is prepared, `pnpm package:mac` says what is missing (a Developer ID certificate and a notarisation password).
-   Then one install on another Mac. Authenticode for Windows.
+3. **Signing**: done for Macs (`pnpm package:mac`). Next, one install on another Mac. Before many people have it, decide whether it should carry the
+   company's name: changing that later makes it a new app to macOS. Authenticode for Windows.
 4. **Albanian review** by a native speaker; then make Albanian the default for operations profiles.
 5. **Installer artwork.** The app icon is done, drawn from the office's own people (`tools/icon.mts`).
 6. **Gmail acceptance test** with a real Workspace test user, for drafts, the client inbox and Google Chat

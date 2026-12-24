@@ -8,7 +8,7 @@ The office can be used as an animated pixel-art building or as a plain, keyboard
 same work.
 
 > **Status:** working pilot build. The B2B sales scenario runs end to end in the real app and is covered by automated
-> tests. Not production-ready: no signed installer yet, only small trials with a real AI model, no Windows test run yet. See
+> tests. Not production-ready: not tried on a second Mac yet, only small trials with a real AI model, no Windows test run yet. See
 > [STATUS.md](STATUS.md).
 
 ## Set it up with an AI assistant

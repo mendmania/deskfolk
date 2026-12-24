@@ -318,6 +318,9 @@ shown a reminder: macOS shows no notification for an app without a signature (tr
   follow-up that is due and says nothing is the worst failure of a tool that promises to remember.
 - **The hand-out command checks before and after.** It names what is missing from Apple before it builds anything, and calls a file ready only after
   asking what another Mac would ask.
+- **The pilot's installer carries a person's name.** Apple gives a company's certificate only to the holder of its developer account. The pilot did not
+  wait for that. Changing it later is possible, but to macOS it is then a new app.
+- **A key for Apple's check, not a password.** It has a small role, can be withdrawn on its own, and its file is deleted once the Keychain has it.
 - **The app got its final identity before the first copy went out.** It carried the name of the made-up company from the sample data. Changing it later
   would cost everybody their notification permission and a password question.
 - **A packaged app cannot be used as somebody else's tool.** It refuses to run foreign code or to be driven through a debugging port. Tests drive a
